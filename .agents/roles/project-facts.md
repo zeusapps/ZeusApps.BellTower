@@ -22,6 +22,10 @@ Shared by the developer, QA, and code-analyzer roles. Role files hold only role-
 
 Provider-specific behavior belongs in provider adapters (`Providers`, `Setup/ProviderSettingsEditor`, `Integration/BellTower.psm1`, `Sessions/*Name*`); shared policy stays in `Core`. Every product feature or fix supports both clients unless a verified hard provider restriction exists, with matched Claude and Codex scenarios and mixed simultaneous sessions. Reviewers state which client(s) each check covers and flag duplicated per-provider policy and unexplained parity gaps. The policy is in [AGENTS.md](../../AGENTS.md).
 
+## Scope of robustness
+
+Bell Tower has one user, who runs dev builds locally and released versions elsewhere, restarts their agent sessions after every update and never rolls back. Rate findings and fixes by their effect on that use. Do not add code so that open sessions survive an update or rollback, or so that old hook images or older record formats keep working, and do not raise findings about them. A rare or manual-only path gets a one-line known limitation, not code. Prefer the simplest fix.
+
 ## Safety
 
 - Never run `bell-tower setup --desktop --apply`, `exit`, `toggle-voice`, or sound tests against the user's install.

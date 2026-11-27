@@ -78,6 +78,28 @@ These carry forward without action unless a change needs them. Don't count them 
 
 These live in `docs/follow-ups.md` under `bound-ended-session-state`, `recover-unready-dev-operation`, `adopt-native-sessions-from-hooks` and `distinct-session-colors`. Leave them as they are, and reconsider each one only when a change touches that code.
 
+### F. Simplification review of the whole codebase (separate change)
+
+The user asked for this on 2026-11-27. It applies the new "Scope of robustness" rule in `.agents/roles/project-facts.md`: one user, who restarts agent sessions after every update, never rolls back, and wants the simplest fix.
+
+1. **Inventory.** A code-analyzer pass over the whole codebase (`src/`, `tests/`, `tools/`, `scripts/`, `vscode/`). It lists code that exists only for:
+   - open sessions surviving an update or rollback;
+   - old hook or ingress images, and older producer or consumer protocol versions;
+   - older record formats and migrations;
+   - edge cases the user never hits.
+
+   For each candidate it gives what the code does, its size, and what would break if it were removed.
+
+   Expected hotspots, a hypothesis to check rather than a finding:
+   - the identity and adoption path (`NativeAdoption`, `AttachmentStore.Adopt`, evidence merging);
+   - the protocol and adapter revision checks for older producers;
+   - rollback-related setup and update code;
+   - the field-acceptance harness's upgrade and rollback phases.
+2. **Decision.** The user picks what to remove from the inventory.
+3. **Removal.** One or more OpenSpec changes, reviewed as usual and keeping Claude Code and Codex parity.
+
+Start it after `fix-null-process-hook-identity` is done. Its inventory may also shrink A3 and A4 below. Under the new rule, a setup rerun after an update, with sessions restarted, may be enough, and A3/A4 may only need a one-line limitation.
+
 ## Housekeeping found while reviewing
 
 - `docs/handoffs/next-release-plan.md` is stale. It still describes 0.1.11 as the next release. Mark it historical, or rewrite it for 0.1.12 from section A.
@@ -93,7 +115,8 @@ These live in `docs/follow-ups.md` under `bound-ended-session-state`, `recover-u
 ## Suggested order
 
 1. B5 and B4 (small, keep CI honest).
-2. A1 + A2 (+A5) as `fix-null-process-hook-identity`, then 0.1.12.
-3. B1, then B2 and B3.
-4. The A3/A4 decision and change.
-5. D, as scheduled.
+2. A1 + A2 as `fix-null-process-hook-identity`. In progress since 2026-11-27, not tied to a release. A5 was moved out as a separate change about the provider home of each session.
+3. F, the simplification review of the whole codebase, as its own change.
+4. B1, then B2 and B3.
+5. The A3/A4 decision, revisited after F under the new rule.
+6. D, as scheduled.
