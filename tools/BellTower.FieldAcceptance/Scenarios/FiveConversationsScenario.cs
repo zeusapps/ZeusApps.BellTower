@@ -156,7 +156,7 @@ public sealed class FiveConversationsScenario : IScenario
         {
             controls.Add(Tower(instance, "rename", "--session", conversation.Key, "--reset"));
         }
-        var snapshot1 = ConversationSurfaces.ReadSettled(instance, keys, main, context.Report.Candidate!.Version);
+        var snapshot1 = ConversationSurfaces.ReadSettled(instance, keys, main);
         var complete = snapshot1.Count == keys.Count;
         var paletteDetail = "Not every conversation had a current presentation snapshot.";
         var paletteOk = complete && PaletteControlsHold(conversations, snapshot1, before, preReset, out paletteDetail);
@@ -180,7 +180,7 @@ public sealed class FiveConversationsScenario : IScenario
 
         // ---- Resume the same conversations ---------------------------------------------------------------------------------------------
         var resumeAccepted = conversations.Count(c => Fire(instance, c, "SessionStart", main, source: "resume"));
-        var resumed = ConversationSurfaces.ReadSettled(instance, keys, main, context.Report.Candidate!.Version);
+        var resumed = ConversationSurfaces.ReadSettled(instance, keys, main);
         Check("resume-same-conversation", resumeAccepted == conversations.Count && resumed.Count == keys.Count && keys.All(key => resumed[key].Fingerprint == snapshot1[key].Fingerprint) &&
             TowerReader.List(instance).Count(row => keys.Contains(row.Key)) == keys.Count,
             "A SessionStart with source resume for each of the same " + conversations.Count + " conversations (same session ids and attachments) was accepted (" + resumeAccepted + " of " + conversations.Count + "); the list still holds exactly these conversations and " +
@@ -199,7 +199,7 @@ public sealed class FiveConversationsScenario : IScenario
                 inspectionAccepted += FireShell(instance, conversation, main, command) ? 1 : 0;
             }
         }
-        var afterInspection = ConversationSurfaces.ReadSettled(instance, keys, main, context.Report.Candidate!.Version);
+        var afterInspection = ConversationSurfaces.ReadSettled(instance, keys, main);
         Check("inspection-keeps-association", inspectionAccepted == conversations.Count * 2 && afterInspection.Count == keys.Count && keys.All(key => afterInspection[key].Fingerprint == resumed[key].Fingerprint),
             "Each conversation ran read-only openspec status and instructions for another conversation's change through the installed PostToolUse hook (" + inspectionAccepted + " of " + conversations.Count * 2 +
             " accepted; modeled payloads, no native capture exists); " + keys.Count(key => afterInspection.TryGetValue(key, out var after) && after.Fingerprint == resumed[key].Fingerprint) + " of " + keys.Count +
@@ -212,7 +212,7 @@ public sealed class FiveConversationsScenario : IScenario
             SandboxGit.SwitchNewBranch(instance, conversation.Worktree, conversation.Hotfix);
         }
         var invalidated = TowerReader.WaitFor(() => switched.All(c => TowerReader.Text(ConversationSurfaces.Identity(instance, c.Key), "activeWork") == ""), 120000);
-        var afterBranch = ConversationSurfaces.ReadSettled(instance, keys, main, context.Report.Candidate!.Version);
+        var afterBranch = ConversationSurfaces.ReadSettled(instance, keys, main);
         var untouched = conversations.Where(c => !c.BranchChanged).ToList();
         Check("branch-change-invalidates-automatic-evidence", invalidated && afterBranch.Count == keys.Count && afterInspection.Count == keys.Count && switched.All(c => afterBranch[c.Key].ActiveWork == "" && afterBranch[c.Key].WorkFloorAt != ""),
             "After git switch -c in " + switched.Count + " worktrees the automatic work association of each was invalidated (active work cleared, the branch-change floor recorded): " +
@@ -233,10 +233,46 @@ public sealed class FiveConversationsScenario : IScenario
         // Invalidated evidence must not come back when the conversation is resumed and its history is read again.
         var resumeAfter = conversations.Count(c => Fire(instance, c, "SessionStart", main, source: "resume"));
         Thread.Sleep(8000);
-        var final = ConversationSurfaces.ReadSettled(instance, keys, main, context.Report.Candidate!.Version);
+        var final = ConversationSurfaces.ReadSettled(instance, keys, main);
         Check("branch-change-no-resurrection", resumeAfter == conversations.Count && final.Count == keys.Count && switched.All(c => final[c.Key].ActiveWork == "" && final[c.Key].WorkFloorAt == afterBranch[c.Key].WorkFloorAt) &&
             keys.All(key => final[key].Fingerprint == afterBranch[key].Fingerprint),
             "After a resume of every conversation and another history pass the invalidated work did not return (floor unchanged) and all " + keys.Count + " conversations read back as before.");
+
+        // ---- A conversation whose first hook carries no agent process --------------------------------------------------------------------
+        foreach (var model in models)
+        {
+            CheckNullProcessConversation(context, instance, group, model, main);
+        }
+    }
+
+    // A plain launch whose hooks find no agent process (the fake agent's image is not the provider's, and it is started through a spawner that exits at
+    // once, so the product's ancestry walk finds none): the conversation keeps one stable placeholder attachment and reaches one session with its wait.
+    private void CheckNullProcessConversation(RunContext context, Instance instance, string group, ProviderModel model, string main)
+    {
+        var id = model.Name + "-nullprocess";
+        var key = model.Name + ":" + id;
+        var session = instance.StartSession(model.Name, id, main, null, unidentified: true);
+        var accepted = 0;
+        foreach (var hookEvent in new[] { "SessionStart", "UserPromptSubmit" })
+        {
+            accepted += model.Accepted(session.Hook(CandidateInstall.Command(instance, model, hookEvent), model.Payload(hookEvent, id, main, instance.Layout), model.RuntimeShell(instance))) ? 1 : 0;
+        }
+        foreach (var hookEvent in new[] { "PreToolUse", "PermissionRequest" })
+        {
+            var payload = model.ToolPayload(hookEvent, id, main, instance.Layout, "null-process-1", hookEvent == "PreToolUse" ? "toolu_null_process_1" : null);
+            accepted += model.Accepted(session.Hook(CandidateInstall.Command(instance, model, hookEvent), payload, model.RuntimeShell(instance))) ? 1 : 0;
+        }
+        TowerReader.WaitForSessions(instance, [key]);
+        TowerReader.WaitFor(() => StateView.Read(instance, key).Journal.Count >= 4, 45000);
+        var state = StateView.Read(instance, key);
+        var shared = NativeAdoption.SharedId(model.Name, id);
+        var processless = StateView.Attachment(instance, key)?["process"] is null;
+        var ancestry = session.Ancestry.Any(name => name.Equals(model.Name + ".exe", StringComparison.OrdinalIgnoreCase));
+        context.Check(Id, group + "/null-process-conversation/" + model.Name, model.Name,
+            accepted == 4 && !ancestry && processless && state.Waits == 1 && state.JournalAttachmentIds.Count == 1 && state.AttachmentId == shared,
+            "A " + model.Name + " conversation whose first hook captured no agent process (no provider image in its ancestry: " + (ancestry ? "VIOLATED" : "asserted") + ") sent a start, a prompt, a pre hook and a permission request (" + accepted + " of 4 accepted): its attachment carries " +
+            (processless ? "no" : "a") + " process identity, the journal holds events under " + state.JournalAttachmentIds.Count + " attachment id(s) (one stable placeholder, " + (state.AttachmentId == shared ? "the session's" : "NOT the session's: it is on " + state.AttachmentId) +
+            ") and the conversation has " + state.Waits + " wait(s).");
     }
 
     private static string NameOf(IReadOnlyDictionary<string, SurfaceSnapshot> snapshots, Conversation conversation) => snapshots[conversation.Key].Name;

@@ -19,12 +19,12 @@ public sealed class HookStartReporter(DataPaths paths, Func<string?>? selectedIn
         var image = new HookIngressImageReporter(paths, selectedIngressHash, claudeConfigDirectory, codexHome);
         var claudeImage = image.Provider("claude");
         var codexImage = image.Provider("codex");
-        var stale = claudeImage.Status == HookIngressImageReporter.Stale || codexImage.Status == HookIngressImageReporter.Stale;
+        var advice = new[] { claudeImage, codexImage }.Select(provider => provider.Advice).FirstOrDefault(text => text is not null);
         return new
         {
             Available = launcher is not null,
-            // A stale image is the older ingress the hooks still call (it may lack the hook-start behavior); a setup refresh makes it current.
-            Availability = launcher is null ? "unavailable: " + reason : stale ? "needs a setup refresh: " + HookIngressImageReporter.StaleAdvice : "available",
+            // Per-hash hooks still name an old image (it may lack the hook-start behavior); a mismatch means the stable file is not the selected version's ingress.
+            Availability = launcher is null ? "unavailable: " + reason : advice is not null ? "needs attention: " + advice : "available",
             IngressImage = new { Claude = claudeImage, Codex = codexImage },
             Launcher = launcher,
             LauncherProblem = launcher is null ? reason : null,

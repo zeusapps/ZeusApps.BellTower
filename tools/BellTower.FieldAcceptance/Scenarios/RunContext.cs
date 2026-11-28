@@ -5,9 +5,9 @@ using BellTower.FieldAcceptance.Isolation;
 namespace BellTower.FieldAcceptance.Scenarios;
 
 public sealed record RunOptions(
-    string RepositoryRoot, string RunDirectory, string BaselineArchive, string CandidateArchive, bool KeepSandbox);
+    string RepositoryRoot, string RunDirectory, string CandidateArchive, bool KeepSandbox);
 
-/// <summary>Everything a scenario needs: isolated instances, the two packages and the report it records checks in.</summary>
+/// <summary>Everything a scenario needs: isolated instances, the candidate package and the report it records checks in.</summary>
 public sealed class RunContext(RunOptions options, RunReport report, ProductionLocations production, SystemTools tools, RunAbort? abort = null)
 {
     public RunOptions Options { get; } = options;
@@ -51,5 +51,5 @@ public interface IScenario
 /// <summary>The scenarios the harness offers. Later field-acceptance tasks (2.4 to 2.7) add their scenarios here.</summary>
 public static class ScenarioCatalog
 {
-    public static IReadOnlyList<IScenario> All { get; } = [new UpgradeWithoutSetupScenario(), new FiveConversationsScenario(), new PackagedHookBenchmarkScenario(), new FaultsAndRollbackScenario()];
+    public static IReadOnlyList<IScenario> All { get; } = [new FiveConversationsScenario(), new PackagedHookBenchmarkScenario()];
 }

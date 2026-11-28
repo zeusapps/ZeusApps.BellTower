@@ -1,183 +1,253 @@
 # Handoff after the 0.1.11 release
 
-Written 2026-11-27, after 0.1.11 was published and installed. Updated the evening of 2026-11-27: start the next session at "Resume here".
+Written 2026-11-27, after 0.1.11 was published and installed. Rewritten 2026-11-28, after `fix-null-process-hook-identity` was merged. Start the next session at "Resume here".
 
-## Resume here (end of 2026-11-27)
+## Resume here (2026-11-28)
 
-### Current work: `fix-null-process-hook-identity` (A1 + A2)
+### State
 
-- **Branch:** `fix-null-process-hook-identity`, created from `main`. Not pushed.
-  - Committed: the planning (`b187a3f`) and the orchestrator's docs (`6033dac`).
-  - **Uncommitted:** the implementation (`src/`, `tests/`, `tools/`, `docs/`) plus the change's reports, evidence, `tasks.md`, design and spec edits, and this handoff edit.
-  - The implementation target identity is `./scripts/review-identity.ps1 -Baseline 6033dac -Paths src tests tools docs`, giving `head=6033dac baseline=6033dac files=25 diff=fd20a9bcedde untracked=5/73a7800ea745`. This handoff edit adds one more modified file under `docs/`.
-- **Change folder:** `openspec/changes/fix-null-process-hook-identity/`. The ledger, `reports/findings.md`, has the full history and a completion assessment.
-- **What it does:**
-  - A hook capture that cannot find the agent process becomes a stable per-session placeholder (`<provider>-session-<hash>`), for both providers. It replaces the random GUID or the fail-closed shared identifier.
-  - The session reducer upgrades a placeholder-bound session to the later verified direct attachment and keeps its state. That includes a resume whose resume hook misses the process.
-  - A Bell Tower Claude Code launch with no visible process keeps its launch identity, as before.
-  - A Bell Tower Codex launch gets its launch name, change and palette once, at the upgrade.
-- **Status:** 10 of 11 tasks done.
-  - Reviews: QA-001/002 and ANALYSIS-001/002, all on the current target. The findings are verified or resolved: ANALYSIS-001 to -003 verified, ANALYSIS-100 resolved by an artifact edit.
-  - Deferred suggestions: ANALYSIS-004 to -006 and -101.
-  - Build, full suite and format pass. The `faults-and-rollback` harness passed 177/177 on implementation 002, before the one-condition resume fix, which is covered by unit tests and probes.
-- **User decisions, recorded in the ledger:**
-  - Not tied to a release.
-  - A5 (ANALYSIS-100 of the 0.1.11 change: provider home for a hook-started tray) moved out as its own change.
-  - Manual-rollback replay (ANALYSIS-002) and the nested-Claude case (ANALYSIS-003) are documented limitations only.
-  - Task 6.3 checks the normal path only.
+- **Git:** `main` at `1c3c499`, clean. Nothing is pushed beyond what `main` already has on GitHub, and no feature branch is open.
+- **Done:** A1 and A2, as `fix-null-process-hook-identity`.
+  - Merged in `1c3c499`, with the implementation in `a3fbd56`.
+  - Archived at `openspec/changes/archive/2026-11-28-fix-null-process-hook-identity/`. Its ledger is `reports/findings.md`.
+  - Installed check (task 6.3) passed on dev build `0.1.9034`. A Bell Tower-launched Codex conversation and a plain Claude Code conversation ran at the same time, and each wait appeared and cleared.
+  - Its deferred suggestions (ANALYSIS-004 to -006 and -101) are in `docs/follow-ups.md` under "Null-process hook identity".
+  - It is not tied to a release. 0.1.12 has not been cut.
+- **Installed:** dev build `0.1.9034` (`current.json`: previous `0.1.9033`). Doctor reports both ingress images `current`.
+- **Background work:** none. No agents, test runs or harness processes are running.
 
-### Next steps, in order
+### Next
 
-1. **Optional, by the user: rerun setup** so the hooks use the new ingress image. Doctor shows both ingress images `stale`. The fix works without the rerun, because placeholder detection runs in the tray. Restart sessions afterwards, and in Codex re-trust the hooks via `/hooks`.
-   `& "$env:LOCALAPPDATA\Programs\ZeusApps.BellTower\bell-tower.exe" setup --host-bridge --apply`
-2. **Task 6.3, the installed check (user).** Dev build `0.1.9033 dev 6033dac dirty` is installed and its tray is running. Codex sends no hook at launch, so give each session a first prompt.
+F, the simplification. The four changes are proposed. Start with `/opsx:apply simplify-a-install-and-switching`.
 
-   | # | Start | Do | Expect |
-   | --- | --- | --- | --- |
-   | 1 | `Start-Codex -Name test-codex` | a prompt needing a permission, then answer it | name and launch color shown; wait appears and clears; click-through works |
-   | 2 | plain `codex --no-daemon` | same | own color, no launch name; wait appears and clears; click-through works |
-   | 3 | plain `codex` (shared daemon) | same | alerts work; no click-through or title/color (existing scope decision) |
-   | 4 | exit 1 or 2, then `codex resume` | prompt plus permission | same session continues; the new wait appears and clears (the resume fix) |
-   | 5 | plain `claude` alongside | one permission prompt | independent color and wait; no name taken from another session |
+## Process rules
 
-   Afterwards, `bell-tower doctor` should show no live session still labeled `placeholder: agent process not yet identified`. Record the result, or "Not performed", in task 6.3 and the ledger.
-3. **Close out (orchestrator).**
-   - Commit the implementation and the change artifacts on the branch, after a hygiene re-check of anything written after QA-002.
-   - Add ANALYSIS-004 to -006 and -101 to `docs/follow-ups.md`.
-   - Then archive with the user's authorization, and merge or open a PR as the user decides.
-4. **Then F**, the simplification review of the whole codebase (section F below), as its own change.
+- **Scope of robustness and tests.** `.agents/roles/project-facts.md`, sections "Scope of robustness" and "Tests" (rewritten 2026-11-28), apply to every role. In short: versions side by side, switching from a running session and a failed switch keeping the previous version are supported; monitoring state surviving a switch, anything older than the installed versions and rollback as its own transaction are not. One test per behavior, parity as a provider theory.
+- **Analyzer reports.** The Claude Code client still refuses the code analyzer's report writes. The orchestrator saves them verbatim under the fallback header, as in `analysis-001.md` and `analysis-002.md` of the archived change.
+- **Usage limits.** If a weekly usage limit interrupts a reviewer, resume it in its existing agent with the same assignment.
 
-### Dev build
+## Released: 0.1.11
 
-- **Roll back to 0.1.11** if needed:
-  `./scripts/install-dev.ps1 -Action Rollback -OperationManifest artifacts\dev-builds\operations\bell-tower-dev-3a1c3f7180e1473992db5c9f6bb691d1\operation.json`
-- `artifacts/` was recreated by the dev package build; it is ignored.
+- [v0.1.11](https://github.com/zeusapps/ZeusApps.BellTower/releases/tag/v0.1.11), published 2026-11-27 11:20 UTC from `main` at `9f05051`. The release body is `docs/release-notes-0.1.11.md`.
+- The release change is archived at `openspec/changes/archive/2026-11-27-validate-next-release-field-acceptance/`.
+- CI changes made during the release:
+  - `44e72b6`: Validate installs a pinned `@openai/codex@0.172.0` and runs on pushes to every branch.
+  - `9f05051`: `scripts/test-with-retry.ps1` re-runs failed .NET test methods once, as a stopgap for B1.
 
-### New process rules (2026-11-27)
+## Optional by hand (user)
 
-- `.agents/roles/project-facts.md`, section "Scope of robustness" (committed in `6033dac`), applies to every role. One user, who restarts sessions after every update and never rolls back. No code for update or rollback survival, old hook images or old record formats; rare paths get a one-line limitation; prefer the simplest fix.
-- The Claude Code client still refuses the code analyzer's report writes. The orchestrator saves them verbatim under the fallback header (analysis-001.md, analysis-002.md).
-- A weekly usage limit interrupted the reviewers once. They were resumed in their existing agents with the same assignments.
-
-### No background work
-
-No agents or test and harness processes are running. The only Bell Tower process is the installed dev tray.
-
-## Where things stood after the release
-
-- **Released:** [v0.1.11](https://github.com/zeusapps/ZeusApps.BellTower/releases/tag/v0.1.11), published 2026-11-27 11:20 UTC from `main` at `9f05051`.
-  - The Release workflow passed its own validation, including update acceptance from the real 0.1.9 package.
-  - The ZIP, `.sha256` and `.release.json` are published. The GitHub release body is `docs/release-notes-0.1.11.md`, without its draft title and status line.
-- **Independent check of the published files** (separate folder, isolated data):
-  - The ZIP's SHA-256 matches the `.sha256` file and the hash in `release.json`.
-  - `--version` prints 0.1.11, and `--distribution-info` reports `isDev: false`.
-  - `update --check` reports no newer release.
-  - The "latest release" API returns v0.1.11.
-- **Installed locally:** `bell-tower update` moved the installation from dev 0.1.9032 to 0.1.11 (`current.json`: version 0.1.11, previous 0.1.9032). Monitoring recovered and agent sessions were preserved.
-- **Setup rerun:** `setup --host-bridge --apply` was rerun after the upgrade, as the release notes require.
-  - Every owned Claude Code and Codex hook now points at the 0.1.11 ingress image `e8bd39de…`, and the Codex shell is PowerShell.
-  - Doctor reports both hook images `current` and delivery `delivered`.
-- **Git:** on `main`, clean. The release branch `validate-next-release-field-acceptance` is deleted locally and on GitHub. The OpenSpec change is archived at `openspec/changes/archive/2026-11-27-validate-next-release-field-acceptance/`.
-- **CI fixes made during the release** (both reviewed by QA and the code analyzer):
-  - `44e72b6`: Validate installs a pinned `@openai/codex@0.172.0` for setup's Codex shell-selection check, and runs on pushes to every branch. The probe reports a missing Codex CLI by name.
-  - `9f05051`: `scripts/test-with-retry.ps1` re-runs only the failed .NET test methods once, and annotates each flake.
-    - It fails without retrying when more than 10 methods fail, when results can't be parsed, or when a run aborted or timed out.
-    - It counts a retried test as passed only when the retry actually ran it.
-    - Review history: QA-510 and ANALYSIS-510 to -512, then QA-520 and ANALYSIS-520, all verified.
-
-## Still to do by hand (user)
-
-1. Restart open Claude Code and Codex agents so they pick up the new hooks. In Codex, review hook trust with `/hooks`.
-2. Reload open VS Code windows to load the refreshed focus bridge, and open new shells to load the refreshed functions.
-3. **Delete `artifacts/` (about 11 GB).** It is git-ignored with no tracked files. It holds generated packages, harness runs, dev builds 0.1.9031 and 0.1.9032 with their operation record, the 0.1.9 baseline and logs. All of it is superseded now that 0.1.11 is published and installed. The agent's delete was blocked by the client's safety check, so run `Remove-Item -Recurse -Force D:\Code\ZeusApps.BellTower\artifacts` yourself, or tell the agent to do it.
-4. Leave `versions\0.1.9032` in the installation. It is the recorded rollback target, and the tray's automatic cleanup removes it once it is no longer previous.
+- **Delete `artifacts/` (about 1.7 GB).** It is git-ignored and regenerated by the dev package build. It holds the dev build packages and operation records for 0.1.9033 and 0.1.9034. From the repository root, run `Remove-Item -Recurse -Force artifacts`, or tell the agent to do it.
 
 ## Findings and plan
 
-The order is by user impact and by how much each item unblocks later work. Each item names its source and a proposed vehicle. Product changes go through the delegated OpenSpec workflow, with Claude Code and Codex parity by default.
+The order is by user impact and by how much each item unblocks later work. Product changes go through the delegated OpenSpec workflow, with Claude Code and Codex parity by default.
 
-### A. Patch release 0.1.12: product bugs shipped in 0.1.11
+### A. Product bugs shipped in 0.1.11
+
+A1 (ANALYSIS-265) and A2 (ANALYSIS-242) are fixed on `main`; see "Resume here".
 
 | # | Finding | Impact | Plan |
 | --- | --- | --- | --- |
-| A1 | **ANALYSIS-265**: a Bell Tower-launched Codex conversation whose first hook can't identify the Codex process loses its later events. This is a regression new in 0.1.11. | Codex sessions can silently stop updating. Workaround: restart the conversation. | **Highest priority.** New change, e.g. `fix-null-process-hook-identity`. Reproduce with the field harness `candidate/null-process-ancestry` scenario, fix the identity fallback in the shared resolver, and cover Claude Code and Codex plus a mixed run. Fold in A2, since it's the same area. |
-| A2 | **ANALYSIS-242**: a plain Claude Code session whose hooks find no agent process gets a fresh id per hook. Pre-existing since 0.1.9. | Duplicate or flickering sessions. | Same change as A1. One shared rule for a hook with no process identity, for both providers. |
-| A3 | **ANALYSIS-5800(b)**: no automatic ingress re-provision on update. After an update the hooks stay on the old image until setup is rerun, which had to be done by hand today. | Every upgrade needs a manual `setup --host-bridge --apply`, and Codex hooks fail under PowerShell until it's rerun. | **Needs a user decision first:** changed Codex hook commands may need trusting again. Options: (a) re-provision automatically on update and tell the user to re-trust; (b) keep manual setup, but have the tray show a clear one-click "finish update" notice. Either way, A4 belongs in the same change. |
-| A4 | **ANALYSIS-240**: Codex owned-runtime hooks are lost after a manual rollback following a 0.1.11 setup. | Rare; manual rollback only. Recovery: rerun the older version's setup. | Same change as A3: rollback must restore or keep a compatible hook image. |
-| A5 | **ANALYSIS-100**: pass `CODEX_HOME` and `CLAUDE_CONFIG_DIR` to a hook-started tray. | Wrong provider home for users with custom config directories. | Small; fold into A3 or A1, whichever lands first. |
+| A3 | **ANALYSIS-5800(b)**: no automatic ingress re-provision on update. After an update, the hooks stay on the old image until setup is rerun. | Every upgrade that changes the ingress image needs a manual `setup --host-bridge --apply`. | Folded into F change A: the stable ingress path (F 5.5) removes the problem. |
+| A4 | **ANALYSIS-240**: Codex owned-runtime hooks are lost after a manual rollback following a 0.1.11 setup. | Manual rollback only, which the user never does. | Folded into F change A: rollback becomes `use <version>`, which swaps in that version's ingress. |
+| A5 | **ANALYSIS-100**: pass `CODEX_HOME` and `CLAUDE_CONFIG_DIR` to a hook-started tray. | Wrong provider home for custom config directories. | Moved out of A1 by user decision, as its own change about each session's provider home. Not created yet. |
 
-### B. CI and test reliability (no product behavior change; do before or alongside A)
+### B. CI and test reliability (no product behavior change)
 
 | # | Finding | Plan |
 | --- | --- | --- |
-| B1 | **Load-sensitive .NET tests.** The CI retry is a stopgap. Seen failing on windows-latest today (each passes alone):<br>• `AudioQueueTests.NativeProbeExceptionReturnsUnknownInsteadOfEscapingDoctor`: the probe's time budget elapses before the fixture throws.<br>• `AudioQueueTests.ResolvedReminderDuringAggregateToneCancelsAggregateSpeech`<br>• `AudioQueueTests.DelayedInactiveScanIsRejectedAsStaleThenFreshScanRecovers`<br>• `AudioQueueTests.NormalAndReminderLikeMixedProviderAggregatesUseSharedPolicy`<br>• `WindowsUserIdleSourceTests.SourceRejectsFutureAndStaleObservationsAndAllowsOnlyOneInFlightProbe`<br>• `CliTests.GeneratedPowerShellHookCommandPreservesUnicodeAndFinishesWithinItsTimeout`<br>• `CodexTransportTests.ASupersedingListenerIsSeenByTheNextOpenAndTheVerifiedConnectionKeepsItsBackend` | Change, e.g. `deterministic-timing-tests`: inject a clock or time-budget seam instead of wall-clock budgets, starting with the AudioQueue group. Done when the suite passes 3 CI runs in a row with no retry annotations, then consider removing the retry. |
-| B2 | **Update smoke harness timing**, `tools/BellTower.Smoke/Program.cs`: "Could not inject candidate-readiness failure" (`TimeoutException`, release-branch run 45986087042), and the `RequestExit`-right-after-`start --silent` teardown race at `:210`, which also leaves acceptance trays running. | One change for both. Wait on the observable readiness state instead of a fixed window. Same scope cap as before: one run per check. |
-| B3 | **Test trays outliving their workspace** (ANALYSIS-6000, QA-6501, QA-182): four tests start a detached tray and don't reliably stop it. | Shared `TestWorkspace.StopTray` helper that matches only the workspace's exact `--data-dir`, as described in `docs/follow-ups.md`. Today no orphan trays were running. |
-| B4 | **CI workflow suggestions** from today's review:<br>• ANALYSIS-501: duplicate push and pull-request runs.<br>• ANALYSIS-502: move the Codex install to just before update acceptance, and consider `--ignore-scripts`.<br>• ANALYSIS-513: add the retried tests to `$GITHUB_STEP_SUMMARY`.<br>• ANALYSIS-514: dead dot-source guard; use per-run results directories.<br>• ANALYSIS-500: `RequireCodex` naming.<br>• Missing-CLI coverage: `SelectCodexShell` has no test seam for a missing CLI, so only the helper is tested. | One small CI-hygiene pass. For ANALYSIS-501, a `concurrency` group must not cancel the tag release's `workflow_call` validation. Test a key that includes the event name, or narrow `push` to `main` plus release branches. |
-| B5 | `docs/follow-ups.md` lacks B2's new timeout, the three tests B1 adds (both `AudioQueueTests` scan and mixed-provider ones, `CodexTransportTests`), and B4. | Developer docs edit, light review; can ride with B4. |
+| B1 | **Load-sensitive .NET tests.** The CI retry is a stopgap. Seen failing on windows-latest (each passes alone):<br>• `AudioQueueTests.NativeProbeExceptionReturnsUnknownInsteadOfEscapingDoctor`: the probe's time budget elapses before the fixture throws.<br>• `AudioQueueTests.ResolvedReminderDuringAggregateToneCancelsAggregateSpeech`<br>• `AudioQueueTests.DelayedInactiveScanIsRejectedAsStaleThenFreshScanRecovers`<br>• `AudioQueueTests.NormalAndReminderLikeMixedProviderAggregatesUseSharedPolicy`<br>• `WindowsUserIdleSourceTests.SourceRejectsFutureAndStaleObservationsAndAllowsOnlyOneInFlightProbe`<br>• `CliTests.GeneratedPowerShellHookCommandPreservesUnicodeAndFinishesWithinItsTimeout`<br>• `CodexTransportTests.ASupersedingListenerIsSeenByTheNextOpenAndTheVerifiedConnectionKeepsItsBackend` | Apply the "no wall-clock budgets" test rule while F's changes touch these areas; what remains afterwards becomes a change, e.g. `deterministic-timing-tests`. Done when the suite passes 3 CI runs in a row with no retry annotations; then remove the retry. |
+| B2 | **Update smoke harness timing**, `tools/BellTower.Smoke/Program.cs`: "Could not inject candidate-readiness failure" (`TimeoutException`, run 45986087042), and the `RequestExit`-right-after-`start --silent` teardown race at `:210`, which also leaves acceptance trays running. | Folded into F change A: Smoke drops the injected readiness failure and its fixed windows (F 6). |
+| B3 | **Test trays outliving their workspace** (ANALYSIS-6000, QA-6501, QA-182): four tests start a detached tray and don't reliably stop it. | Shared `TestWorkspace.StopTray` helper that matches only the workspace's exact `--data-dir`, as described in `docs/follow-ups.md`. |
+| B4 | **CI workflow suggestions:**<br>• ANALYSIS-501: duplicate push and pull-request runs.<br>• ANALYSIS-502: move the Codex install to just before update acceptance, and consider `--ignore-scripts`.<br>• ANALYSIS-513: add the retried tests to `$GITHUB_STEP_SUMMARY`.<br>• ANALYSIS-514: dead dot-source guard; use per-run results directories.<br>• ANALYSIS-500: `RequireCodex` naming.<br>• `SelectCodexShell` has no test seam for a missing CLI, so only the helper is tested. | One small CI-hygiene pass. For ANALYSIS-501, a `concurrency` group must not cancel the tag release's `workflow_call` validation: test a key that includes the event name, or narrow `push` to `main` plus release branches. |
+| B5 | `docs/follow-ups.md` lacks B2's timeout, the three tests B1 adds (the two `AudioQueueTests` scan and mixed-provider tests, and `CodexTransportTests`), and B4. | Docs edit, light review; can ride with B4. |
 
 ### C. Evidence still unverified: keep honest in the capability matrix
 
 These carry forward without action unless a change needs them. Don't count them as passed.
 
-- Live checks 4.1, 4.2 and 6.1 to 6.3 were closed on the maintainer's manual testing with no recorded evidence, and are `unverified` in the matrix.
-- Tasks 2.5 to 2.7, 3.1 and 3.2 were descoped from 0.1.11 by the 2026-11-26 release-essentials decision. Pick them up when a change touches title refresh, the bridge or foreground, native adoption, notifications or microphone.
-- ANALYSIS-300, fork-time identity parity, is an open, unverified gap.
+- Live checks 4.1, 4.2 and 6.1 to 6.3 of the 0.1.11 change were closed on the maintainer's manual testing with no recorded evidence, and are `unverified` in the matrix.
+- Tasks 2.5 to 2.7, 3.1 and 3.2 were descoped from 0.1.11. Pick them up when a change touches title refresh, the bridge or foreground, native adoption, notifications or microphone.
+- ANALYSIS-300, fork-time identity parity: becomes moot when F change C removes fork inheritance (a fork is then a new conversation).
 - The Codex explicit native-name provenance gap.
 - Distinct colors: managed sessions and the VS Code host were not exercised.
-- The harness's known limitations are in the archived change's `evidence/implementation-012.md`.
+- The 0.1.11 harness's known limitations are in its archived change's `evidence/implementation-012.md`.
 
-### D. Later-release changes already open
+### D. Later changes already open
 
 | Change | State | Note |
 | --- | --- | --- |
-| `verify-signed-releases-and-update-policy` | planned, 0 of 15 tasks | Publisher signing, deferred 2026-11-22. 0.1.11 notes say updates are SHA-256-verified only. Natural home for update trust if A3 picks automatic re-provision. |
+| `verify-signed-releases-and-update-policy` | planned, 0 of 15 tasks | Publisher signing, deferred 2026-11-22. Updates are SHA-256-verified only. Natural home for update trust if A3 picks automatic re-provision. |
 | `verify-codex-repository-subagents` | planned, 0 of 6 tasks | Native Codex role checks and mixed-client hand-off. |
 | `sync-native-session-titles` | research README only, no proposal | Native title writes for both providers. Claude needs the Agent SDK and a bundled Node runtime. |
 
 ### E. Older deferred suggestions
 
-These live in `docs/follow-ups.md` under `bound-ended-session-state`, `recover-unready-dev-operation`, `adopt-native-sessions-from-hooks` and `distinct-session-colors`. Leave them as they are, and reconsider each one only when a change touches that code.
+These live in `docs/follow-ups.md` under `bound-ended-session-state`, `recover-unready-dev-operation`, `adopt-native-sessions-from-hooks`, `distinct-session-colors` and `fix-null-process-hook-identity`. Delete an entry when F removes the code it concerns (`bound-ended-session-state` in change B, `recover-unready-dev-operation` in change A). Otherwise reconsider each one only when a change touches that code.
 
-### F. Simplification review of the whole codebase (separate change)
 
-The user asked for this on 2026-11-27. It applies the new "Scope of robustness" rule in `.agents/roles/project-facts.md`: one user, who restarts agent sessions after every update, never rolls back, and wants the simplest fix.
+### F. Simplification of the whole codebase (next)
 
-1. **Inventory.** A code-analyzer pass over the whole codebase (`src/`, `tests/`, `tools/`, `scripts/`, `vscode/`). It lists code that exists only for:
-   - open sessions surviving an update or rollback;
-   - old hook or ingress images, and older producer or consumer protocol versions;
-   - older record formats and migrations;
-   - edge cases the user never hits.
+The user asked for this on 2026-11-27. The inventory was made and discussed in an explore session on 2026-11-28, and every decision below is the user's. It is a quality change, not a bug hunt: no behavior the user relies on changes. Every removal keeps Claude Code and Codex matched.
 
-   For each candidate it gives what the code does, its size, and what would break if it were removed.
+#### Requirements that set the boundary
 
-   Expected hotspots, a hypothesis to check rather than a finding:
-   - the identity and adoption path (`NativeAdoption`, `AttachmentStore.Adopt`, evidence merging);
-   - the protocol and adapter revision checks for older producers;
-   - rollback-related setup and update code;
-   - the field-acceptance harness's upgrade and rollback phases.
-2. **Decision.** The user picks what to remove from the inventory.
-3. **Removal.** One or more OpenSpec changes, reviewed as usual and keeping Claude Code and Codex parity.
+| # | Requirement | Consequence |
+| --- | --- | --- |
+| R1 | Several versions installed side by side, to troubleshoot and to match other machines. | Keep `versions\`, `current.json`, the launcher and its leases. |
+| R2 | Install or switch from inside a running Claude Code session (the `install-dev-build` skill) while other sessions keep running. | Keep the live switch: helper process, restart marker, stop, point, start, wait until ready, revert if that fails. |
+| R3 | Sessions started before a switch keep alerting. | Solved by the stable ingress path (5.5): every session uses the current ingress from its next hook. |
+| R4 | Switch to an older installed version. | `use <version>`; no separate rollback. |
 
-Start it after `fix-null-process-hook-identity` is done. Its inventory may also shrink A3 and A4 below. Under the new rule, a setup rerun after an update, with sessions restarted, may be enough, and A3/A4 may only need a one-line limitation.
+The user accepted that a switch may reset monitoring state: the tray rebuilds sessions from the next hooks and the transcripts. The user's own data (configuration, manual names, pinned colors, setup ownership) must survive a switch in either direction.
 
-## Housekeeping found while reviewing
+#### Size at `1c3c499`
 
-- `docs/handoffs/next-release-plan.md` is stale. It still describes 0.1.11 as the next release. Mark it historical, or rewrite it for 0.1.12 from section A.
-- The archived ledger's summary table is out of date in places. For example, ANALYSIS-241 to -244 and -260 to -266 still read "open; fix cycle", while its history records them verified, fixed or decided. History is authoritative; the archive is immutable, so note this rather than editing it.
+| Area | Lines (`.cs`, `.ps1`, `.psm1`, `.js`) |
+| --- | --- |
+| `src` | 21.7k |
+| `tests` | 35.2k (852 facts, 376 theories) |
+| `tools` | 6.9k |
+| `scripts` | 2.3k |
+| `vscode` | 1.0k |
+
+Estimated result: `src` and scripts from about 24k to about 20k, and tests and tools from about 42k to about 20k. The estimates come from reading the code, not from measurements.
+
+#### Inventory and decisions
+
+Sizes are approximate.
+
+**Area 1. Install, update and switching.** Decision: one switching path in the product.
+
+- Keep:
+  - `Installation`, the launcher and its leases, and `InstallationGate`;
+  - the `__apply-update` helper and the restart marker (`RestartPending`, `CanStartTray`);
+  - `UpdateTransaction.Apply`: stop, point, refresh, start, wait, revert.
+- 1.1 Replace the switching engine in `scripts/install-dev.ps1` with `bell-tower update --from <zip>` and `bell-tower use <version>`, both through `Apply`.
+  - The engine being replaced is 1,599 lines: Rollback, Finalize, monitoring snapshots, coordination records, interrupted-transition recovery, not-ready diagnostics and test barriers.
+  - The script becomes about 50 lines: build, then `update --from`.
+  - Remove `InstallDevScriptTests*`, `InstallDevFunctionHarness.ps1` and probably `tests/BellTower.Tests.FakeLauncher`.
+  - Rewrite the `install-dev-build` skill around Build, Switch, Verify, Use and Retire.
+- 1.2 Remove `CaptureCompatibility` and `AttachmentHealthCompatibility` and their calls (the launcher, `Program.cs`, `UpdateTransaction.cs:42,105,168`). Every installed version is capture-v1 and health-v1.
+- 1.3 Remove the `schemaVersion` gate in `UpdateTransaction.ValidateData`.
+- 1.4 Remove the loop in `Stage` that validates every retained payload's contract.
+- 1.5 `RetainedVersions` keeps only the selected version, the previous one and leased versions. It no longer scans unfinished update folders.
+- 1.6 `TryRemovePayload` deletes any version that is neither selected nor leased. Drop the owned-file and hash checks, the unowned-file refusal, the dev-marker rule in `Retire`, and `PayloadRemovalTestCheckpoint`.
+- 1.7 `EnsureNoCoordinator` refuses only while the owner of a running update is alive, and ignores a stale plan. Drop the token, the ten-minute expiry and `pending.json` superseding.
+- 1.8 Keep one `outcome.json`.
+- 1.9 Remove `LegacyImport` and `ImportCommand`.
+
+**Area 2. Identity, adoption and history.** Decisions: forks are not used. Automatic change association from history and worktree resolution are important. The user starts a new session per change (explore, then apply), never uses `-Change`, and uses worktrees for parallel changes at work.
+
+- Keep:
+  - work evidence from history and live hooks, with weak and strong tiers (`WorkPolicy`, `OpenSpecSelectionReader` and the observer);
+  - `CheckoutPolicy.Choose`: pin, verified provider cwd, the only worktree that holds the change, launch;
+  - the history reader, which rebuilds the change after a state reset.
+- 2.1 Remove the legacy tiers in `ChangeOrigin` (`legacy-selection`, `legacy-superseded`, reclassification after an older build) and `ChangeSourceValue`.
+- 2.2 Remove the legacy role field in `SessionIdentity`.
+- 2.3 See 4.4.
+- 2.4 Remove fork inheritance: `IdentityInheritance`, the fork paths in `IdentityHistoryReader`, `ForkParent`, `ForkInheritedFrom`, `ForkBoundaryOffset` and `ForkSuffix`.
+  - A fork becomes a new conversation, with its own color and its native title as its name. For a Claude fork that is probably "`<parent title>` (fork)".
+  - It still shows the parent's change, because its transcript starts with the parent's copied records.
+  - Known limitation: if the parent switched branches before the fork, the copied history can briefly show an outdated change.
+- 2.5 Remove the handling for a branch switch inside a session: `WorkFloorAt`, the retained checkout (`RetainedAsync`, `RetainedCheckout`, `Release`, the persisted `Retained` token) and the `ApplyBranch` invalidation.
+  - The rule becomes "the newest strong evidence wins".
+  - Moving to a successor change in the same session still works, because its propose or apply is newer evidence.
+  - Known limitation: between finishing one change and touching the next, the chip still shows the previous change.
+
+**Area 3. Persisted state.**
+
+- Keep: the crash-safe drain (commit before delete), `AtomicFile`, the data lock, and the cap on ended sessions (200, kept 30 days).
+- 3.1 Remove the tracking of legacy producers (`ProducerObservation`, `RecordProducer`, `*-ingress-revision.json`, the doctor notice). The human-wait fields are in every version since 0.1.9.
+- 3.2 Remove the `.bak` backups and recovery for `state.json` and identities. A corrupt file means starting empty.
+- 3.3 Remove the 16 MB byte budget: the relieve compaction, the re-encoding passes, the refused save (ANALYSIS-004) and the `SettleInterval` compaction.
+- 3.4 Shrink `RefreshHealth` from 235 lines to about 50. It logs when the reason changes and stores `failingSince` and `lastSuccess` for doctor. The user agreed to drop the masking of paths and user names.
+- 3.5 Remove the comments about older shapes in `ProviderTitleState` and `TitleRestoreStore`.
+
+**Area 4. Reducer and waits.**
+
+- Keep:
+  - `CausalSessionReducer`, the ordered replay window for hooks that arrive out of order;
+  - the wait model (provisional, confirmed, unverified, grace periods, episodes, reminders);
+  - the placeholder upgrade.
+- 4.1 Remove the legacy re-derivation for a null `AdapterRevision` (`SessionReducer.cs:198-205`).
+- 4.2 A null `Observation.Placeholder` means false. Simplify `SessionReducer.cs:44-49`.
+- 4.3 Remove the legacy wait shapes: a missing `RuntimeApprovalRevision`, `SessionState.cs:100`, `WaitState.cs:9,23` and `SessionReducer.cs:617`.
+- 4.4 Use one health representation.
+  - `AttachmentEvidence` becomes the only source. Derive or remove `Health`, `Ownership` and `UnverifiedSince`.
+  - Drop the revision stamp and the unusable-revision path.
+  - This is a medium refactor across about 12 files.
+- 4.5 Drop `[JsonExtensionData]` on state and history records: `AppState`, `SessionState`, `WaitState`, `Attachment*`, `HostTarget`, `ReminderReceipt`, `EscalationEligibility`, `TitleRestore`, `LaunchPresentation` and `Observation`. Keep it on the user's own data (`AppConfig`, `ReminderSettings`, `UpdateSettings`, `IntegrationOwnership`, `SessionIdentity`) and on `CaptureEnvelope`.
+
+**Area 5. Hooks, ingress and tray start.** Decisions: keep hook start with one route, because the user finds it convenient. Try the stable ingress path.
+
+- 5.5 **Stable ingress path.** Hooks name one fixed file, `integrations\provider-ingress\bell-tower-ingress.exe`, which setup writes once. `update` and `use` rename the old file aside and copy the selected version's ingress into place.
+  - The command text never changes, so neither a setup rerun nor re-trusting in Codex is needed, and ingress and tray always match.
+  - **First task:** a probe with real Codex showing that its hook trust is keyed on the command text, not on the binary. If the probe fails, the fallback is hooks that point at the stable launcher, at the cost of one extra process start per hook.
+  - This removes A3 and A4, the per-hash folders, stale-image detection and `HookIngressImageReporter`.
+- 5.6 Hook start keeps only the explorer-parent route. Remove:
+  - the scheduled-task fallback (`HookStartTask`, `HookStartTaskSetup`, the task route in doctor);
+  - the linked UAC token in the user-stop record, which becomes a file that `start` or a new sign-in clears;
+  - the tray's own job check and its refusal record;
+  - the bucketed attempt locks, replaced by one timestamp file with a 30-second retry.
+
+  The spec scenario "Shell start unavailable" changes to: nothing starts, and the capture stays queued.
+- 5.1 Remove the legacy `event` command and the `inbox/` ingest path. Tests that use it move to capture envelopes.
+- 5.2 Look more closely at `ProviderHookProbe` (424 lines). It runs Codex's SessionStart runner against a fake endpoint to choose the hook shell form. A possible replacement is a fixed form, plus a doctor check that the last hook arrived.
+- 5.4 Remove the envelope's `role` field, which is read and ignored.
+
+**Area 6. Harness and smoke.**
+
+- Remove:
+  - `upgrade-without-setup`;
+  - `faults-and-rollback`, after moving its null-process check into `five-conversations` as one conversation;
+  - `FaultInjectionTests` and the download of the published baseline;
+  - `tools/BellTower.Ingress.Bench`, and `ProductionSnapshot` with its tests.
+- Simplify `RunControl`.
+- Keep `five-conversations`, `packaged-hook-benchmark`, `ProductionGuard` and `LeftoverSweep`.
+- Keep `BellTower.Smoke` in CI, because it covers R2. Remove the injected readiness failure and its fixed windows, which fixes B2. Add a check that hooks are delivered through the stable ingress right after the switch.
+
+**Area 7. Leftovers.**
+
+- 7.1 ANALYSIS-005:
+  - `LossPredicates.FreshIdLoss` and `ProviderModel.UnclassifiedStartupFailsClosed`, used only by their own tests;
+  - the unused `bool` returned by `IdentityStore.ApplyLaunchAtUpgrade`;
+  - the repeated check in `NativeAdoption.AsPlaceholder`.
+- 7.2 ANALYSIS-006: reuse `IdentityPath`.
+- 7.3 Doctor reports short facts (`supported`, `unverified` or `restricted`, with a reason). The evidence text lives only in `docs/compatibility.md`. This affects `CapabilityMatrix`, `IdentityHistoryReader.Capabilities`, the paragraphs in `DiagnosticsReporter`, and the tests that pin that text.
+- 7.4 Delete `docs/handoffs/next-release-plan.md`, `docs/handoffs/claude-field-reports-0.1.8.md` and the 0.1.8 history in `docs/distribution-validation.md`.
+- 7.5 Delete the `docs/follow-ups.md` entries for removed code as each change lands.
+
+**Tests.** The user does not want redundant tests: they cost a lot of time and tokens in the last release. Each change applies the test rules in `project-facts.md` to its area. It deletes the tests of removed code, then merges the remaining tests into one test per behavior, with provider theories. The target is test code about the size of product code. That's a guide, not a quota.
+
+#### Changes, in order
+
+All four are proposed (2026-11-28) with proposal, specs, design and tasks, and each one is self-contained for apply from a fresh session. Each task list starts by checking that the previous change is implemented.
+
+| Step | Change | Content |
+| --- | --- | --- |
+| 0 | Done 2026-11-28 | `project-facts.md`: "Scope of robustness" and "Tests" rewritten for R1 to R4 and the test rules. |
+| A | `simplify-a-install-and-switching` | Area 1, the stable ingress path (5.5, with the Codex trust probe as task 1.1), the CI smoke, the removal of the harness upgrade and rollback scenarios, and the `install-dev-build` skill. |
+| B | `simplify-b-compatibility-layers` | Areas 3 and 4, plus 5.1 and 5.4. A closer look changed one thing: the compaction of settled ended sessions stays, because it is what keeps the state small; only the byte budget goes. |
+| C | `simplify-c-session-identity` | Area 2. |
+| D | `simplify-d-hook-start-and-doctor` | 5.6, Area 7, `Ingress.Bench`, `ProductionSnapshot` and the run control. 5.2 (`ProviderHookProbe`) is out of scope: the `standalone-setup` spec requires setup to verify each hook through the provider's real shell. |
+
+Apply them in order with `/opsx:apply <change>`.
+
+## Housekeeping
+
+- The 0.1.11 archived ledger's summary table is out of date in places. For example, ANALYSIS-241 to -244 and -260 to -266 still read "open; fix cycle", while its history records them as verified, fixed or decided. The history is authoritative. The archive is immutable, so note this rather than editing it.
 
 ## Decisions needed
 
-1. A3: automatic hook re-provision on update (re-trust needed) or a guided manual step.
-2. Whether 0.1.12 is A1, A2 and A5 only (fast patch) or also A3 and A4.
-3. B4/ANALYSIS-501: concurrency group, or narrow the push trigger back to `main` plus release branches.
-4. Whether to commit this handoff (it is untracked now).
+1. 0.1.12: when to cut it. A1 and A2 are already on `main`. F could ship in it or after it.
+2. B4 and ANALYSIS-501: a concurrency group, or narrowing the push trigger back to `main` plus release branches.
+3. A5, the provider home of a hook-started tray: when to create its change.
 
 ## Suggested order
 
-1. B5 and B4 (small, keep CI honest).
-2. A1 + A2 as `fix-null-process-hook-identity`. In progress since 2026-11-27, not tied to a release. A5 was moved out as a separate change about the provider home of each session.
-3. F, the simplification review of the whole codebase, as its own change.
-4. B1, then B2 and B3.
-5. The A3/A4 decision, revisited after F under the new rule.
-6. D, as scheduled.
+1. F: apply `simplify-a` to `simplify-d`, in that order.
+2. B5 and B4 (small, keep CI honest).
+3. What is left of B1 and B3 after F.
+4. A5.
+5. D, as scheduled.

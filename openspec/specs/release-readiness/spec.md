@@ -18,7 +18,7 @@ The release SHALL include the retained feature changes and the post-0.1.9 work n
 - **THEN** the release notes state that updates are verified by SHA-256 only, no signing scenario is counted as passed, and the signing change remains open for a later release
 
 ### Requirement: Installed-package acceptance
-Release acceptance SHALL exercise the actual packaged hook command and versioned layout against isolated data, baseline 0.1.9 upgrade and rollback, parallel Claude and Codex sessions sharing a launch directory with distinct working checkouts, matched feature conformance and mixed-provider scenarios. It SHALL include hook latency/durability, metadata recovery, process liveness, foreground navigation, audio/reminders, update hash verification, native session adoption, the hook-started tray with its user-stop suppression, and recovery of oversized monitoring state.
+Release acceptance SHALL exercise the actual packaged hook command and versioned layout against isolated data, an update from the previous public release to the candidate with hook delivery through the stable ingress right after the switch, parallel Claude and Codex sessions sharing a launch directory with distinct working checkouts, matched feature conformance and mixed-provider scenarios. It SHALL include hook latency/durability, metadata recovery, process liveness, foreground navigation, audio/reminders, update hash verification, native session adoption, a conversation whose first hook misses the agent process, the hook-started tray with its user-stop suppression, and recovery of oversized monitoring state. It SHALL NOT require an upgrade without a setup rerun from an older baseline, or rollback fault injection.
 
 #### Scenario: Representative field scenario
 - **WHEN** five isolated conversations covering each provider and a mixed-provider run share a main launch checkout but have separate ticket worktrees and historical names
@@ -27,6 +27,10 @@ Release acceptance SHALL exercise the actual packaged hook command and versioned
 #### Scenario: Packaged hook benchmark
 - **WHEN** the full provider-shell command is benchmarked under representative load
 - **THEN** the recorded end-to-end latency and delivered-event counts satisfy the ingress contract rather than only development-executable timings
+
+#### Scenario: Update smoke in CI
+- **WHEN** validation installs the previous public release, updates it to the candidate, applies the candidate's setup once, then installs a second package built from the candidate with a higher fixture version through `update --from` without a setup rerun, and fires a Claude Code and a Codex hook right after that switch
+- **THEN** each tray becomes ready, the provider hook settings are unchanged by the second switch, both captures are delivered through the second package's ingress at the stable path, and the selection reports the second package
 
 ### Requirement: Honest silent acceptance evidence
 Automated acceptance SHALL use isolated data/settings/transcripts, disposable controlled hosts, silent sinks, fake microphone/idle observations and disposable update fixtures. User-confirmed historical behavior, retained fixture evidence, desktop probes and new live acceptance SHALL be recorded separately; unavailable authenticated or RDP evidence SHALL NOT be represented as passed.

@@ -10,7 +10,6 @@ public sealed class RunReportTests
     private static RunReport Report(bool isolationPassed = true)
     {
         var report = new RunReport { Command = "scripts/field-acceptance.ps1 -Scenario demo" };
-        report.Baseline = new("v0.1.9", "published", "bell-tower-0.1.9-win-x64.zip", "aa", "aa", "aa", true, "Matched.");
         report.Candidate = new("fixture-version candidate", "0.1.11", "bell-tower-0.1.11-win-x64.zip", "bb", "scripts/package.ps1 -FixtureVersion 0.1.11");
         report.Isolation = new([], [], [], [@"C:\Users\someone\.claude"], [new SnapshotChange("file", @"C:\Users\someone\.claude\settings.json", "length changed", true)], isolationPassed, "note");
         report.Checks.Add(new("demo", "one", ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "accepted 7 of 7"));
@@ -43,13 +42,12 @@ public sealed class RunReportTests
     }
 
     [Fact]
-    public void TheJsonCarriesEveryCheckAndTheBaselineProvenance()
+    public void TheJsonCarriesEveryCheck()
     {
         using var document = JsonDocument.Parse(Report().ToJson());
         var root = document.RootElement;
         Assert.True(root.GetProperty("passed").GetBoolean());
         Assert.Equal(3, root.GetProperty("checks").GetArrayLength());
-        Assert.Equal("v0.1.9", root.GetProperty("baseline").GetProperty("tag").GetString());
         Assert.Equal("InstalledHarness", root.GetProperty("checks")[0].GetProperty("label").GetString());
     }
 

@@ -19,6 +19,7 @@ internal static class CliApplication
         root.Subcommands.Add(new StartCommand(dataDirectory));
         root.Subcommands.Add(new ExitCommand(dataDirectory));
         root.Subcommands.Add(new UpdateCommand(dataDirectory));
+        root.Subcommands.Add(new UseCommand(dataDirectory));
         root.Subcommands.Add(new TestSoundCommand(dataDirectory));
         root.Subcommands.Add(new ToggleVoiceCommand(dataDirectory));
         root.Subcommands.Add(new EventCommand(dataDirectory));
@@ -28,7 +29,6 @@ internal static class CliApplication
         root.Subcommands.Add(new NativeSyncCommand(dataDirectory));
         root.Subcommands.Add(new FocusCommand(dataDirectory));
         root.Subcommands.Add(new SetupCommand(dataDirectory));
-        root.Subcommands.Add(new ImportCommand(dataDirectory));
         root.Subcommands.Add(new ProcessInfoCommand());
         root.Subcommands.Add(new ForegroundWindowCommand());
         root.Subcommands.Add(new PreviewCommand());

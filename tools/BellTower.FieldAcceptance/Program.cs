@@ -11,8 +11,8 @@ namespace BellTower.FieldAcceptance;
 internal static class Program
 {
     private const string Usage =
-        "Usage: BellTower.FieldAcceptance --baseline <0.1.9 zip> --candidate <fixture-version candidate zip> --run-dir <dir> [--scenario <id>|all]\n" +
-        "       [--baseline-provenance <json>] [--candidate-label <text>] [--candidate-build-command <text>] [--command-text <text>] [--evidence-out <md>] [--keep-sandbox] [--list]";
+        "Usage: BellTower.FieldAcceptance --candidate <fixture-version candidate zip> --run-dir <dir> [--scenario <id>|all]\n" +
+        "       [--candidate-label <text>] [--candidate-build-command <text>] [--command-text <text>] [--evidence-out <md>] [--keep-sandbox] [--list]";
 
     private static int Main(string[] args)
     {
@@ -82,7 +82,6 @@ internal static class Program
         string Required(string name) => options.TryGetValue(name, out var value) ? value : throw new ArgumentException("--" + name + " is required.\n" + Usage);
         var repository = FindRepositoryRoot();
         var runDirectory = Path.GetFullPath(Required("run-dir"));
-        var baseline = Path.GetFullPath(Required("baseline"));
         var candidate = Path.GetFullPath(Required("candidate"));
         // One run at a time: a second run's preflight sweep would end this run's trays and its production comparison would count this run's task.
         using var runLock = RunLock.TryAcquire() ?? throw new IOException("Another field acceptance run is active on this machine (named mutex " + RunLock.DefaultName + "). Wait for it to finish; the runs cannot share the preflight sweep or the production comparison.");
@@ -91,14 +90,8 @@ internal static class Program
         ProductionGuard.Require(ProductionGuard.CheckLayout(new InstanceLayout("run", runDirectory), production, Path.Combine(repository, "artifacts", "field-acceptance")));
         var report = new RunReport { Command = options.GetValueOrDefault("command-text") ?? "BellTower.FieldAcceptance" };
         Directory.CreateDirectory(runDirectory);
-        report.Baseline = VerifyBaseline(baseline, options.GetValueOrDefault("baseline-provenance"));
         report.Candidate = DescribeCandidate(candidate, options.GetValueOrDefault("candidate-label") ?? "fixture-version candidate", options.GetValueOrDefault("candidate-build-command") ?? "");
         var sanitizer = EvidenceSanitizer.ForCurrentUser(repository);
-        if (!report.Baseline.Verified)
-        {
-            Finish(report, runDirectory, options, sanitizer, null);
-            return 1;
-        }
         var tools = SystemTools.Resolve();
         var selfTest = GuardSelfTest.Run(production, Path.Combine(repository, "artifacts", "field-acceptance"), tools.All);
         foreach (var probe in selfTest)
@@ -111,7 +104,7 @@ internal static class Program
             Finish(report, runDirectory, options, sanitizer, null);
             return 1;
         }
-        var selected = options.GetValueOrDefault("scenario") ?? "upgrade-without-setup";
+        var selected = options.GetValueOrDefault("scenario") ?? "five-conversations";
         var scenarios = selected == "all" ? ScenarioCatalog.All : ScenarioCatalog.All.Where(scenario => scenario.Id == selected).ToList();
         if (scenarios.Count == 0)
         {
@@ -126,7 +119,7 @@ internal static class Program
             Console.WriteLine("PREFLIGHT removed " + item);
         }
         var abort = RunAbort.Current;
-        var context = new RunContext(new RunOptions(repository, runDirectory, baseline, candidate, options.ContainsKey("keep-sandbox")), report, production, tools, abort);
+        var context = new RunContext(new RunOptions(repository, runDirectory, candidate, options.ContainsKey("keep-sandbox")), report, production, tools, abort);
         var cleanup = new InstanceCleanup(context, report);
         var finished = new ManualResetEventSlim(false);
         var interruptedOptions = new Dictionary<string, string>(options);
@@ -326,40 +319,6 @@ internal static class Program
             File.WriteAllText(Path.GetFullPath(evidence), text);
         }
         Console.WriteLine("FIELD ACCEPTANCE " + report.Verdict + ": " + report.Checks.Count(check => check.Passed) + "/" + report.Checks.Count + " checks passed, " + report.UnfinishedItems + " unfinished parity items (not passes). Result: " + Path.Combine(runDirectory, "result.json"));
-    }
-
-    private static BaselineProvenance VerifyBaseline(string archive, string? provenancePath)
-    {
-        var name = Path.GetFileName(archive);
-        var actual = HashOf(archive);
-        string? published = null;
-        var hashFile = archive + ".sha256";
-        if (File.Exists(hashFile))
-        {
-            published = File.ReadAllText(hashFile).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToLowerInvariant();
-        }
-        string? descriptor = null;
-        var descriptorFile = archive[..^4] + ".release.json";
-        if (File.Exists(descriptorFile))
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(descriptorFile));
-            descriptor = document.RootElement.GetProperty("archiveHash").GetString()?.ToLowerInvariant();
-        }
-        string tag = "v0.1.9", source = "published release asset", note = "";
-        string? apiDigest = null;
-        if (provenancePath is not null)
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(provenancePath));
-            var root = document.RootElement;
-            tag = root.TryGetProperty("tag", out var tagValue) ? tagValue.GetString() ?? tag : tag;
-            source = root.TryGetProperty("source", out var sourceValue) ? sourceValue.GetString() ?? source : source;
-            apiDigest = root.TryGetProperty("githubAssetDigest", out var digest) ? digest.GetString()?.Replace("sha256:", "").ToLowerInvariant() : null;
-            note = root.TryGetProperty("note", out var noteValue) ? noteValue.GetString() ?? "" : "";
-        }
-        var matches = new[] { published, descriptor, apiDigest }.Where(value => value is not null).ToList();
-        var verified = matches.Count >= 2 && matches.All(value => value == actual);
-        return new(tag, source, name, actual, published ?? "", descriptor, verified,
-            (verified ? "Independently matched the " + string.Join(", ", new[] { published is null ? null : "published .sha256", descriptor is null ? null : "release descriptor", apiDigest is null ? null : "GitHub asset digest" }.Where(item => item is not null)) + ". " : "SHA-256 verification FAILED or fewer than two published digests were available. ") + note);
     }
 
     private static CandidateProvenance DescribeCandidate(string archive, string label, string buildCommand)

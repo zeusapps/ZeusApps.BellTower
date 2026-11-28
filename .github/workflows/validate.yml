@@ -88,5 +88,4 @@ jobs:
           archive: true
           path: |
             **/TestResults/*.trx
-            artifacts/update-acceptance/run-*/installation/updates/*/outcome.json
             artifacts/update-acceptance/run-*/installation/updates/outcome.json

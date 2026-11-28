@@ -2,7 +2,6 @@ using BellTower.Core;
 using BellTower.Hosts;
 using BellTower.IO;
 using BellTower.Providers;
-using BellTower.Tests.FieldAcceptance;
 using BellTower.Tests.Testing;
 using Xunit;
 
@@ -11,7 +10,6 @@ namespace BellTower.Tests.Providers;
 // fix-null-process-hook-identity tasks 1.1 and 1.2: a capture with no agent process and no proven shared backend is a placeholder with the
 // stable session-derived identifier, whichever producer wrote it (current ingress, or a 0.1.11-shaped capture), and a proven shared backend
 // never is.
-[Collection(ProcessEnvironmentCollection.Name)]
 public sealed class PlaceholderClassificationTests
 {
     private const string Session = "classified";

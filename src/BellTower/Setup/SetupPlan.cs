@@ -53,5 +53,7 @@ public sealed class SetupPlan(List<FileChange> changes, List<SetupAction>? actio
         {
             AtomicFile.Write(commitAfterActions.Path, commitAfterActions.After!);
         }
+        // Hooks that name the stable path no longer need the per-hash images of earlier setups.
+        StableIngress.DeleteLegacyImagesWhenUnused(paths.Root);
     }
 }

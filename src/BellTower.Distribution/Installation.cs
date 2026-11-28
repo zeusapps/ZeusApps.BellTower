@@ -85,7 +85,7 @@ public sealed class Installation
     {
         contract.Validate();
         if (contract.Files is not { Count: > 0 and < 512 } files || !files.ContainsKey("bell-tower.exe") || !files.ContainsKey($"bell-tower-focus-{contract.Version}.vsix") ||
-            contract.Capture == 1 && !files.ContainsKey("bell-tower-ingress.exe"))
+            !files.ContainsKey("bell-tower-ingress.exe"))
         { throw new InvalidDataException("Missing payload file inventory."); }
         foreach (var item in files)
         {

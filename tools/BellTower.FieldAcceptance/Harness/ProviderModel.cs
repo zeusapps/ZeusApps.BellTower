@@ -10,11 +10,9 @@ namespace BellTower.FieldAcceptance.Harness;
 /// provider-name branches to a minimum, so adding a scenario does not fork the provider policy.
 /// </summary>
 /// <param name="Name">managed, plain or shared.</param>
-/// <param name="HooksLostAcrossUpgrade">Documented limitation: the conversation 0.1.9 registered is not followed once its hooks run the candidate ingress.</param>
-/// <param name="HooksLostAcrossRollback">Documented limitation: a rolled-back 0.1.9 does not follow the candidate-image hooks of the conversation (ANALYSIS-240).</param>
 /// <param name="OwnedRuntime">The hook runs under a Bell Tower owned <c>codex app-server</c> runtime whose manager and shell a runtime record names.</param>
 public sealed record LaunchKind(string Name, IReadOnlyList<string> Arguments, bool ManagedAttachment, bool Dedicated, string Meaning,
-    bool HooksLostAcrossUpgrade = false, bool HooksLostAcrossRollback = false, bool OwnedRuntime = false);
+    bool OwnedRuntime = false);
 
 public abstract class ProviderModel
 {
@@ -50,12 +48,6 @@ public abstract class ProviderModel
     /// variables (the <c>owned-runtime</c> kind). <c>AgentModeClassifier</c>: a hook run by a <c>codex app-server</c> backend is the shared backend.
     /// The first kind is the Bell Tower managed launch.
     /// </summary>
-    /// <remarks>
-    /// <see cref="LaunchKind.HooksLostAcrossUpgrade"/> is the documented 0.1.11 limitation (user decision 2026-11-26): a plain <c>codex --no-daemon</c>
-    /// conversation that 0.1.9 registered under its shared id is not followed by a rolled-back 0.1.9 once its hooks run the candidate ingress (which emits the
-    /// process id) until it registers again. The candidate tray follows it (fix-null-process-hook-identity: the shared id is a placeholder the first direct hook upgrades). <see cref="LaunchKind.HooksLostAcrossRollback"/> (owned runtime, ANALYSIS-240) is
-    /// a rollback-only loss pending a user decision. Recovery: rerun setup, then resume or restart that conversation.
-    /// </remarks>
     public abstract IReadOnlyList<LaunchKind> LaunchKinds { get; }
 
     /// <summary>
@@ -225,8 +217,8 @@ public abstract class ProviderModel
         [
             new("managed", ["--no-daemon"], true, true, "codex started by a Bell Tower launch with a user --no-daemon (standalone: --no-daemon, the attachment id and BELLTOWER_DEDICATED=1)"),
             new("owned-runtime", ["app-server", "--listen", "ws://127.0.0.1:1"], true, true,
-                "codex started by the default Bell Tower launch (an owned app-server runtime under a manager; the hook runs under that backend with the attachment id and BELLTOWER_DEDICATED=1)", HooksLostAcrossRollback: true, OwnedRuntime: true),
-            new("plain", ["--no-daemon"], false, false, "plain codex --no-daemon (no Bell Tower environment)", HooksLostAcrossUpgrade: true),
+                "codex started by the default Bell Tower launch (an owned app-server runtime under a manager; the hook runs under that backend with the attachment id and BELLTOWER_DEDICATED=1)", OwnedRuntime: true),
+            new("plain", ["--no-daemon"], false, false, "plain codex --no-daemon (no Bell Tower environment)"),
             new("shared", ["app-server"], false, false, "plain shared-backend codex (the hook runs under the shared codex app-server backend; no Bell Tower environment)")
         ];
 

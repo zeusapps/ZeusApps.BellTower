@@ -25,15 +25,15 @@ Bell Tower setup SHALL show which user configuration files and integration entri
 - **THEN** Bell Tower reports pending setup and supplies the review steps without claiming that event tracking is operational
 
 ### Requirement: App-owned runtime data and compatibility import
-Bell Tower SHALL maintain its own configuration, session identity, position, and runtime state without requiring storage under an agent's home directory. It SHALL support an explicitly selected import of available legacy names, palettes, voice preference, and position without modifying the original files or requiring legacy tooling afterward.
-
-#### Scenario: Legacy badge metadata is imported
-- **WHEN** a user selects import from available legacy badge files
-- **THEN** Bell Tower preserves valid names and palette values in its own state and does not require later reads from those files
+Bell Tower SHALL maintain its own configuration, session identity, position and runtime state without requiring storage under an agent's home directory. It SHALL NOT read or import files of the earlier badge tooling.
 
 #### Scenario: Legacy files are absent
-- **WHEN** Bell Tower starts without any PoC configuration or badge files
+- **WHEN** Bell Tower starts without any earlier configuration or badge files
 - **THEN** it creates usable app-owned defaults and operates normally
+
+#### Scenario: Legacy badge metadata is imported
+- **WHEN** badge files of the earlier tooling exist on the machine
+- **THEN** Bell Tower ignores them and operates on its own data
 
 ### Requirement: Integration capability diagnostics
 Bell Tower SHALL report provider/host version information when available and separately identify event-tracking coverage, terminal badge/background support, hook trust status, and navigation precision. A failure of optional decoration or navigation SHALL NOT disable otherwise supported notifications.
@@ -65,11 +65,11 @@ Bell Tower SHALL retain bounded local diagnostics and avoid recording prompt bod
 - **THEN** it rejects or quarantines the input, records a bounded diagnostic without sensitive payload content, and continues processing other sessions
 
 ### Requirement: Direct capability-aware provider hooks
-Setup for either provider SHALL generate direct fast hooks without the heavy PowerShell/launcher chain, preserving Unicode and quoted paths. Each generated command SHALL be valid in the shell that the provider actually uses to run hooks for the targeted version and platform, or SHALL use a shell-independent form the provider supports; the shell SHALL be established by evidence, not assumed. Setup SHALL verify each generated command by running it through that real provider hook shell against the packaged ingress before reporting the integration as installed, and SHALL report a failure instead of installing a command that cannot run. Async SHALL be enabled where supported; a verified restriction SHALL use an adapter with the same durable-delivery and latency goals. Unrelated settings and safe runtime ownership SHALL be preserved.
+Setup for either provider SHALL generate direct fast hooks without the heavy PowerShell/launcher chain, preserving Unicode and quoted paths. Each generated hook command SHALL name one stable ingress path in the selected data directory, so the command text does not change when the selected version changes; updates and switches replace the file at that path with the selected version's ingress. If a verified provider restriction makes a replaced file at an unchanged path untrusted, the hooks SHALL instead name the installation's stable launcher, which dispatches to the selected version's ingress, for both providers alike. Each generated command SHALL be valid in the shell that the provider actually uses to run hooks for the targeted version and platform, or SHALL use a shell-independent form the provider supports; the shell SHALL be established by evidence, not assumed. Setup SHALL verify each generated command by running it through that real provider hook shell against the packaged ingress before reporting the integration as installed, and SHALL report a failure instead of installing a command that cannot run. Async SHALL be enabled where supported; a verified restriction SHALL use an adapter with the same durable-delivery and latency goals. Unrelated settings and safe runtime ownership SHALL be preserved.
 
 #### Scenario: Claude setup preview
 - **WHEN** the user previews setup for either client
-- **THEN** the planned hook commands invoke the dedicated ingress directly with asynchronous execution where supported
+- **THEN** the planned hook commands invoke the ingress at the stable path directly, with asynchronous execution where supported
 
 #### Scenario: Codex fast setup
 - **WHEN** setup targets Codex
@@ -82,6 +82,10 @@ Setup for either provider SHALL generate direct fast hooks without the heavy Pow
 #### Scenario: Generated command cannot run in the provider shell
 - **WHEN** the setup verification through the provider's real hook shell produces no durable capture or a shell error
 - **THEN** setup reports the failure with a sanitized category and does not report the integration as installed
+
+#### Scenario: Update without a setup rerun
+- **WHEN** an update or switch activates another version after setup was applied once
+- **THEN** the hook commands in the Claude Code and Codex settings are unchanged, Codex does not ask for the hooks to be trusted again, and the next hook of every session runs the newly selected version's ingress
 
 #### Scenario: Baseline-adjusted hook runtime comparison
 - **WHEN** the benchmark compares either provider's generated hook with `echo 1` through the same provider shell, environment, sample count and concurrency
@@ -128,17 +132,6 @@ This feature SHALL be available for both Claude Code and Codex by default throug
 #### Scenario: Claimed provider restriction
 - **WHEN** an adapter cannot deliver an operation
 - **THEN** its version/mode evidence and fallback are recorded, or the feature remains incomplete for release rather than silently excluded
-
-### Requirement: Legacy badge format compatibility
-Explicit badge import SHALL accept legacy background values represented as supported OSC rgb color strings or hex RGB and normalize them to Bell Tower's internal palette. Import SHALL be provider/session-scoped and SHALL NOT introduce a runtime dependency on the legacy mod or its temporary badge folder.
-
-#### Scenario: OSC background import
-- **WHEN** the user explicitly imports a fixture badge containing an OSC rgb background and hex accent
-- **THEN** the selected identity receives a valid normalized palette and title without modifying the source badge
-
-#### Scenario: Invalid color sequence
-- **WHEN** a fixture includes unsupported escapes or an invalid color value
-- **THEN** import rejects it without executing or emitting the sequence
 
 ### Requirement: Provider parity for session identity and checkout in standalone-setup
 This feature SHALL be available for both Claude Code and Codex by default through shared product policy, configuration meaning and controls, with provider adapters for supported mechanisms. Any exception SHALL identify the exact feature, provider version and mode, verified hard restriction, evidence and honest fallback. Missing implementation or verification SHALL NOT count as a restriction.

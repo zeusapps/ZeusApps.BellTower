@@ -24,7 +24,28 @@ Provider-specific behavior belongs in provider adapters (`Providers`, `Setup/Pro
 
 ## Scope of robustness
 
-Bell Tower has one user, who runs dev builds locally and released versions elsewhere, restarts their agent sessions after every update and never rolls back. Rate findings and fixes by their effect on that use. Do not add code so that open sessions survive an update or rollback, or so that old hook images or older record formats keep working, and do not raise findings about them. A rare or manual-only path gets a one-line known limitation, not code. Prefer the simplest fix.
+Bell Tower has one user, who runs dev builds locally and released versions on other machines. Rate findings and fixes by their effect on that use, and prefer the simplest fix.
+
+What is supported:
+
+- The current version and the newest installed stable release side by side, and switching between installed versions, in particular back to the stable release, to troubleshoot. Older dev builds are not kept: a dev-build problem is fixed by installing a new dev build.
+- Installing or switching from inside a running Claude Code or Codex session while other sessions keep running. The session that drives the switch must not break, and sessions started before the switch keep alerting.
+- A failed switch leaves the previous version selected and running.
+
+What is not supported, so add no code for it and raise no findings about it:
+
+- Monitoring state surviving a switch. A tray may forget live session state and rebuild it from the next hooks and the transcripts. The user's own data (configuration, manual names, pinned colors, setup ownership records) must survive a switch in either direction.
+- Producers, record formats or protocol versions older than the installed versions.
+- Rollback as a separate transaction, interrupted-switch recovery, and edge cases the user does not hit. A rare or manual-only path gets a one-line known limitation, not code.
+
+## Tests
+
+- One test per behavior. Do not test the same policy again through another layer (store, CLI, process).
+- Claude Code and Codex parity is one `[Theory]` over the provider, not twin tests. Add a mixed-provider test only where both clients share state that can interfere.
+- Start real processes only for OS integration (launch, tray start, jobs, pipes). Test policy without processes.
+- No wall-clock budgets: inject a clock or time provider.
+- No tests for removed paths or documented limitations.
+- A review does not request tests for suggestions. A new test needs an acceptance criterion, and a gap in test coverage alone is not a reason for a fix round.
 
 ## Safety
 
