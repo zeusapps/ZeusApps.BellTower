@@ -31,7 +31,13 @@ See proposal.md, Why, for the defects. These are the current mechanics the desig
 
 ### 1. The consumer classifies placeholders from the wire, not from a new producer flag
 
-A capture is a **placeholder** when, after promotion and reconciliation, its attachment has no agent process and is not a proven shared backend: `Evidence.Mode` is not `SharedBackend` and `Process` is null. The consumer computes this and gives the placeholder the stable identifier `NativeAdoption.SharedId(provider, sessionId)` for both providers, replacing a random GUID or a shared-shaped identifier.
+A capture is a **placeholder** when, after promotion and reconciliation, its attachment has no agent process, is not a proven shared backend (`Evidence.Mode` is not `SharedBackend`), and its identifier is not already stable for the conversation.
+
+- A capture with a launch identifier that the shared policy keeps direct is **not** a placeholder. Today that is a Bell Tower launch of a provider that cannot share a backend, which means Claude Code. It stays the incomplete managed attachment it is today: it keeps its launch palette, is recaptured on later evidence, and ends when its verified launch shell exits (the "Temporary capture failure" and "Verified shell exits" scenarios).
+- Only identifiers that change between hooks of one conversation become placeholders: a random identifier, or a fail-closed shared-shaped one for an unproven `Unknown` mode.
+- The difference between the providers is the existing adapter fact `MayShareBackend`, not a separate policy. A Codex launch without a process fails closed exactly as in 0.1.11 and gets its launch presentation at the upgrade (decision 3).
+
+The consumer computes this and gives the placeholder the stable identifier `NativeAdoption.SharedId(provider, sessionId)` for both providers, replacing a random GUID or a shared-shaped identifier.
 
 - This runs in the shared adoption step that `CaptureConsumer` and `HookIngestor` both call, so neither path has its own logic.
 - The ingress also stops creating a GUID. With no process and no launch identifier it uses the same session-derived identifier, so a new image and an old image agree.
@@ -48,7 +54,7 @@ The observation gets an additive optional field, set by the consumer, that says 
 | --- | --- | --- |
 | placeholder | placeholder of the same session | same identifier; normal apply |
 | placeholder | direct (process-backed, reconciled) | **upgrade**: set `AttachmentId`, keep waits, episode, turn, operations, approval memory and `ApprovalRevision`; then apply the event |
-| direct | placeholder | apply the event under the session's current `AttachmentId`; the attachment record is not touched |
+| direct | placeholder | apply the event under the session's current `AttachmentId`; the attachment record is not touched. Exception: a registration that begins a new run (the session ended, or source `resume`) takes today's registration rule and binds to the placeholder, so the next identified hook upgrades (ANALYSIS-001) |
 | shared backend, or a different direct | anything | today's rule: only a `Register` rebinds, and it clears state |
 
 - An upgrade is not a registration. It does not reset the `Ended` or `Register` ordering checks. A late upgrade (`observation.At < session.LastObserved`) still upgrades the binding, because a later identified hook is evidence, not a restart. The event itself goes through the normal ordering rules.
@@ -63,7 +69,9 @@ When a session's identity was created by a placeholder capture, it got no launch
 - the change, only while its origin is not `user`;
 - the launch palette from `LaunchPresentationStore.Consume`, only while the palette is still the one derived when the identity was created.
 
-Session identity records whether the user set the name and the change, but not where the palette came from. The guard therefore needs an additive optional palette-origin marker, written when an identity's palette is derived. An identity without the marker counts as user-set, so its palette is kept. This happens once per upgrade, and a plain upgrade applies nothing. The terminal already shows the launch palette, because `Start-Codex` and `Start-Claude` prepared it before the agent started. Without this step the tray chip and the terminal would disagree.
+Session identity records whether the user set the name and the change, but not where the palette came from. The guard therefore needs an additive optional palette-origin marker, written when an identity's palette is derived. An identity without the marker counts as user-set, so its palette is kept. This happens once per upgrade, and a plain upgrade applies nothing.
+
+The pending launch presentation is recorded as a mark on the session identity, written when the identity is created from a placeholder. It is not reducer state, because `HookIngestor` has no tray state. Accepted consequence: a Codex conversation already open from 0.1.11, whose identity predates the mark, recovers its session at the next identified hook but does not receive the launch name, change or palette. The terminal already shows the launch palette, because `Start-Codex` and `Start-Claude` prepared it before the agent started. Without this step the tray chip and the terminal would disagree.
 
 ### 4. Attachment records
 
@@ -80,5 +88,5 @@ A placeholder record is saved under its session-derived identifier, with `Owners
 ## Migration Plan
 
 - No data migration. New fields are optional, and 0.1.11 readers ignore them through `AdditionalData`.
-- Rollback to 0.1.11: the journal fields are ignored and 0.1.11's rule applies again. A session already upgraded keeps its direct `AttachmentId`, which 0.1.11 handles normally.
+- Rollback to 0.1.11: the journal fields are ignored and 0.1.11's rule applies again. Known limitation, with no code by user decision (ANALYSIS-002): when 0.1.11 replays the journal, it undoes an upgrade that is still in the session's replay window. A recently upgraded conversation then stops updating until it is resumed or restarted.
 - The change is not tied to a release. The release notes of the first release that includes it drop the 0.1.11 "known regression" for ANALYSIS-265. They state that an open affected conversation recovers at its next identified hook, with no restart needed.

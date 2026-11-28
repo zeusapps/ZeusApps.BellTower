@@ -70,12 +70,14 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 
 ## 0.1.11 release follow-ups
 
-- ANALYSIS-265: a Bell Tower-launched Codex conversation whose first hook cannot identify the Codex process loses its later events (regression, new in 0.1.11). Workaround: restart the conversation.
+- ANALYSIS-265: resolved by `fix-null-process-hook-identity`. A Bell Tower-launched Codex conversation whose first hook cannot identify the Codex process (regression, new in 0.1.11) now keeps a stable placeholder attachment and is upgraded by its next identified hook, for both providers; no restart is needed.
+- ANALYSIS-003 (`fix-null-process-hook-identity`): a nested Claude Code agent started inside a Bell Tower Claude Code session, whose first hook cannot find its process, takes the launch's attachment and its later events are ignored. Unchanged from 0.1.11; Claude Code keeps the managed launch attachment for its launch palette and launch-shell ending.
+- ANALYSIS-002 (`fix-null-process-hook-identity`): after a manual rollback to 0.1.11 or 0.1.9, a recently upgraded conversation stops updating until it is resumed or restarted.
 - ANALYSIS-240: Codex owned-runtime hooks are lost after a manual rollback following a 0.1.11 setup. Recovery: rerun the older version's setup, then resume or restart open Codex conversations.
 - Codex explicit native-name provenance gap: a Codex name set outside Bell Tower has no read side outside owned runtimes and a shared backend.
 - ANALYSIS-300: fork-time identity parity between Claude Code and Codex stays unverified (live fork shape not observed).
-- ANALYSIS-100: pass `CODEX_HOME` and `CLAUDE_CONFIG_DIR` to a hook-started tray.
-- ANALYSIS-242: a plain Claude whose hooks find no agent process gets a fresh id per hook (pre-existing in 0.1.9).
+- ANALYSIS-100: re-scoped as provider home per session. Hooks carry no `CODEX_HOME` or `CLAUDE_CONFIG_DIR` to a hook-started tray, and the tray reads provider state (transcripts, native titles, runtime records) from the default homes. A separate change should record the provider home of each session (Claude Code and Codex alike) and use it for those reads, instead of passing one home to the tray.
+- ANALYSIS-242: resolved by `fix-null-process-hook-identity`. A plain Claude Code conversation whose hooks find no agent process (pre-existing since 0.1.9) now resolves every hook to one stable placeholder attachment; the same change repairs the plain Codex variant of ANALYSIS-241. Per-hook random-identifier attachment files written by earlier versions are inert and are not removed.
 - Smoke teardown race: `tools/BellTower.Smoke/Program.cs:210` (`RequestExit` right after `start --silent`) failed once and also leaves hook-started acceptance trays running.
 - The field harness should prune its old runs under `artifacts/field-acceptance/runs`; dev builds accumulate in `artifacts/dev-builds`.
 - Installed-harness scenarios descoped from 0.1.11 (tasks 2.5 to 2.7, 3.1, 3.2) and the known harness limitations in `openspec/changes/validate-next-release-field-acceptance/evidence/implementation-012.md`.

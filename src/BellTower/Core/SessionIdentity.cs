@@ -66,6 +66,12 @@ public sealed record SessionIdentity
     public string? NativePendingName { get; set; }
     public string NativeSyncStatus { get; set; } = "unavailable";
     public required Palette Palette { get; set; }
+    // Where Palette came from: derived (allocated when the identity was created), launch (a Bell Tower launch's prepared palette) or user
+    // (an explicit color or reset). Additive and optional; an identity without it counts as user-set, so its palette is never replaced.
+    public string? PaletteOrigin { get; set; }
+    // Set when a process-less placeholder capture created the identity, so no launch name, change or palette was applied. The next
+    // direct capture of the conversation clears it, applying the launch values once when it is a Bell Tower launch.
+    public bool? LaunchPresentationPending { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? PinnedChange => ChangeOrigin.IsPin(this) ? Change : null;
     // Pinned change, then verified work, then a legacy automatically selected change (lowest work tier). A legacy

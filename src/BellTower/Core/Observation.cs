@@ -45,6 +45,12 @@ public sealed record Observation
     public string[]? RuntimeApprovalScope { get; init; }
     // Generation of the permission-wait set inspected by the owning runtime. Missing values are legacy and cannot confirm.
     public long? RuntimeApprovalRevision { get; init; }
+    // Whether the attachment this observation was adopted under is a placeholder (a process-less capture with no proven shared
+    // backend). Set by the consumer after adoption; null means a producer older than the field, replayed with the earlier binding rule.
+    public bool? Placeholder { get; init; }
+    // Set on a direct (process-backed) observation: the session-derived placeholder attachment it may supersede. The reducer upgrades a
+    // session bound to exactly this attachment. Null means no placeholder record exists for the conversation.
+    public string? SupersedesAttachmentId { get; init; }
     public const int HumanWaitRevision = 1;
     public string Key => Provider + ":" + SessionId;
 }

@@ -24,7 +24,11 @@ Bell Tower SHALL distinguish provider session identity from the current process 
 ### Requirement: Recoverable attachment health
 Bell Tower SHALL expose verified-live, confirmed-ended and unverified attachment health separately. An incomplete managed provider attachment lacking a process SHALL be recaptured on later evidence; a durable verified launch-shell identity SHALL remain available independently of consumed palette metadata. Unowned/shared-runtime modes for both clients SHALL use the same safety policy without being mislabeled failed managed captures.
 
-A conversation bound to a placeholder attachment SHALL be upgraded when a later capture of the same provider conversation proves a direct agent process. The upgrade SHALL rebind the session to that direct attachment while keeping its waits, turn, episode and tracked operations, and SHALL NOT need a new registration. A Bell Tower launch SHALL upgrade a session only after it passes the same launch proof that a first capture would need, and then SHALL apply that launch's name, change and palette unless the user has already set them for that conversation. A process-less capture for a conversation already bound to a direct attachment SHALL be applied to that attachment without changing its process, host or presentation. A conversation bound to a proven shared backend SHALL NOT be upgraded by these rules, and an inherited launch identifier SHALL NOT, without process proof, count as evidence that a conversation belongs to a direct client. The behavior SHALL be the same for Claude Code and Codex.
+A conversation bound to a placeholder attachment SHALL be upgraded when a later capture of the same provider conversation proves a direct agent process. The upgrade SHALL rebind the session to that direct attachment while keeping its waits, turn, episode and tracked operations, and SHALL NOT need a new registration. A Bell Tower launch SHALL upgrade a session only after it passes the same launch proof that a first capture would need, and then SHALL apply that launch's name, change and palette unless the user has already set them for that conversation. A process-less capture for a conversation already bound to a direct attachment SHALL be applied to that attachment without changing its process, host or presentation. The exception is a registration that begins a new run (the conversation ended, or it is a resume), which SHALL bind to the placeholder like any registration, so that the new run's next identified hook upgrades it. A conversation bound to a proven shared backend SHALL NOT be upgraded by these rules.
+
+An inherited launch identifier SHALL NOT, without process proof, give direct ownership to a capture that the shared adoption policy fails closed. A Bell Tower launch of a provider that cannot share a backend (today Claude Code) SHALL keep its launch identity when no process is found, as an incomplete managed attachment.
+
+The rules SHALL be the same for Claude Code and Codex. They SHALL differ only by whether the provider can share a backend.
 
 #### Scenario: Temporary capture failure
 - **WHEN** a managed provider registration has no agent or shell identity and a later hook has valid ownership evidence
@@ -41,6 +45,10 @@ A conversation bound to a placeholder attachment SHALL be upgraded when a later 
 #### Scenario: Process-less hook after identification
 - **WHEN** a conversation is bound to a direct attachment and a later hook of that conversation cannot identify the agent process
 - **THEN** the event is applied to the existing attachment, and its process, terminal destination and presentation are unchanged
+
+#### Scenario: Resume hook misses the process
+- **WHEN** an ended or resumed Claude Code or Codex conversation's resume hook cannot identify the agent process and a later hook of the new run identifies it
+- **THEN** the conversation is upgraded to the new run's attachment and its later events and waits are applied, and the previous run's state is not revived
 
 #### Scenario: Unproven launch evidence
 - **WHEN** a later hook carries an inherited Bell Tower launch identifier but its process fails the launch proof

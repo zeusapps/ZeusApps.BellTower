@@ -49,7 +49,7 @@ public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySour
             {
                 ShellModule = File.Exists(Path.Combine(paths.Root, "shell", "BellTower.psm1")) ? "installed; open a new terminal tab" : "not installed; use setup --desktop",
                 Titles = "shared change-driven isolated title writes; tray-owned five-second checkout cache; bounded failure backoff and owned-writer cleanup; live host acceptance pending",
-                AttachmentHealth = "both providers: verified-live, confirmed-ended, unverified or unavailable; shell liveness alone does not verify an agent; shared-runtime mode remains explicitly classified",
+                AttachmentHealth = "both providers: verified-live, confirmed-ended, unverified or unavailable; shell liveness alone does not verify an agent; shared-runtime mode remains explicitly classified; a conversation whose agent process was not identified is reported as a placeholder (agent process not yet identified), apart from a proven shared backend, and is upgraded by a later hook that identifies the process",
                 Background = "new local managed launches apply colors before agent startup; resets configured colors on exit; -NoBackground opts out",
                 Naming = "shared: Bell Tower title > verified native user title > pinned change / active work / unique branch change / ticket / branch / directory",
                 SelectionCoverage = "both providers: successful main-session change edits, patches, supported workflow skills and literal new-change commands; inspection never selects work; bounded history recovery and separate working-checkout controls",

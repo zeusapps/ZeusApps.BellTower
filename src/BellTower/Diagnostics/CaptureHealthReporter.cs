@@ -1,3 +1,4 @@
+using BellTower.Core;
 using BellTower.IO;
 using BellTower.Protocol;
 
@@ -56,13 +57,19 @@ public sealed class CaptureHealthReporter(DataPaths paths)
             AttachmentEvidenceGraceMinutes = new ConfigStore(paths).Read().AttachmentEvidenceGraceMinutes,
             AttachmentHealth = new StateStore(paths).Read().Sessions.Values.GroupBy(session => session.AttachmentHealth)
                 .ToDictionary(group => group.Key, group => group.Count()),
+            // A placeholder (no agent process, not a proven shared backend) is counted apart from a shared-runtime conversation:
+            // it waits for a later hook to identify its process and is then upgraded.
             Ownership = new StateStore(paths).Read().Sessions.Values.Where(session => !session.Ended)
-                .Select(session => new AttachmentStore(paths).Get(session.AttachmentId)?.Ownership ?? "unverified")
+                .Select(session => new AttachmentStore(paths).Get(session.AttachmentId))
+                .Select(attachment => attachment is not null && NativeAdoption.IsPlaceholder(attachment) ? PlaceholderLabel : attachment?.Ownership ?? "unverified")
                 .GroupBy(mode => mode).ToDictionary(group => group.Key, group => group.Count()),
             TranscriptTimeoutInspection = "opt-in doctor --transcript; Claude 2.1.306 hook_cancelled records supported; Codex 0.164.0 cli/exec does not persist structured timeout records in chat transcripts; capture health remains available",
             NativeLatencyAcceptance = "requires packaged provider-shell benchmark"
         };
     }
+
+    /// <summary>The doctor label of a session bound to a placeholder attachment, kept apart from the shared-backend wording.</summary>
+    public const string PlaceholderLabel = "placeholder: agent process not yet identified";
 
     private double? Lag(string provider)
     {

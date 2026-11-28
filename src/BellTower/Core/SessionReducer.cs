@@ -34,8 +34,19 @@ public static class SessionReducer
             state.Sessions[observation.Key] = session;
         }
 
-        if (session.AttachmentId != observation.AttachmentId)
+        if (session.AttachmentId != observation.AttachmentId && observation.SupersedesAttachmentId == session.AttachmentId)
         {
+            // A verified direct attachment supersedes the placeholder the session is bound to. This is not a registration: the
+            // session keeps its waits, episode, turn, operations, approval memory and revision, and the ordering rules below still apply.
+            session.AttachmentId = observation.AttachmentId;
+        }
+        else if (session.AttachmentId != observation.AttachmentId &&
+            (observation.Placeholder != true || observation.Kind == EventKind.Register && (session.Ended || observation.RegistrationSource == "resume")))
+        {
+            // A placeholder observation for a session bound to another attachment is delivered to that attachment (it falls
+            // through), except a registration that begins a new run (the session ended, or a resume), which rebinds to the placeholder as
+            // below so the next identified hook upgrades from it. Any other mismatch, including observations that predate the
+            // placeholder field, keeps the earlier rule.
             if (observation.Kind != EventKind.Register || observation.At < session.LastObserved)
             {
                 return;

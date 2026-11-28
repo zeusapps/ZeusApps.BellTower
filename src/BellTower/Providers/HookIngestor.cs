@@ -13,25 +13,19 @@ public sealed class HookIngestor(DataPaths paths, Func<string, string, string?, 
         var input = document.RootElement;
         var sessionId = HookInput.Text(input, "session_id") ?? throw new InvalidDataException("Session ID missing.");
         var outcome = (resolve ?? AttachmentCapture.Resolve)(provider, HookInput.Text(input, "cwd") ?? Environment.CurrentDirectory, sessionId);
-        var promoted = NativeAdoption.Promote(outcome.Attachment);
-        var captured = promoted?.Attachment ?? outcome.Attachment;
-        var dedicated = outcome.Dedicated || promoted is not null;
-
         var attachments = new AttachmentStore(paths);
-        var attachment = attachments.Adopt(captured, DateTimeOffset.UtcNow, HookInput.Text(input, "source") == "resume", sessionId);
-        // A client re-identified from inherited launch metadata (or failed closed to the shared runtime) keeps none of the launch's identity.
-        dedicated &= attachment.Id == captured.Id;
-        var observation = HookAdapter.Parse(provider, input, attachment);
+        var adopted = CaptureAdoption.Adopt(attachments, outcome.Attachment, outcome.Dedicated, Environment.GetEnvironmentVariable("BELLTOWER_NAME"),
+            Environment.GetEnvironmentVariable("BELLTOWER_CHANGE"), sessionId, DateTimeOffset.UtcNow, HookInput.Text(input, "source") == "resume");
+        var observation = HookAdapter.Parse(provider, input, adopted.Attachment);
         if (observation is null)
         {
             return;
         }
+        observation = CaptureAdoption.Mark(observation, adopted);
 
-        // The launch is consumed inside the identity step, under the identity lock, only when this call creates the identity.
-        Func<Palette?>? launchPalette = dedicated ? () => new LaunchPresentationStore(paths).Consume(attachment.Id, attachment.Host.Shell) : null;
-        new IdentityStore(paths).Get(observation.Key, observation.Directory,
-            dedicated ? IdentityText.Optional(Environment.GetEnvironmentVariable("BELLTOWER_NAME")) : null,
-            dedicated ? IdentityText.Optional(Environment.GetEnvironmentVariable("BELLTOWER_CHANGE")) : null, launchPalette: launchPalette);
+        // The launch is consumed inside the identity step, under the identity lock, only when this call creates the identity or upgrades it.
+        CaptureAdoption.Identify(new IdentityStore(paths), observation, adopted,
+            () => new LaunchPresentationStore(paths).Consume(adopted.Attachment.Id, adopted.Attachment.Host.Shell));
         try
         {
             var transcript = HookInput.Text(input, "transcript_path") is { } path && Path.IsPathFullyQualified(path) ? path : null;

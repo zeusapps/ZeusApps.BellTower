@@ -1,8 +1,69 @@
 # Handoff after the 0.1.11 release
 
-Written 2026-11-27, after 0.1.11 was published and installed. Start a fresh session from here. This file is not committed yet.
+Written 2026-11-27, after 0.1.11 was published and installed. Updated the evening of 2026-11-27: start the next session at "Resume here".
 
-## Where things stand
+## Resume here (end of 2026-11-27)
+
+### Current work: `fix-null-process-hook-identity` (A1 + A2)
+
+- **Branch:** `fix-null-process-hook-identity`, created from `main`. Not pushed.
+  - Committed: the planning (`b187a3f`) and the orchestrator's docs (`6033dac`).
+  - **Uncommitted:** the implementation (`src/`, `tests/`, `tools/`, `docs/`) plus the change's reports, evidence, `tasks.md`, design and spec edits, and this handoff edit.
+  - The implementation target identity is `./scripts/review-identity.ps1 -Baseline 6033dac -Paths src tests tools docs`, giving `head=6033dac baseline=6033dac files=25 diff=fd20a9bcedde untracked=5/73a7800ea745`. This handoff edit adds one more modified file under `docs/`.
+- **Change folder:** `openspec/changes/fix-null-process-hook-identity/`. The ledger, `reports/findings.md`, has the full history and a completion assessment.
+- **What it does:**
+  - A hook capture that cannot find the agent process becomes a stable per-session placeholder (`<provider>-session-<hash>`), for both providers. It replaces the random GUID or the fail-closed shared identifier.
+  - The session reducer upgrades a placeholder-bound session to the later verified direct attachment and keeps its state. That includes a resume whose resume hook misses the process.
+  - A Bell Tower Claude Code launch with no visible process keeps its launch identity, as before.
+  - A Bell Tower Codex launch gets its launch name, change and palette once, at the upgrade.
+- **Status:** 10 of 11 tasks done.
+  - Reviews: QA-001/002 and ANALYSIS-001/002, all on the current target. The findings are verified or resolved: ANALYSIS-001 to -003 verified, ANALYSIS-100 resolved by an artifact edit.
+  - Deferred suggestions: ANALYSIS-004 to -006 and -101.
+  - Build, full suite and format pass. The `faults-and-rollback` harness passed 177/177 on implementation 002, before the one-condition resume fix, which is covered by unit tests and probes.
+- **User decisions, recorded in the ledger:**
+  - Not tied to a release.
+  - A5 (ANALYSIS-100 of the 0.1.11 change: provider home for a hook-started tray) moved out as its own change.
+  - Manual-rollback replay (ANALYSIS-002) and the nested-Claude case (ANALYSIS-003) are documented limitations only.
+  - Task 6.3 checks the normal path only.
+
+### Next steps, in order
+
+1. **Optional, by the user: rerun setup** so the hooks use the new ingress image. Doctor shows both ingress images `stale`. The fix works without the rerun, because placeholder detection runs in the tray. Restart sessions afterwards, and in Codex re-trust the hooks via `/hooks`.
+   `& "$env:LOCALAPPDATA\Programs\ZeusApps.BellTower\bell-tower.exe" setup --host-bridge --apply`
+2. **Task 6.3, the installed check (user).** Dev build `0.1.9033 dev 6033dac dirty` is installed and its tray is running. Codex sends no hook at launch, so give each session a first prompt.
+
+   | # | Start | Do | Expect |
+   | --- | --- | --- | --- |
+   | 1 | `Start-Codex -Name test-codex` | a prompt needing a permission, then answer it | name and launch color shown; wait appears and clears; click-through works |
+   | 2 | plain `codex --no-daemon` | same | own color, no launch name; wait appears and clears; click-through works |
+   | 3 | plain `codex` (shared daemon) | same | alerts work; no click-through or title/color (existing scope decision) |
+   | 4 | exit 1 or 2, then `codex resume` | prompt plus permission | same session continues; the new wait appears and clears (the resume fix) |
+   | 5 | plain `claude` alongside | one permission prompt | independent color and wait; no name taken from another session |
+
+   Afterwards, `bell-tower doctor` should show no live session still labeled `placeholder: agent process not yet identified`. Record the result, or "Not performed", in task 6.3 and the ledger.
+3. **Close out (orchestrator).**
+   - Commit the implementation and the change artifacts on the branch, after a hygiene re-check of anything written after QA-002.
+   - Add ANALYSIS-004 to -006 and -101 to `docs/follow-ups.md`.
+   - Then archive with the user's authorization, and merge or open a PR as the user decides.
+4. **Then F**, the simplification review of the whole codebase (section F below), as its own change.
+
+### Dev build
+
+- **Roll back to 0.1.11** if needed:
+  `./scripts/install-dev.ps1 -Action Rollback -OperationManifest artifacts\dev-builds\operations\bell-tower-dev-3a1c3f7180e1473992db5c9f6bb691d1\operation.json`
+- `artifacts/` was recreated by the dev package build; it is ignored.
+
+### New process rules (2026-11-27)
+
+- `.agents/roles/project-facts.md`, section "Scope of robustness" (committed in `6033dac`), applies to every role. One user, who restarts sessions after every update and never rolls back. No code for update or rollback survival, old hook images or old record formats; rare paths get a one-line limitation; prefer the simplest fix.
+- The Claude Code client still refuses the code analyzer's report writes. The orchestrator saves them verbatim under the fallback header (analysis-001.md, analysis-002.md).
+- A weekly usage limit interrupted the reviewers once. They were resumed in their existing agents with the same assignments.
+
+### No background work
+
+No agents or test and harness processes are running. The only Bell Tower process is the installed dev tray.
+
+## Where things stood after the release
 
 - **Released:** [v0.1.11](https://github.com/zeusapps/ZeusApps.BellTower/releases/tag/v0.1.11), published 2026-11-27 11:20 UTC from `main` at `9f05051`.
   - The Release workflow passed its own validation, including update acceptance from the real 0.1.9 package.

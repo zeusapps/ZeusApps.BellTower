@@ -91,10 +91,10 @@ public sealed class FaultGroupRun
 
     private readonly Dictionary<string, Dictionary<string, View>> reference = [];
 
-    // User decision 2026-11-26 (task 2.4 findings 1 and 2): documented in 0.1.11, not fixed.
+    // User decision 2026-11-26 (task 2.4 findings 1 and 2), narrowed by fix-null-process-hook-identity: the candidate tray now upgrades the conversation, so the loss remains only under a rolled-back 0.1.9 tray.
     private const string LimitationText = "EXPECTED FAILURE (documented limitation, user decision 2026-11-26): a plain codex --no-daemon conversation that 0.1.9 registered keeps its attachment codex-session-<hash>; " +
-        "once its hooks run the candidate ingress (which emits the process id) every non-registration event is ignored, by the candidate tray and by a rolled-back 0.1.9 alike, until the conversation registers again. " +
-        "Recovery: rerun setup, then resume or restart that conversation.";
+        "once its hooks run the candidate ingress (which emits the process id) every non-registration event is ignored by a rolled-back 0.1.9 tray until the conversation registers again (the candidate tray upgrades it at the next identified hook). " +
+        "Recovery: rerun the older version's setup, then resume or restart that conversation.";
 
     // ANALYSIS-240 (orchestrator fix cycle 1): the default Bell Tower Codex launch. Pending a user decision; no product wire-id change in this cycle.
     private const string OwnedRuntimeLimitationText = "EXPECTED FAILURE (ANALYSIS-240, pending user decision): a Bell Tower owned-runtime Codex conversation is followed by the candidate, but a rolled-back 0.1.9 receives the candidate ingress's " +
@@ -356,20 +356,18 @@ public sealed class FaultGroupRun
             Ids(fresh.Select(conv => conv.Key + " on " + State(conv).AttachmentId)) + "; " + segment.Summary + ".", ProviderNames.Codex);
     }
 
-    // After a setup rerun under the candidate: one probe per launch kind. The documented loss is an expected failure tied to its mechanism (QA-241, ANALYSIS-243):
-    // it passes only while the event reached the journal, was not applied, and its attachment id differs from the session's in the shared-form way.
+    // After a setup rerun under the candidate: one probe per launch kind. Every launch kind must be applied by the candidate tray. The 0.1.11 limitation for a plain
+    // codex --no-daemon conversation that 0.1.9 registered under its shared id is repaired by fix-null-process-hook-identity: that record is a placeholder, so the
+    // first direct hook upgrades the session to the agent's own attachment (the loss stays expected only under the rolled-back 0.1.9 tray, below).
     private void ProbeCandidateAfterSetup(string phase, string tag)
     {
         var segment = new Segment();
         var applied = Probe(segment, tag, Waiters());
         foreach (var conv in Waiters())
         {
-            var expectLoss = conv.Kind.HooksLostAcrossUpgrade;
             var ok = applied[conv.Key];
-            var mechanism = expectLoss && LossPredicates.IdLoss(State(conv), "toolu_" + tag, ExpectedLoss(conv, false).Session, ExpectedLoss(conv, false).Event);
-            context.Check(scenario, group + "/" + phase + "/candidate-hooks-applied-after-setup-refresh/" + conv.Role, conv.Model.Name, segment.AllAccepted && (expectLoss ? mechanism : ok),
-                (expectLoss ? LimitationText + " " : "") + "After the setup rerun under the candidate, a hook through the candidate-image command of a " + Diagnosis(conv) + " was " + (ok ? "applied by the candidate tray" : "NOT applied by the candidate tray") +
-                (expectLoss ? (mechanism ? ": the event reached the journal and was ignored for the documented reason (session on its shared id, the event carrying the agent's own process id)." : ": UNEXPECTED, the documented loss did not occur by its mechanism; revisit the limitation.") : "."), expectedFailure: expectLoss);
+            context.Check(scenario, group + "/" + phase + "/candidate-hooks-applied-after-setup-refresh/" + conv.Role, conv.Model.Name, segment.AllAccepted && ok,
+                "After the setup rerun under the candidate, a hook through the candidate-image command of a " + Diagnosis(conv) + " was " + (ok ? "applied by the candidate tray" : "NOT applied by the candidate tray") + ".");
         }
     }
 
@@ -423,9 +421,9 @@ public sealed class FaultGroupRun
             "Hooks of " + keys.Count + " conversations started with no agent process in their ancestry: " + segment.Summary + "; each attachment record carries no process identity and none reads verified live yet (" +
             Ids(facts.Select(fact => fact.conv.Key + " " + (fact.row?.AttachmentHealth ?? "unread"))) + "); the hook was accepted and the capture durable, only the liveness evidence is missing.");
 
-        // The repair: a later hook of the same conversation (same attachment) from the identifiable agent process. Claude Code treats the unclassified
-        // startup as direct, so the hook fills the missing identity in; Codex fails an unclassified startup closed to the shared runtime (a Codex may share
-        // a backend), so the same hook cannot repair it and the conversation must read unavailable, never working, once the grace has passed.
+        // The repair: a later hook of the same conversation (same attachment) from the identifiable agent process. The startup hooks became the conversation's
+        // placeholder (no process claimed), for both providers; the later identified hook upgrades the session to the direct attachment, which then reads
+        // verified live (fix-null-process-hook-identity). 0.1.11 failed a Codex startup closed and left it unavailable (ANALYSIS-265).
         var repair = new Segment();
         foreach (var conv in Role("heal"))
         {
@@ -433,17 +431,13 @@ public sealed class FaultGroupRun
             Launch(repair, conv, "UserPromptSubmit", conv.Identified);
         }
         bool Repaired(Conv conv) => StateView.Attachment(instance, conv.Key)?["process"] is not null && Row(conv)?.AttachmentHealth == "verified-live";
-        bool HonestlyUnavailable(Conv conv) => StateView.Attachment(instance, conv.Key)?["process"] is null && Row(conv) is { AttachmentHealth: "unavailable", Activity: "unavailable" };
-        bool AsExpected(Conv conv) => conv.Model.UnclassifiedStartupFailsClosed ? HonestlyUnavailable(conv) : Repaired(conv);
-        var settled = Until(() => Role("heal").All(AsExpected), 180000);
-        Check("candidate/null-process-repaired-or-unavailable", repair.AllAccepted && settled && AllAlive(),
-            "A later hook from the identifiable agent process of the same conversation (" + repair.Summary + ") " + (settled ? "produced the adapter's documented outcome: " : "did NOT produce the adapter's documented outcome: ") +
-            Ids(Role("heal").Select(conv => conv.Key + " " + (Repaired(conv) ? "repaired (process captured, verified live)" : HonestlyUnavailable(conv) ? "honestly unavailable (no process, activity unavailable, not working)" : "health " + (Row(conv)?.AttachmentHealth ?? "unread")) +
-                " [expected " + (conv.Model.UnclassifiedStartupFailsClosed ? "unavailable: an unclassified startup fails closed to the shared runtime" : "repaired") + "]")) + ".");
+        var settled = Until(() => Role("heal").All(Repaired), 180000);
+        Check("candidate/null-process-repaired", repair.AllAccepted && settled && AllAlive(),
+            "A later hook from the identifiable agent process of the same conversation (" + repair.Summary + ") " + (settled ? "repaired it: " : "did NOT repair it: ") +
+            Ids(Role("heal").Select(conv => conv.Key + " " + (Repaired(conv) ? "repaired (process captured, verified live)" : "health " + (Row(conv)?.AttachmentHealth ?? "unread")))) + ".");
 
-        // ANALYSIS-241: what the repaired or fail-closed conversation does with its later hooks. A permission request from the identifiable process must make
-        // a wait where the conversation kept one attachment id (Claude Code); where it did not (Codex: the first hook registered the shared id, the later ones
-        // carry the managed id) the events reach the journal and are ignored. The outcome is reported as it is, not hidden behind "unavailable".
+        // ANALYSIS-241 and -265: what the repaired conversation does with its later hooks. A pre hook and a permission request from the identifiable process must
+        // reach one session as an applied in-flight operation and one wait, for both providers (the session was upgraded from its placeholder).
         var later = new Segment();
         var healBase = Role("heal").ToDictionary(conv => conv.Key, conv => State(conv).Journal.Count);
         foreach (var conv in Role("heal"))
@@ -454,17 +448,16 @@ public sealed class FaultGroupRun
         Until(() => Role("heal").All(conv => State(conv).Journal.Count >= healBase[conv.Key] + 2), 45000);
         foreach (var conv in Role("heal"))
         {
-            var expectLoss = conv.Model.UnclassifiedStartupFailsClosed;
-            var waits = State(conv).Waits;
-            var ok = expectLoss ? waits == 0 && LossPredicates.IdLoss(State(conv), "toolu_heal_1", SharedId(conv), conv.Attachment!) : waits == 1;
+            var state = State(conv);
+            var ok = state.Waits == 1 && state.Operations.Contains("toolu_heal_1") && state.AttachmentId == conv.Attachment;
             context.Check(scenario, group + "/candidate/null-process-later-hooks/" + conv.Role, conv.Model.Name, later.AllAccepted && ok,
-                (expectLoss ? "EXPECTED FAILURE (documented by this check, pending the 5.2 parity decision): " : "") + "A pre hook and a permission request from the identifiable agent process of the repaired-or-unavailable conversation " +
-                (waits == 1 ? "made its one wait" : "made no wait (waits " + waits + "); the events reached the tray's journal and were ignored: the session is on attachment " + State(conv).AttachmentId + " while the later hooks carry " + State(conv).LastEventAttachmentId) + ".",
-                expectedFailure: expectLoss);
+                "A pre hook and a permission request from the identifiable agent process of the repaired conversation " +
+                (ok ? "were applied: one session on its own attachment with the in-flight operation and its one wait" : "were NOT applied as expected (waits " + state.Waits + ", operation " + (state.Operations.Contains("toolu_heal_1") ? "applied" : "missing") +
+                    "); the session is on attachment " + state.AttachmentId + " while the later hooks carry " + state.LastEventAttachmentId) + ".");
         }
 
-        // ANALYSIS-242: a plain launch whose hooks find no agent process gets a fresh random attachment id per hook from the ingress (0.1.9 and candidate alike,
-        // Hosts/AttachmentCapture.cs:110-111; v0.1.9 :30-31), so Claude Code's later hooks never match the session; Codex's shared form is stable.
+        // ANALYSIS-242 and the plain Codex variant of ANALYSIS-241: a plain launch whose hooks find no agent process keeps one stable placeholder attachment for its
+        // conversation, for both providers (0.1.9 and 0.1.11 gave plain Claude Code a fresh random id per hook).
         var plain = new Segment();
         foreach (var conv in Role("ghostplain"))
         {
@@ -476,11 +469,10 @@ public sealed class FaultGroupRun
         foreach (var conv in Role("ghostplain"))
         {
             var state = State(conv);
-            var stable = !conv.Model.NullProcessPlainStartupGetsFreshIds;
-            var ok = stable ? state.Waits == 1 && state.JournalAttachmentIds.Count == 1 : LossPredicates.FreshIdLoss(state, "toolu_plain_1");
+            var ok = state.Waits == 1 && state.JournalAttachmentIds.Count == 1 && state.AttachmentId == SharedId(conv);
             context.Check(scenario, group + "/candidate/null-process-plain-startup/" + conv.Role, conv.Model.Name, plain.AllAccepted && ok,
-                (stable ? "" : "EXPECTED FAILURE (pre-existing in 0.1.9, ANALYSIS-242, pending decision): ") + "A plain " + conv.Model.Name + " whose hooks find no agent process sent a start, a prompt, a pre hook and a permission request: the journal holds events under " + state.JournalAttachmentIds.Count +
-                " attachment id(s)" + (stable ? " (the shared form is stable)" : " (a fresh random id per hook)") + " and the conversation has " + state.Waits + " wait(s)" + (stable ? "." : "; the probe event (toolu_plain_1) is in the journal under " + state.AttachmentOfOperation("toolu_plain_1") + " while the session is on " + state.AttachmentId + ", so it was ignored."), expectedFailure: !stable);
+                "A plain " + conv.Model.Name + " whose hooks find no agent process sent a start, a prompt, a pre hook and a permission request: the journal holds events under " + state.JournalAttachmentIds.Count +
+                " attachment id(s) (one stable placeholder, " + (state.AttachmentId == SharedId(conv) ? "the session's" : "NOT the session's: it is on " + state.AttachmentId) + ") and the conversation has " + state.Waits + " wait(s).");
         }
         CheckNullProcessAncestry();
     }
@@ -757,12 +749,12 @@ public sealed class FaultGroupRun
         Check("rollback/no-resurrected-waits", waitsStable && faults.All(conv => State(conv).Waits == 1), "Across the rollback each wait conversation keeps its one pending wait and no resolved wait came back (" + Ids(Waiters().Concat(faults).Select(conv => conv.Key + " waits " + State(conv).Waits)) + ").");
 
         // Liveness as 0.1.9 judges it: the same verdicts the candidate gave.
-        bool Verdict(Conv conv) => conv.Role == "ghost" || conv.Model.UnclassifiedStartupFailsClosed
+        bool Verdict(Conv conv) => conv.Role == "ghost"
             ? Row(conv) is { AttachmentHealth: "unavailable", Activity: "unavailable" }
             : Row(conv)?.AttachmentHealth == "verified-live";
         var live = Until(() => Role("heal").Concat(Role("ghost")).All(Verdict), 90000);
         Check("rollback/liveness", live && AllAlive(),
-            "0.1.9 reads liveness as the candidate did (repaired conversations verified live, process-less and fail-closed ones unavailable, never working): " + Ids(Role("heal").Concat(Role("ghost")).Select(conv => conv.Key + " " + (Row(conv)?.AttachmentHealth ?? "unread") + "/" + (Row(conv)?.Activity ?? "unread"))) + ".");
+            "0.1.9 reads liveness as the candidate did (repaired conversations verified live, process-less ones unavailable, never working): " + Ids(Role("heal").Concat(Role("ghost")).Select(conv => conv.Key + " " + (Row(conv)?.AttachmentHealth ?? "unread") + "/" + (Row(conv)?.Activity ?? "unread"))) + ".");
 
         // The expected one-way effect on retained checkouts (ANALYSIS-186): recorded, not a defect.
         var released = Until(() => work.All(conv => Row(conv) is { CheckoutSource: not "retained" }), 120000);
