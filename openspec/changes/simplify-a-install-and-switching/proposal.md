@@ -10,10 +10,10 @@ This is the first of four ordered simplification changes (`simplify-a` to `simpl
 
 The user's requirements that set the boundary:
 
-- **R1.** Several versions are installed side by side, to troubleshoot and to match other machines.
+- **R1.** The current version and the newest installed stable release stay installed side by side, so the user can return to the stable release to troubleshoot or to match other machines. Older dev builds are not kept: a problem in a dev build is fixed by installing a new one (user decision of 2026-11-28, ANALYSIS-004).
 - **R2.** The user installs or switches versions from inside a running Claude Code session (the `install-dev-build` skill) while other Claude Code and Codex sessions keep running.
 - **R3.** Sessions started before a switch keep alerting.
-- **R4.** The user can switch to an older installed version.
+- **R4.** The user can switch to any installed version, in particular back to the stable release.
 
 Monitoring state may reset on a switch. The user's own data (configuration, manual names, pinned colors, setup ownership) must survive a switch in either direction.
 
@@ -32,7 +32,7 @@ The changes:
 - **Simpler update internals.**
   - Remove the capture-v1 and health-v1 compatibility gates and the `schemaVersion` activation gate.
   - Remove the validation of every retained payload's contract.
-  - Retention becomes: the selected version, the previous version, and leased versions.
+  - Retention becomes: the selected version, the newest installed stable release, and leased versions. Automatic cleanup removes the rest, and there is no separate retire command.
   - Payload removal no longer checks file ownership or hashes.
   - The coordinator check becomes "an update is already running".
   - One outcome file.
@@ -40,7 +40,7 @@ The changes:
 - **Harness:**
   - Remove the field-acceptance scenarios `upgrade-without-setup` and `faults-and-rollback`, and the published-baseline download. Their null-process check moves into `five-conversations`.
   - Simplify the CI update smoke (`tools/BellTower.Smoke`). It drops the injected readiness failure and its fixed timing windows, and checks hook delivery through the stable ingress after the switch.
-- **The `install-dev-build` skill** (both client copies) is rewritten around Build, Switch, Verify, Use and Retire.
+- **The `install-dev-build` skill** (both client copies) is rewritten around Build, Switch, Verify and Use.
 - **Tests:** delete the tests of removed code, and apply the "Tests" rules in `.agents/roles/project-facts.md` to the tests that remain in this area.
 
 Out of scope, for the later changes:
@@ -56,7 +56,7 @@ None.
 
 ### Modified Capabilities
 
-- `development-builds`: the dev install uses the product's update path. Rollback, finalize and monitoring snapshots are removed. Retire and the skill are simplified.
+- `development-builds`: the dev install uses the product's update path. Rollback, finalize, monitoring snapshots and the separate retire step are removed, and the skill is simplified.
 - `application-distribution`: adds `update --from` and `use`; version switching in both directions; retention and cleanup rules; no mixed-version state contract; monitoring state may reset on a switch while the user's data is kept.
 - `standalone-setup`: provider hooks name a stable ingress path; the legacy badge import is removed.
 - `release-readiness`: installed acceptance no longer runs the baseline 0.1.9 upgrade and rollback.

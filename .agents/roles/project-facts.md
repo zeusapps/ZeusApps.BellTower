@@ -28,7 +28,7 @@ Bell Tower has one user, who runs dev builds locally and released versions on ot
 
 What is supported:
 
-- Several versions installed side by side, and switching to any installed version, newer or older, to troubleshoot.
+- The current version and the newest installed stable release side by side, and switching between installed versions, in particular back to the stable release, to troubleshoot. Older dev builds are not kept: a dev-build problem is fixed by installing a new dev build.
 - Installing or switching from inside a running Claude Code or Codex session while other sessions keep running. The session that drives the switch must not break, and sessions started before the switch keep alerting.
 - A failed switch leaves the previous version selected and running.
 

@@ -11,6 +11,10 @@ try {
         Write-Output 'Baseline provenance: current source compiled with fixture version 0.1.7; first versioned installation protocol.'
     }
     ./scripts/package.ps1
-    dotnet run --project tools/BellTower.Smoke -c Release --no-build -- $BaselineArchive "artifacts/releases/bell-tower-$version-win-x64.zip"
+    # The second candidate: this source compiled with the next patch version, installed with `update --from` and no setup rerun.
+    $parts = $version.Split('.')
+    $secondVersion = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+    ./scripts/package.ps1 -FixtureVersion $secondVersion -OutputDirectory artifacts/update-acceptance/packages
+    dotnet run --project tools/BellTower.Smoke -c Release --no-build -- $BaselineArchive "artifacts/releases/bell-tower-$version-win-x64.zip" "artifacts/update-acceptance/packages/bell-tower-$secondVersion-win-x64.zip"
     if ($LASTEXITCODE -ne 0) { throw 'Packaged updater acceptance failed.' }
 } finally { Pop-Location }

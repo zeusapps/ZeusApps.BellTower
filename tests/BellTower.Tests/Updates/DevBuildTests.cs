@@ -89,21 +89,6 @@ public sealed class DevBuildTests
     }
 
     [Fact]
-    public void PreviousMayNameADevVersionAndCleanupRetainsIt()
-    {
-        using var workspace = new TestWorkspace();
-        var installation = DevInstallation(Path.Combine(workspace.Root, "install"), "0.1.8");
-        AddPayload(installation.Root, "0.1.9001", new ReleaseBuild("dev", "b74a12b", false, BuiltAt, "0.1.8"));
-        AddPayload(installation.Root, "0.1.9");
-        DistributionJson.Write(installation.SelectionPath, new VersionSelection("0.1.9", "0.1.9001", "activation"));
-        Assert.Equal("0.1.9001", installation.Selection().Previous);
-        Assert.Equal(new Version(0, 1, 9), installation.EffectiveVersion());
-        UpdateTransaction.Cleanup(installation);
-        Assert.True(Directory.Exists(installation.Payload("0.1.9001")));
-        Assert.False(Directory.Exists(Path.Combine(installation.Root, "versions", "0.1.8")));
-    }
-
-    [Fact]
     public void PublishedOffersRefuseTheDevRangeButPackagesStayValid()
     {
         var dev = new ReleaseOffer(new ReleaseContract("0.1.9001", Build: new ReleaseBuild("dev", "b74a12b", false, BuiltAt, "0.1.8")), new string('a', 64));
@@ -163,7 +148,7 @@ public sealed class DevBuildTests
         var directory = Path.Combine(root, "versions", version);
         Directory.CreateDirectory(directory);
         var files = new Dictionary<string, string>();
-        foreach (var name in new[] { "bell-tower.exe", $"bell-tower-focus-{version}.vsix", "README.md" })
+        foreach (var name in new[] { "bell-tower.exe", $"bell-tower-focus-{version}.vsix", "README.md", "bell-tower-ingress.exe" })
         {
             var path = Path.Combine(directory, name);
             File.WriteAllText(path, name + version);

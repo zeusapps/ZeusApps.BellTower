@@ -1,7 +1,7 @@
+using System.Text;
 using System.Text.Json;
 using BellTower.Diagnostics;
 using BellTower.IO;
-using BellTower.Protocol;
 using BellTower.Setup;
 using BellTower.Tests.Testing;
 using Xunit;
@@ -10,229 +10,53 @@ namespace BellTower.Tests.Diagnostics;
 
 public sealed class HookIngressImageReporterTests
 {
-    private static readonly string Selected = new('a', 64);
-    private static readonly string Older = new('b', 64);
+    private static readonly byte[] Selected = Encoding.UTF8.GetBytes("selected ingress");
+    private static readonly byte[] Other = Encoding.UTF8.GetBytes("another ingress");
 
-    private static string Ingress(TestWorkspace workspace, string hash) =>
-        Path.Combine(workspace.Paths.Root, "integrations", "provider-ingress", "1", hash, "bell-tower-ingress.exe");
-
-    private static string Command(TestWorkspace workspace, string provider, string hash, CodexHookShell shell = CodexHookShell.PowerShell) =>
-        new HookCommandBuilder("bell-tower.exe", workspace.Paths, Ingress(workspace, hash), shell).Build("event", provider);
-
-    private static string SettingsJson(params string[] commands) =>
-        Json.Encode(new { hooks = new { Stop = new[] { new { hooks = commands.Select(command => new { type = "command", command }).ToArray() } } } });
-
-    /// <summary>Records the manifest history and writes provider settings holding the same commands (the common case).</summary>
-    private static void Record(TestWorkspace workspace, string claudeHome, string codexHome, string? claude, string? codex)
+    // The owned hook commands of one provider name either the stable ingress file or an old per-hash image; the stable file holds some version's ingress.
+    [Theory]
+    [InlineData("claude", false, true, HookIngressImageReporter.Current)]
+    [InlineData("claude", false, false, HookIngressImageReporter.Mismatch)]
+    [InlineData("claude", true, true, HookIngressImageReporter.PerHash)]
+    [InlineData("codex", false, true, HookIngressImageReporter.Current)]
+    [InlineData("codex", false, false, HookIngressImageReporter.Mismatch)]
+    [InlineData("codex", true, true, HookIngressImageReporter.PerHash)]
+    public void ReportsCurrentMismatchOrPerHashForTheProvider(string provider, bool perHash, bool stableIsSelected, string expected)
     {
-        RecordHistory(workspace, claudeHome, codexHome, claude is null ? [] : [claude], codex is null ? [] : [codex]);
-        WriteSettings(claudeHome, codexHome, claude is null ? null : SettingsJson(claude), codex is null ? null : SettingsJson(codex));
-    }
+        using var workspace = new TestWorkspace();
+        var root = workspace.Paths.Root;
+        Directory.CreateDirectory(StableIngress.Directory(root));
+        File.WriteAllBytes(StableIngress.PathIn(root), stableIsSelected ? Selected : Other);
+        var ingress = perHash ? Path.Combine(StableIngress.LegacyImages(root), new string('a', 64), StableIngress.FileName) : StableIngress.PathIn(root);
+        var command = new HookCommandBuilder("bell-tower.exe", workspace.Paths, ingress).Build("event", provider);
+        var home = Path.Combine(workspace.Root, provider + "-home");
+        var settings = Path.Combine(home, provider == "claude" ? "settings.json" : "hooks.json");
+        Directory.CreateDirectory(home);
+        File.WriteAllText(settings, Json.Encode(new { hooks = new { Stop = new[] { new { hooks = new[] { new { type = "command", command } } } } } }));
+        AtomicFile.Write(Path.Combine(root, "integration.json"), Json.Encode(new IntegrationOwnership(new() { [settings] = [command] }, [])));
 
-    private static void RecordHistory(TestWorkspace workspace, string claudeHome, string codexHome, string[] claude, string[] codex)
-    {
-        var commands = new Dictionary<string, List<string>>();
-        if (claude.Length > 0)
-        {
-            commands[Path.Combine(claudeHome, "settings.json")] = [.. claude];
-        }
-        if (codex.Length > 0)
-        {
-            commands[Path.Combine(codexHome, "hooks.json")] = [.. codex];
-        }
-        AtomicFile.Write(Path.Combine(workspace.Paths.Root, "integration.json"), Json.Encode(new IntegrationOwnership(commands, [])));
-    }
-
-    private static void WriteSettings(string claudeHome, string codexHome, string? claude, string? codex)
-    {
-        foreach (var (directory, name, content) in new[] { (claudeHome, "settings.json", claude), (codexHome, "hooks.json", codex) })
-        {
-            var path = Path.Combine(directory, name);
-            if (content is null)
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-                continue;
-            }
-            Directory.CreateDirectory(directory);
-            File.WriteAllText(path, content);
-        }
-    }
-
-    private static void RecordLauncher(TestWorkspace workspace)
-    {
         var launcher = Path.Combine(workspace.Root, "install", "bell-tower.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(launcher)!);
         File.WriteAllText(launcher, "launcher");
-        HookTrayStart.RecordLauncher(workspace.Paths.Root, launcher);
+        BellTower.Protocol.HookTrayStart.RecordLauncher(root, launcher);
+        var selected = BellTower.Distribution.Installation.Hash(WriteSelected(workspace));
+        var image = provider == "claude"
+            ? new HookIngressImageReporter(workspace.Paths, () => selected, home, null).Provider(provider)
+            : new HookIngressImageReporter(workspace.Paths, () => selected, null, home).Provider(provider);
+
+        Assert.Equal(expected, image.Status);
+        Assert.Equal(expected == HookIngressImageReporter.Current, image.Advice is null);
+        using var report = JsonDocument.Parse(Json.Encode(new HookStartReporter(workspace.Paths, () => selected, provider == "claude" ? home : null, provider == "codex" ? home : null).Report()));
+        Assert.Equal(expected == HookIngressImageReporter.Current ? "available" : "needs attention: " + image.Advice, Availability(report));
     }
 
-    private static JsonElement Property(JsonElement element, string name) =>
-        element.GetProperty(element.EnumerateObject().Single(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)).Name);
+    private static string Availability(JsonDocument report) =>
+        report.RootElement.EnumerateObject().Single(property => property.Name.Equals("availability", StringComparison.OrdinalIgnoreCase)).Value.GetString()!;
 
-    private static (string Status, string? Advice) Image(JsonElement start, string provider)
+    private static string WriteSelected(TestWorkspace workspace)
     {
-        var image = Property(Property(start, "ingressImage"), provider);
-        var advice = Property(image, "advice");
-        return (Property(image, "status").GetString()!, advice.ValueKind == JsonValueKind.Null ? null : advice.GetString());
-    }
-
-    private static JsonDocument Start(TestWorkspace workspace, string claudeHome, string codexHome, string? selected) =>
-        JsonDocument.Parse(Json.Encode(new HookStartReporter(workspace.Paths, () => selected, claudeHome, codexHome).Report()));
-
-    [Theory]
-    [InlineData(CodexHookShell.PowerShell)]
-    [InlineData(CodexHookShell.Cmd)]
-    [InlineData(CodexHookShell.Bash)]
-    public void EqualHashIsCurrentForBothProvidersInEveryShellForm(CodexHookShell shell)
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        Record(workspace, claudeHome, codexHome, Command(workspace, "claude", Selected), Command(workspace, "codex", Selected, shell));
-        RecordLauncher(workspace);
-
-        using var document = Start(workspace, claudeHome, codexHome, Selected);
-        Assert.Equal((HookIngressImageReporter.Current, null), Image(document.RootElement, "claude"));
-        Assert.Equal((HookIngressImageReporter.Current, null), Image(document.RootElement, "codex"));
-        Assert.Equal("available", Property(document.RootElement, "availability").GetString());
-    }
-
-    [Theory]
-    [InlineData(CodexHookShell.PowerShell)]
-    [InlineData(CodexHookShell.Cmd)]
-    [InlineData(CodexHookShell.Bash)]
-    public void DifferentHashIsStaleWithAdviceForBothProvidersAndAvailabilityNeedsRefresh(CodexHookShell shell)
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        Record(workspace, claudeHome, codexHome, Command(workspace, "claude", Older), Command(workspace, "codex", Older, shell));
-        RecordLauncher(workspace);
-
-        using var document = Start(workspace, claudeHome, codexHome, Selected);
-        foreach (var provider in new[] { "claude", "codex" })
-        {
-            var (status, advice) = Image(document.RootElement, provider);
-            Assert.Equal(HookIngressImageReporter.Stale, status);
-            Assert.Equal(HookIngressImageReporter.StaleAdvice, advice);
-        }
-        Assert.Contains("rerun setup --host-bridge --apply", Property(document.RootElement, "availability").GetString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void OneStaleProviderIsStaleOnlyForThatProvider()
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        Record(workspace, claudeHome, codexHome, Command(workspace, "claude", Selected), Command(workspace, "codex", Older));
-
-        using var document = Start(workspace, claudeHome, codexHome, Selected);
-        Assert.Equal(HookIngressImageReporter.Current, Image(document.RootElement, "claude").Status);
-        Assert.Equal(HookIngressImageReporter.Stale, Image(document.RootElement, "codex").Status);
-    }
-
-    [Fact]
-    public void UnparseableMissingOrUnselectedIsUnknownNeverStale()
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        RecordLauncher(workspace);
-
-        // No manifest at all.
-        using (var none = Start(workspace, claudeHome, codexHome, Selected))
-        {
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(none.RootElement, "claude"));
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(none.RootElement, "codex"));
-            Assert.Equal("available", Property(none.RootElement, "availability").GetString());
-        }
-
-        // A legacy encoded PowerShell command and a path without a hash segment cannot be compared.
-        var legacy = new HookCommandBuilder("bell-tower.exe", workspace.Paths).Build("event", "claude");
-        Record(workspace, claudeHome, codexHome, legacy, "\"D:/Other/bell-tower-ingress.exe\" --provider codex");
-        using (var unparseable = Start(workspace, claudeHome, codexHome, Selected))
-        {
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(unparseable.RootElement, "claude"));
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(unparseable.RootElement, "codex"));
-        }
-
-        // No usable selected image hash (a development CLI) leaves a parseable command unknown too.
-        Record(workspace, claudeHome, codexHome, Command(workspace, "claude", Older), Command(workspace, "codex", Older));
-        foreach (var selected in new string?[] { null, "not-a-hash" })
-        {
-            using var unselected = Start(workspace, claudeHome, codexHome, selected);
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(unselected.RootElement, "claude"));
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(unselected.RootElement, "codex"));
-            Assert.Equal("available", Property(unselected.RootElement, "availability").GetString());
-        }
-    }
-
-    [Theory]
-    [InlineData(CodexHookShell.PowerShell)]
-    [InlineData(CodexHookShell.Cmd)]
-    [InlineData(CodexHookShell.Bash)]
-    public void OnlyTheLiveSettingsCommandsDecideNotTheAppendOnlyManifestHistory(CodexHookShell shell)
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        RecordLauncher(workspace);
-        RecordHistory(workspace, claudeHome, codexHome,
-            [Command(workspace, "claude", Older), Command(workspace, "claude", Selected)],
-            [Command(workspace, "codex", Older, shell), Command(workspace, "codex", Selected, shell)]);
-
-        // After the setup refresh the settings hold only the selected image: current, availability available.
-        WriteSettings(claudeHome, codexHome, SettingsJson(Command(workspace, "claude", Selected)), SettingsJson(Command(workspace, "codex", Selected, shell)));
-        using (var refreshed = Start(workspace, claudeHome, codexHome, Selected))
-        {
-            Assert.Equal((HookIngressImageReporter.Current, null), Image(refreshed.RootElement, "claude"));
-            Assert.Equal((HookIngressImageReporter.Current, null), Image(refreshed.RootElement, "codex"));
-            Assert.Equal("available", Property(refreshed.RootElement, "availability").GetString());
-        }
-
-        // The settings still call the older image: stale for both providers.
-        WriteSettings(claudeHome, codexHome, SettingsJson(Command(workspace, "claude", Older)), SettingsJson(Command(workspace, "codex", Older, shell)));
-        using var outdated = Start(workspace, claudeHome, codexHome, Selected);
-        Assert.Equal(HookIngressImageReporter.Stale, Image(outdated.RootElement, "claude").Status);
-        Assert.Equal(HookIngressImageReporter.Stale, Image(outdated.RootElement, "codex").Status);
-        Assert.Contains("rerun setup --host-bridge --apply", Property(outdated.RootElement, "availability").GetString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void NoOwnedCommandInSettingsOrMissingOrUnusableSettingsIsUnknown()
-    {
-        using var workspace = new TestWorkspace();
-        var claudeHome = Path.Combine(workspace.Root, "claude-home");
-        var codexHome = Path.Combine(workspace.Root, "codex-home");
-        RecordLauncher(workspace);
-        RecordHistory(workspace, claudeHome, codexHome, [Command(workspace, "claude", Older)], [Command(workspace, "codex", Older)]);
-
-        void AssertUnknown(string? claude, string? codex)
-        {
-            WriteSettings(claudeHome, codexHome, claude, codex);
-            using var document = Start(workspace, claudeHome, codexHome, Selected);
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(document.RootElement, "claude"));
-            Assert.Equal((HookIngressImageReporter.Unknown, null), Image(document.RootElement, "codex"));
-            Assert.Equal("available", Property(document.RootElement, "availability").GetString());
-        }
-
-        AssertUnknown(null, null);
-        AssertUnknown(SettingsJson("someone-elses-hook"), SettingsJson("someone-elses-hook"));
-        AssertUnknown("{ not json", "[1, 2");
-        var padding = new string(' ', 1024 * 1024 + 16);
-        AssertUnknown(SettingsJson(Command(workspace, "claude", Older)) + padding, SettingsJson(Command(workspace, "codex", Older)) + padding);
-    }
-
-    [Fact]
-    public void AvailabilityStaysUnavailableWithoutLauncherAndHashComparisonIgnoresCase()
-    {
-        Assert.Equal(HookIngressImageReporter.Current, HookIngressImageReporter.Evaluate(["'D:/x/provider-ingress/1/" + Selected.ToUpperInvariant() + "/bell-tower-ingress.exe'"], Selected).Status);
-        using var workspace = new TestWorkspace();
-        using var document = Start(workspace, Path.Combine(workspace.Root, "c"), Path.Combine(workspace.Root, "x"), Selected);
-        Assert.StartsWith("unavailable", Property(document.RootElement, "availability").GetString(), StringComparison.Ordinal);
+        var path = Path.Combine(workspace.Root, "selected-ingress.exe");
+        File.WriteAllBytes(path, Selected);
+        return path;
     }
 }

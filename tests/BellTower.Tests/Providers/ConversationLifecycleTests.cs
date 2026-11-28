@@ -727,40 +727,5 @@ public sealed class ConversationLifecycleTests
         Assert.Equal("unverified", stored.Health);
         Assert.False(state.Sessions["codex:s1"].Ended);
         Assert.Equal(1, state.AttachmentHealthVersion);
-        // The current compatibility requirement is unchanged: a health-v1 consumer is enough, a legacy one is still refused.
-        BellTower.Distribution.AttachmentHealthCompatibility.Ensure(workspace.Paths.Root, 1);
-        Assert.Throws<InvalidDataException>(() => BellTower.Distribution.AttachmentHealthCompatibility.Ensure(workspace.Paths.Root, 0));
-    }
-
-    [Fact]
-    public void RollbackToALegacyConsumerIsStillRejectedAndSharedAndManagedSessionsArePreserved()
-    {
-        using var workspace = new TestWorkspace();
-        var at = DateTimeOffset.UtcNow.AddSeconds(-20);
-        var attachments = new AttachmentStore(workspace.Paths);
-        attachments.Save(Shared("shared", at, Bound(at)));
-        attachments.Save(new Attachment("managed", "claude", new ProcessIdentity(7001, 71), new("unknown"), workspace.Root, at) { Ownership = "managed" });
-        Publish(workspace, "codex", "shared", "s1", at);
-        Publish(workspace, "claude", "managed", "m1", at);
-        var processes = new FakeProcesses();
-        processes.Ended.Add(Owner);
-        var evidence = new FakeEvidence();
-        evidence.Terminals["s1"] = Facts(DateTimeOffset.UtcNow);
-        new StateStore(workspace.Paths, processes.Inspect).Drain(evidence.Snapshot());
-        var installation = Updates.DistributionTests.CreateInstallation(Path.Combine(workspace.Root, "installed"), "0.1.7");
-        var beforeState = File.ReadAllBytes(workspace.Paths.State);
-        var beforeSelection = File.ReadAllBytes(installation.SelectionPath);
-        var beforeShared = File.ReadAllBytes(Directory.GetFiles(workspace.Paths.Attachments, "*.json").First(file => File.ReadAllText(file).Contains("shared-runtime")));
-        var offer = new BellTower.Updates.ReleaseOffer(new BellTower.Distribution.ReleaseContract("0.1.9"), new string('a', 64));
-        var error = Assert.Throws<InvalidDataException>(() => BellTower.Updates.UpdateTransaction.Stage(installation, workspace.Paths, "not-read.zip", offer));
-        Assert.Contains("health-v1", error.Message);
-        Assert.Equal(beforeSelection, File.ReadAllBytes(installation.SelectionPath));
-        Assert.Equal(beforeState, File.ReadAllBytes(workspace.Paths.State));
-        Assert.Equal(beforeShared, File.ReadAllBytes(Directory.GetFiles(workspace.Paths.Attachments, "*.json").First(file => File.ReadAllText(file).Contains("shared-runtime"))));
-        // A health-v1 successor is accepted and reads the same sessions.
-        BellTower.Distribution.CaptureCompatibility.EnsureTrayInvocation(["tray", "--data-dir", workspace.Paths.Root], 1, 1);
-        var reread = new StateStore(workspace.Paths, processes.Inspect).Read();
-        Assert.Equal(2, reread.Sessions.Count);
-        Assert.False(reread.Sessions["codex:s1"].Ended);
     }
 }

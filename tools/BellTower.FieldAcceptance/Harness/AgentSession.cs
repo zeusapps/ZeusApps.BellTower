@@ -52,7 +52,6 @@ public sealed class AgentSession : IDisposable
     public static AgentSession Start(Instance instance, string provider, string sessionId, string directory, string? attachmentId, IReadOnlyList<string>? arguments = null, bool unidentified = false, bool dedicated = false, bool ownedRuntime = false)
     {
         instance.Abort.ThrowIfRequested();
-        ProcessEnvironmentSwap.ThrowIfForeign();
         var environment = new Dictionary<string, string>(instance.Environment, StringComparer.OrdinalIgnoreCase) { [FakeAgent.ServeVariable] = "1" };
         if (attachmentId is not null)
         {

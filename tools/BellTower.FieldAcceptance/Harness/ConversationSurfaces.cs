@@ -55,9 +55,8 @@ public static class ConversationSurfaces
     /// Reads every listed conversation. Waits until each has a current presentation snapshot, then until two reads 1.5 s apart agree, so a
     /// tray tick in the middle of a change is never read as the settled state. Returns what it has when the wait ends.
     /// </summary>
-    public static IReadOnlyDictionary<string, SurfaceSnapshot> ReadSettled(Instance instance, IReadOnlyCollection<string> keys, string launchDirectory, string candidateVersion, int timeoutMilliseconds = 60000)
+    public static IReadOnlyDictionary<string, SurfaceSnapshot> ReadSettled(Instance instance, IReadOnlyCollection<string> keys, string launchDirectory, int timeoutMilliseconds = 60000)
     {
-        RequireCandidate(instance, candidateVersion);
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
         Dictionary<string, SurfaceSnapshot> previous = [];
         Dictionary<string, SurfaceSnapshot> current = [];
@@ -82,22 +81,6 @@ public static class ConversationSurfaces
             Thread.Sleep(1500);
         }
         return current;
-    }
-
-    /// <summary>
-    /// This reader decodes the installed state with the harness build's own types (the candidate's schema and policy) and reads the candidate's
-    /// presentation store, so it supports only an installation whose launcher reports the candidate version (ANALYSIS-170, ANALYSIS-162). Against
-    /// another version (the rolled-back 0.1.9) it fails with this message instead of judging that state with the candidate's policy; read such an
-    /// installation through its own commands and the raw files.
-    /// </summary>
-    public static void RequireCandidate(Instance instance, string candidateVersion)
-    {
-        var installed = instance.Tower("--version").Output.Trim();
-        if (installed != candidateVersion)
-        {
-            throw new InvalidOperationException("The surfaces reader supports only the candidate installation (" + candidateVersion + "); this instance reports " + installed +
-                ". Read an older installation through its own commands, never with the candidate's policy.");
-        }
     }
 
     public static JsonObject Identity(Instance instance, string key) => TowerReader.List(instance).Single(row => row.Key == key).Identity;

@@ -65,15 +65,15 @@ Activation SHALL NOT require a shared-state or protocol compatibility contract b
 - **THEN** activation still succeeds, the tray starts with empty monitoring state, sessions reappear from their next hooks, and the user's configuration, identities and setup ownership are unchanged
 
 ### Requirement: Safe cleanup and legacy migration
-Old versions SHALL remain available while they are selected, recorded as the previous version, or leased by a running process. Cleanup SHALL coordinate with launching and updates, retry busy files later, and never terminate a process to reclaim a version. A version that is none of these SHALL be removable. The first migration from an executable-only installation and any stable-launcher replacement SHALL document required maintenance separately from ordinary payload updates. Unsupported source builds SHALL receive installation guidance instead of automatic replacement.
+An installed version SHALL remain available while it is selected, is the newest installed stable release, is the original or target of a running update or switch, or is leased by a running process. Older dev builds and older stable releases SHALL NOT be kept otherwise. Cleanup SHALL coordinate with launching and updates, retry busy files later, and never terminate a process to reclaim a version. Cleanup SHALL remove every other installed version automatically; there SHALL be no separate manual removal step. The first migration from an executable-only installation and any stable-launcher replacement SHALL document required maintenance separately from ordinary payload updates. Unsupported source builds SHALL receive installation guidance instead of automatic replacement.
 
 #### Scenario: Old runtime remains active
 - **WHEN** cleanup runs after a new version is selected but the old version still owns a runtime or launch lease
 - **THEN** cleanup retains that version and allows the active session to finish naturally
 
 #### Scenario: Unreferenced version
-- **WHEN** cleanup runs and an installed version is neither selected, nor the previous version, nor leased
-- **THEN** cleanup removes it
+- **WHEN** cleanup runs while dev build 0.1.9042 is selected, dev build 0.1.9041 and stable releases 0.1.10 and 0.1.11 are installed, and none is leased
+- **THEN** cleanup removes 0.1.9041 and 0.1.10, and keeps 0.1.9042 and 0.1.11, so `use 0.1.11` still works
 
 #### Scenario: Legacy executable is in use
 - **WHEN** initial migration would replace an executable still used by active sessions

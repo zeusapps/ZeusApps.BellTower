@@ -40,21 +40,10 @@ Deferred suggestions and accepted residuals from the review of this change (see 
 - Draining a backlog costs about 4 s per batch of 128 captures on the maintainer's real data, because each accepted capture replays the live sessions' 256-event causal journals. This is existing reducer cost, outside this change.
 - Refresh-reason sanitizing masks every rooted path in realistic .NET IO messages. Accepted residuals with no known producer in the refresh path: an unquoted path whose final name contains a space keeps the words after the space; a quoted segment without a drive, UNC, Unix, profile or data-directory root is not masked; a closing quote glued to a letter or digit keeps the final word; and when no valid closing quote follows on the line (for example a path cut at the 2,000-character cap), text after an apostrophe before a separator is kept.
 
-## Dev recovery of an unready tray (`recover-unready-dev-operation`)
-
-Deferred suggestions from the review of this change (see its archived `reports/findings.md` and `reports/analysis-001.md`):
-
-- A real readiness timeout through Finalize is not exercised by fixtures (QA-002). The installed recovery proved Finalize, Preflight and Switch, but not the deadline message. The fixture interrupts a Rollback after the pointer phase, and the readiness-deadline failure runs only in the function harness with a stubbed launcher.
-- The reason filter in `scripts/install-dev.ps1` drops every product-format reason (`<TypeName>: <message>`), because its drive-letter branch matches the `n:` of `IOException:`; the fixture uses a reason without a colon. The log is also opened without `FileShare.Delete`, so a concurrent `LocalLog` rotation fails silently once (ANALYSIS-004).
-- The Finalize prelude runs the package hash, descriptor and original-bytes checks before Finalize's own ordered preconditions, so a removed or rebuilt dev zip makes Finalize refuse with a message that names no next step (ANALYSIS-006).
-- Presence reading and the tray scan are duplicated between `Get-TrayHolderPids` and `Get-NotReadyFacts` (ANALYSIS-007).
-- The 16 MiB state budget is a literal in the script and in three product sites, not a product constant (ANALYSIS-011). A named constant on `AtomicFile` would need product code.
-
 ## Native sessions adopted from hooks (`adopt-native-sessions-from-hooks`)
 
 Deferred suggestions from the final review of this change (see its `reports/analysis-058.md`, `reports/analysis-051.md` onward and `reports/findings.md`). Each applies to both providers unless stated.
 
-- Automatic ingress re-provision on update and development switch (ANALYSIS-5800(b)). Setup is the only step that copies the ingress image and rewrites the owned hook commands, so an update or a dev switch leaves the hooks on the older image until setup is run again; doctor now reports this read-only (`hookStart.ingressImage`). Refreshing the image automatically needs a user decision, because changed Codex hook commands may need to be trusted again.
 - Transcript fallback after a refused shared read (ANALYSIS-5802). When the shared Codex backend refuses a read for a plain default session, the transcript reviewer signal that `codex --no-daemon` sessions use is no longer tried. A probe of what the refusal and the transcript show comes first.
 - Per-session negative cache and log-once for shared permission reads (ANALYSIS-5803, ANALYSIS-2405). A waiting shared-backend conversation opens one shared read per second and logs each refusal; a bounded negative cache per session and a single log line would bound the cost.
 - Hook-to-color latency of about 4 s for native sessions, both providers. Title and color appear about 4 s after the first accepted hook (measured for Claude Code and `codex --no-daemon`); a cause and a shorter path are not investigated.
@@ -72,8 +61,6 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 
 - ANALYSIS-265: resolved by `fix-null-process-hook-identity`. A Bell Tower-launched Codex conversation whose first hook cannot identify the Codex process (regression, new in 0.1.11) now keeps a stable placeholder attachment and is upgraded by its next identified hook, for both providers; no restart is needed.
 - ANALYSIS-003 (`fix-null-process-hook-identity`): a nested Claude Code agent started inside a Bell Tower Claude Code session, whose first hook cannot find its process, takes the launch's attachment and its later events are ignored. Unchanged from 0.1.11; Claude Code keeps the managed launch attachment for its launch palette and launch-shell ending.
-- ANALYSIS-002 (`fix-null-process-hook-identity`): after a manual rollback to 0.1.11 or 0.1.9, a recently upgraded conversation stops updating until it is resumed or restarted.
-- ANALYSIS-240: Codex owned-runtime hooks are lost after a manual rollback following a 0.1.11 setup. Recovery: rerun the older version's setup, then resume or restart open Codex conversations.
 - Codex explicit native-name provenance gap: a Codex name set outside Bell Tower has no read side outside owned runtimes and a shared backend.
 - ANALYSIS-300: fork-time identity parity between Claude Code and Codex stays unverified (live fork shape not observed).
 - ANALYSIS-100: re-scoped as provider home per session. Hooks carry no `CODEX_HOME` or `CLAUDE_CONFIG_DIR` to a hook-started tray, and the tray reads provider state (transcripts, native titles, runtime records) from the default homes. A separate change should record the provider home of each session (Claude Code and Codex alike) and use it for those reads, instead of passing one home to the tray.

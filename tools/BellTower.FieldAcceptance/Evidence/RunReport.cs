@@ -5,9 +5,6 @@ using BellTower.FieldAcceptance.Isolation;
 
 namespace BellTower.FieldAcceptance.Evidence;
 
-/// <summary>How the baseline archive was obtained and verified, so evidence never rests on a rebuilt stand-in.</summary>
-public sealed record BaselineProvenance(string Tag, string Source, string ArchiveName, string Sha256, string PublishedSha256, string? PublishedDescriptorSha256, bool Verified, string Note);
-
 public sealed record CandidateProvenance(string Label, string Version, string ArchiveName, string Sha256, string BuildCommand);
 
 public sealed record IsolationReport(
@@ -23,7 +20,6 @@ public sealed class RunReport
     public DateTimeOffset? FinishedAt { get; set; }
     public string Os { get; init; } = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
     public string Command { get; set; } = "";
-    public BaselineProvenance? Baseline { get; set; }
     public CandidateProvenance? Candidate { get; set; }
     public IsolationReport? Isolation { get; set; }
     /// <summary>Safe to add to from one thread while another reads (every read is a snapshot).</summary>
@@ -60,7 +56,6 @@ public sealed class RunReport
         harnessFailures = HarnessFailures,
         expectedFailures = ExpectedFailures,
         unfinishedItems = UnfinishedItems,
-        baseline = Baseline,
         candidate = Candidate,
         isolation = Isolation,
         checks = Checks,
@@ -79,12 +74,6 @@ public sealed class RunReport
         text.AppendLine("- Harness: " + Harness + "; started " + StartedAt.ToString("u") + (FinishedAt is { } finished ? ", finished " + finished.ToString("u") : ""));
         text.AppendLine("- Operating system: " + Os);
         text.AppendLine("- Command: `" + Command + "`");
-        if (Baseline is { } baseline)
-        {
-            text.AppendLine("- Historical baseline: published release `" + baseline.Tag + "` archive `" + baseline.ArchiveName + "`, SHA-256 `" + baseline.Sha256 +
-                "` (published `.sha256`: `" + baseline.PublishedSha256 + "`" + (baseline.PublishedDescriptorSha256 is { } descriptor ? "; release descriptor: `" + descriptor + "`" : "") +
-                "; verified: " + (baseline.Verified ? "yes" : "NO") + "). " + baseline.Note);
-        }
         if (Candidate is { } candidate)
         {
             text.AppendLine("- Candidate: **" + candidate.Label + "** version `" + candidate.Version + "`, archive `" + candidate.ArchiveName + "`, SHA-256 `" + candidate.Sha256 + "`, built with `" + candidate.BuildCommand + "`.");

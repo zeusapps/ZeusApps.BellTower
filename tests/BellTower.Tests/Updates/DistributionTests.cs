@@ -31,36 +31,12 @@ public sealed class DistributionTests
         Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
     }
     [Fact]
-    public void StableResolutionPinsPayloadAndLeasesBlockCleanup()
+    public void StableResolutionPinsThePayloadToTheLauncher()
     {
         using var workspace = new TestWorkspace();
         var installation = CreateInstallation(Path.Combine(workspace.Root, "install"), "0.1.7");
-        AddPayload(installation.Root, "0.1.8");
         var pinned = Path.Combine(installation.Payload("0.1.7"), "bell-tower.exe");
         Assert.Equal(installation.Launcher, Installation.StableExecutable(pinned));
-        using (installation.Lease("0.1.7"))
-        {
-            DistributionJson.Write(installation.SelectionPath, new VersionSelection("0.1.8"));
-            Assert.Throws<IOException>(() => installation.Lease("0.1.7", true));
-            UpdateTransaction.Cleanup(installation);
-            Assert.True(File.Exists(pinned));
-        }
-        UpdateTransaction.Cleanup(installation);
-        Assert.False(Directory.Exists(Path.GetDirectoryName(pinned)));
-        Assert.Equal("0.1.8", installation.Selection().Version);
-    }
-    [Fact]
-    public void CleanupPreservesRollbackAndUnownedMaterial()
-    {
-        using var workspace = new TestWorkspace();
-        var installation = CreateInstallation(Path.Combine(workspace.Root, "install"), "0.1.7");
-        AddPayload(installation.Root, "0.1.8");
-        AddPayload(installation.Root, "0.1.6");
-        File.WriteAllText(Path.Combine(installation.Payload("0.1.6"), "keep.txt"), "unowned");
-        DistributionJson.Write(installation.SelectionPath, new VersionSelection("0.1.8", "0.1.7"));
-        UpdateTransaction.Cleanup(installation);
-        Assert.True(Directory.Exists(installation.Payload("0.1.7")));
-        Assert.True(File.Exists(Path.Combine(installation.Payload("0.1.6"), "keep.txt")));
     }
     [Fact]
     public void SafeExtractionChecksSidecarAndDoesNotOverwriteInstalledSelection()
@@ -79,7 +55,7 @@ public sealed class DistributionTests
         Assert.Throws<InvalidDataException>(() => ReleasePackage.Extract(archive, Path.Combine(workspace.Root, "bad"), offer with { ArchiveHash = new string('a', 64) }));
     }
     [Fact]
-    public void MutationAndLaunchGatesCoordinateAcrossThreadsAndRecoveryVersionsAreRetained()
+    public void MutationAndLaunchGatesCoordinateAcrossThreads()
     {
         using var workspace = new TestWorkspace();
         var installation = CreateInstallation(Path.Combine(workspace.Root, "install"), "0.1.7");
@@ -92,14 +68,6 @@ public sealed class DistributionTests
         {
             AssertBusyOnAnotherThread(() => new InstallationGate(installation.Root, timeoutMilliseconds: 0));
         }
-        var plan = new UpdatePlan(Guid.NewGuid().ToString("N"), new string('a', 64), installation.Root, workspace.Paths.Root,
-            "0.1.7", "0.1.8", "", DateTimeOffset.UtcNow, ProcessProbe.Identify(Environment.ProcessId)!, false);
-        DistributionJson.Write(UpdateTransaction.PlanPath(installation, plan.Id), plan);
-        UpdateTransaction.Cleanup(installation);
-        Assert.True(Directory.Exists(installation.Payload("0.1.8")));
-        File.WriteAllText(workspace.Paths.State, "{\"schemaVersion\":2}");
-        Assert.Throws<InvalidDataException>(() => UpdateTransaction.Stage(installation, workspace.Paths, "missing.zip", new ReleaseOffer(new ReleaseContract("0.1.9"), new string('a', 64))));
-        Assert.Equal("0.1.7", installation.Selection().Version);
     }
     [Fact]
     public void ModifiedMismatchedAndInvalidOffersAreRejectedWithoutChangingSelectionOrSessions()
@@ -181,12 +149,12 @@ public sealed class DistributionTests
         Assert.True(thread.Join(2000));
         Assert.IsType<IOException>(observed);
     }
-    private static void AddPayload(string root, string version)
+    internal static void AddPayload(string root, string version)
     {
         var directory = Path.Combine(root, "versions", version);
         Directory.CreateDirectory(directory);
         var files = new Dictionary<string, string>();
-        foreach (var name in new[] { "bell-tower.exe", $"bell-tower-focus-{version}.vsix", "README.md" })
+        foreach (var name in new[] { "bell-tower.exe", $"bell-tower-focus-{version}.vsix", "README.md", "bell-tower-ingress.exe" })
         {
             var path = Path.Combine(directory, name);
             File.WriteAllText(path, name + version);

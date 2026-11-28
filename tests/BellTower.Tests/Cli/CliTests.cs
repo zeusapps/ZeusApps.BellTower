@@ -15,7 +15,6 @@ public sealed class CliTests
     [InlineData("rename", "--provider", "codex")]
     [InlineData("process-info", "--pid", "not-a-number")]
     [InlineData("setup", "--clients", "unknown")]
-    [InlineData("import", "--badge", "badge.json")]
     [InlineData("launch", "codex", "--slient")]
     [InlineData("launch", "codex", "--provider", "claude")]
     public void InvalidCommandOptionsFailBeforeChangingConfiguration(params string[] arguments)

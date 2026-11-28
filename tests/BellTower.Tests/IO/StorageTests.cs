@@ -1,6 +1,5 @@
 using BellTower.Core;
 using BellTower.IO;
-using BellTower.Setup;
 using BellTower.Tests.Testing;
 using Xunit;
 
@@ -91,19 +90,6 @@ public sealed class StorageTests
         identity.ManualName = "My task";
         store.Save(identity);
         Assert.Equal("My task", store.Get("codex:x", w.Root).Name);
-    }
-
-    [Fact]
-    public void LegacyImportCopiesDataWithoutDependingOnSource()
-    {
-        using var w = new TestWorkspace();
-        var file = Path.Combine(w.Root, "badge.json");
-        File.WriteAllText(file, """{"title":"PM task","background":"#102030","accent":"#4080c0"}""");
-        LegacyImport.ImportBadge(w.Paths, file, "codex", "session", w.Root);
-        File.Delete(file);
-        var identity = new IdentityStore(w.Paths).Get("codex:session", w.Root);
-        Assert.Equal("PM task", identity.Name);
-        Assert.Equal("#4080c0", identity.Palette.Accent);
     }
 
     [Fact]

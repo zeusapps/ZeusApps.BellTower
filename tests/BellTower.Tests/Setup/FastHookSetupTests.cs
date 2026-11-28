@@ -106,7 +106,6 @@ public sealed class FastHookSetupTests
             {
                 Assert.Equal(originals[change.Path], File.ReadAllBytes(change.Path));
             }
-            Assert.False(File.Exists(Path.Combine(failing.Paths.Root, "capture-protocol.json")));
         }
     }
 
@@ -269,20 +268,6 @@ public sealed class FastHookSetupTests
         Assert.True(settings["hooks"]!["Stop"]![0]!["hooks"]![0]!["async"]!.GetValue<bool>());
         Assert.Null(settings["hooks"]!["SessionEnd"]![0]!["hooks"]![0]!["async"]);
         Assert.NotEmpty(ownership.Handlers["settings.json"]);
-    }
-
-    [Fact]
-    public void EnabledCaptureProtocolRefusesIncompatibleConsumerButAllowsLegacyWriters()
-    {
-        using var workspace = new TestWorkspace();
-        AtomicFile.Write(Path.Combine(workspace.Paths.Root, "capture-protocol.json"), "{\"protocol\":1}");
-        Assert.Throws<InvalidDataException>(() => CaptureCompatibility.Ensure(workspace.Paths.Root, 0));
-        CaptureCompatibility.Ensure(workspace.Paths.Root, 1);
-        CaptureCompatibility.EnsureTrayInvocation(["event", "--data-dir", workspace.Paths.Root], 0);
-        Assert.Throws<InvalidDataException>(() => CaptureCompatibility.EnsureTrayInvocation(["tray", "--data-dir", workspace.Paths.Root], 0));
-        Assert.Throws<InvalidDataException>(() => CaptureCompatibility.EnsureTrayInvocation(["--data-dir", workspace.Paths.Root], 0));
-        Assert.Throws<InvalidDataException>(() => CaptureCompatibility.EnsureTrayInvocation(["--silent", "--data-dir=" + workspace.Paths.Root], 0));
-        CaptureCompatibility.EnsureTrayInvocation(["--data-dir", workspace.Paths.Root, "doctor"], 0);
     }
 
     [Theory]

@@ -12,7 +12,6 @@ public static class Program
         UseUtf8Console(static e => Console.OutputEncoding = e, static e => Console.InputEncoding = e);
         try
         {
-            CaptureCompatibility.EnsureTrayInvocation(args, 1, attachmentHealth: 1);
             var installation = Installation.ForPayload(Environment.ProcessPath!);
             using var lifetime = installation?.Lease(Path.GetFileName(Path.GetDirectoryName(Environment.ProcessPath!))!);
             if (args is ["__apply-update", var plan, var token])

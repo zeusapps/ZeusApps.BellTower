@@ -2,7 +2,6 @@ using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Providers;
-using BellTower.Tests.FieldAcceptance;
 using BellTower.Tests.Testing;
 using Xunit;
 
@@ -12,7 +11,6 @@ namespace BellTower.Tests.Providers;
 // verified direct capture upgrades the session while it keeps its state. Every scenario runs for Claude Code and Codex through both
 // ingestion paths (the tray's capture consumer over spooled envelopes, and `bell-tower event`). The Bell Tower launch values travel in
 // the process environment on the second path, so these tests run alone.
-[Collection(ProcessEnvironmentCollection.Name)]
 public sealed class PlaceholderAdoptionTests
 {
     public static TheoryData<string, bool> Matrix => new()

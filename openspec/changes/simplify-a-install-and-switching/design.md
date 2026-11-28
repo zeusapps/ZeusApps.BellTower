@@ -46,7 +46,7 @@ All three entry points end in the existing `Apply`, run by the target payload's 
 
 The plan record keeps its shape (`Original`, `Target`, `HadTray`, `Owner`). The tray's "Install update" action is unchanged.
 
-Retirement gets a CLI command, `bell-tower update --retire <version>`, so the script no longer loads product assemblies. Alternative considered: keep `install-dev.ps1` as a separate engine with fewer steps. Rejected, because two engines drift apart, and the product path is already the one the user relies on for releases.
+There is no retire command: automatic cleanup is the only payload removal (decision 2, user decision of 2026-11-28 on ANALYSIS-004), so the script no longer loads product assemblies. Alternative considered: keep `install-dev.ps1` as a separate engine with fewer steps. Rejected, because two engines drift apart, and the product path is already the one the user relies on for releases.
 
 **Limitation:** `use` targeting a version built before this change runs that version's old `Apply`. That version doesn't replace the stable ingress, so the newer ingress stays in place. Both speak capture-v1, so hooks keep working. Doctor reports the mismatch (decision 5). The release notes give this as a one-line limitation.
 
@@ -57,8 +57,8 @@ Retirement gets a CLI command, `bell-tower update --retire <version>`, so the sc
 | Compatibility gates | `CaptureCompatibility.Ensure` in `Stage`, in `Apply`, in revert, in the launcher and in `Program.cs`. `AttachmentHealthCompatibility`. | Removed together with both classes. Every installed version is capture-v1 and health-v1. |
 | `ValidateData` | Refuses activation unless `state.json` has `schemaVersion` 1 | Removed. A tray that can't read the state starts empty; the store's own read already handles that. |
 | Retained payload contracts | `Stage` validates every payload's `release.json` | Removed |
-| `RetainedVersions` | Selected, previous, plus versions named by unfinished update folders | Selected, previous, and leased (checked by `TryRemovePayload`) |
-| `TryRemovePayload` | Ownership and hash checks, unowned-file refusal, dev-marker rule, test checkpoint | Delete when the version is not selected, not previous and not leased. `Retire` keeps the dev-marker rule, which the spec still requires; automatic cleanup doesn't use it. |
+| `RetainedVersions` | Selected, previous, plus versions named by unfinished update folders | Selected, the newest installed stable release (a payload without the dev marker), and leased (checked by `TryRemovePayload`). A running transaction protects its own original and target through the update gate, so "previous" is not needed. |
+| `TryRemovePayload`, `Retire` | Ownership and hash checks, unowned-file refusal, dev-marker rule, test checkpoint; a separate dev-only Retire | Delete when the version is not retained and not leased. `Retire`, the dev-marker branch and the test checkpoint are removed. |
 | `EnsureNoCoordinator` | Token, ten-minute expiry, superseded detection, "interrupted update needs inspection" | Refuse while a recorded owner of `pending.json` is alive; otherwise delete the stale `pending.json` and continue. The plan token stays, because it's cheap and stops a stray `__apply-update` invocation. |
 | Outcomes | A per-plan `outcome.json` plus a global one ordered by time | One `updates\outcome.json`, written by the running transaction |
 | Stale update folders | Kept as recovery material | `Cleanup` deletes `updates\<id>` folders whose plan isn't pending |
@@ -103,11 +103,10 @@ The script takes these actions:
 | --- | --- |
 | `Switch` (default) | Takes the newest package under `artifacts\dev-builds\`, or `-Package`. Keeps the existing stale-build refusal (the package commit must equal `HEAD`, and sources must not be newer). Runs `bell-tower update --from <zip>`, waits for a terminal outcome through `update --status`, and prints it. |
 | `Use -Version <v>` | Runs `bell-tower use <v>` and waits the same way |
-| `Retire -Version <v>` | Runs `bell-tower update --retire <v>` |
 
 No snapshots, coordination records, test barriers or recovery actions. The target is about 50 to 100 lines.
 
-The `install-dev-build` skill becomes Build, Switch, Verify, Use and Retire, with the safety rules from the spec. Its two copies (`.claude/skills/install-dev-build/SKILL.md` and `.agents/skills/install-dev-build/SKILL.md`) stay identical; the existing parity test checks that.
+The `install-dev-build` skill becomes Build, Switch, Verify and Use (returning to the stable release is `use <stable>`), with the safety rules from the spec. Its two copies (`.claude/skills/install-dev-build/SKILL.md` and `.agents/skills/install-dev-build/SKILL.md`) stay identical; the existing parity test checks that.
 
 ### 7. Harness and smoke
 
@@ -131,7 +130,7 @@ Apply the "Tests" rules in `project-facts.md`:
   - a failed readiness check reverts;
   - the swap replaces the stable ingress, and the revert swaps it back;
   - a busy transaction refuses;
-  - retention keeps the selected, previous and leased versions and removes the rest;
+  - retention keeps the selected version, the newest installed stable release and leased versions, and removes the rest, including older dev builds;
   - setup writes the stable form for Claude Code and Codex, as one theory over the provider.
 
 ## Risks / Trade-offs

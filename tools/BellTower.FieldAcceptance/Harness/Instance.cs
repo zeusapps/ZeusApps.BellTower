@@ -48,7 +48,6 @@ public sealed class Instance : IDisposable
     public static Instance Create(string name, string sandboxBase, string allowedBase, ProductionLocations production, SystemTools tools, RunAbort? abort = null)
     {
         (abort ??= RunAbort.Current).ThrowIfRequested();
-        ProcessEnvironmentSwap.ThrowIfForeign();
         var layout = new InstanceLayout(name, Path.Combine(sandboxBase, name));
         ProductionGuard.Require(ProductionGuard.CheckLayout(layout, production, allowedBase));
         if (Directory.Exists(layout.Root) && Directory.EnumerateFileSystemEntries(layout.Root).Any())
@@ -108,7 +107,6 @@ public sealed class Instance : IDisposable
         if (!cleaning)
         {
             Abort.ThrowIfRequested();
-            ProcessEnvironmentSwap.ThrowIfForeign();
         }
         ProductionGuard.Require(ProductionGuard.CheckCommand(executable, arguments, Layout, Production, Tools.All));
         var environment = new Dictionary<string, string>(Environment, StringComparer.OrdinalIgnoreCase);
@@ -183,14 +181,6 @@ public sealed class Instance : IDisposable
         var text = name + " " + string.Join(' ', arguments.Select(argument => argument.Length > 120 ? argument[..60] + "..." : argument));
         return text.Replace(Layout.Root, "<sandbox>", StringComparison.OrdinalIgnoreCase).Replace(Layout.Root.Replace('\\', '/'), "<sandbox>", StringComparison.OrdinalIgnoreCase);
     }
-
-    /// <summary>
-    /// Runs an in-process call (an update transaction) with the process environment replaced by this instance's, so any child it
-    /// starts inherits the sandbox values and nothing of the harness user's environment. Single-threaded, and enforced by
-    /// <see cref="ProcessEnvironmentSwap"/>: while it runs, another thread that creates an instance, runs a process or starts a session
-    /// gets an exception instead of a child environment built from another sandbox. Start hooks or load after it returns.
-    /// </summary>
-    public T WithProcessEnvironment<T>(Func<T> action) => ProcessEnvironmentSwap.Run(Environment, action);
 
     // ---- Hooks ---------------------------------------------------------------------------------------------------
 
