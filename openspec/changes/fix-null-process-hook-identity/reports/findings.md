@@ -128,5 +128,5 @@ QA-001 and QA-002 returned with no findings.
   - no QA findings.
 - Nonblocking follow-ups: ANALYSIS-004 to -006 and -101, which go to `docs/follow-ups.md` at archive.
 - Evidence gaps / provider restrictions: the null-process start is reproducible only in the harness (user decision); the harness has not run after the ANALYSIS-001 reducer change, which is covered by unit tests and probes for both providers.
-- Commit: planning `b187a3f`, orchestrator docs `6033dac`; implementation not yet committed.
+- Commit: planning `b187a3f`, orchestrator docs `6033dac`, implementation and change records `a3fbd56` (2026-11-28, after task 6.3; hygiene search over the change folder and changed docs passed). Not pushed.
 - OpenSpec task reconciliation: tasks 1.1 to 6.3 verified.
