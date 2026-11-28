@@ -117,6 +117,8 @@ QA-001 and QA-002 returned with no findings.
 
 - 2026-11-28: Task 6.3, installed check, with user authorization. The orchestrator packaged and installed dev build `0.1.9034 dev 6033dac dirty` through `install-dev-build` (Preflight, then Switch; tray restarted and confirmed; selection previously `0.1.9033`). The user ran a Bell Tower-launched Codex conversation and a plain Claude Code conversation at the same time and used one permission prompt in each: both waits appeared on separate chips and cleared after approval, and the Codex launch name and color were shown. Result: passed (installed native trial, user-observed). Rollback is available from the Switch operation record under `artifacts/dev-builds/operations/`.
 
+- 2026-11-28: Archived by user request. Delta spec `session-tracking` synced to the main spec (two modified requirements; `openspec validate --specs --strict` passed). Deferred suggestions ANALYSIS-004, -005, -006 and -101 recorded in `docs/follow-ups.md` under "Null-process hook identity". Merged to `main` locally, not pushed.
+
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-002](qa-002.md) and [analysis-002](analysis-002.md) on `6033dac` `diff=fd20a9bcedde untracked=5/73a7800ea745`; [qa-001](qa-001.md) holds the 177/177 harness run on implementation 002.

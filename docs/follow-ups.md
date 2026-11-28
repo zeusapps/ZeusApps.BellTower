@@ -82,3 +82,12 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 - The field harness should prune its old runs under `artifacts/field-acceptance/runs`; dev builds accumulate in `artifacts/dev-builds`.
 - Installed-harness scenarios descoped from 0.1.11 (tasks 2.5 to 2.7, 3.1, 3.2) and the known harness limitations in `openspec/changes/validate-next-release-field-acceptance/evidence/implementation-012.md`.
 - The full .NET suite has load-sensitive failures (a different set each run); each passes alone. CI (`scripts/test-with-retry.ps1`) retries failed tests once as a stopgap and annotates each flake; the real fix (deterministic timing, starting with `AudioQueueTests.NativeProbeExceptionReturnsUnknownInsteadOfEscapingDoctor`, `AudioQueueTests.ResolvedReminderDuringAggregateToneCancelsAggregateSpeech`, `WindowsUserIdleSourceTests` and `CliTests.GeneratedPowerShellHookCommandPreservesUnicodeAndFinishesWithinItsTimeout`) remains open.
+
+## Null-process hook identity (`fix-null-process-hook-identity`)
+
+Deferred suggestions from the review of this change (see its `reports/analysis-001.md` and `analysis-002.md` in the archive).
+
+- Per-hook upgrade cost (ANALYSIS-004). For a conversation that ever had a placeholder, every later identified hook calls `ApplyLaunchAtUpgrade`, which takes the identity lock and re-reads the identity file a second time. Call it only when the identity returned by `Get` still has `LaunchPresentationPending`.
+- Dead or vestigial code (ANALYSIS-005). `LossPredicates.FreshIdLoss` and `ProviderModel.UnclassifiedStartupFailsClosed` are now used only by their own tests, the `bool` return of `IdentityStore.ApplyLaunchAtUpgrade` is unused, and `NativeAdoption.AsPlaceholder` re-checks `IsPlaceholder`. Good candidates for the planned simplification review.
+- Unconsumed launch palette (ANALYSIS-006). When a launch upgrades an identity created before the presentation mark (a conversation open from 0.1.11), the launch palette is not consumed and keeps reserving its color while the shell lives, as in 0.1.11; the `IdentityStore` comment says otherwise. Consume and discard it, or correct the comment. Reconsider if it causes visible color repeats.
+- Nested-agent limitation wording (ANALYSIS-101). The limitation applies to a nested Claude Code agent started inside any Bell Tower-launched session, Claude Code or Codex, not only a Claude Code one; update the capability matrix cell, `docs/compatibility.md` and the entry above.
