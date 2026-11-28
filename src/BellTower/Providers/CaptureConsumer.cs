@@ -58,25 +58,14 @@ public sealed class CaptureConsumer(DataPaths paths)
                 var legacyProducer = envelope.Observation.AdapterRevision is null;
                 var observation = SessionReducer.Normalize(envelope.Observation with { ProcessedAt = DateTimeOffset.UtcNow });
                 var attachments = new AttachmentStore(paths);
-                // A provisional capture arrives in the fail-closed shared shape; only this consumer may promote its candidate,
-                // and Adopt keeps it only when Reconcile verifies the launch.
-                var promoted = NativeAdoption.Promote(envelope.Attachment);
-                var wire = promoted?.Attachment ?? envelope.Attachment;
-                var direct = envelope.Dedicated || promoted is not null;
-                var attachment = attachments.Adopt(wire with { Ownership = direct ? wire.Ownership : "shared-runtime" },
-                    observation.At, observation.Kind == EventKind.Register && observation.RegistrationSource == "resume", observation.SessionId);
-                // A client re-identified from inherited launch metadata (or failed closed to the shared runtime) keeps none
-                // of the launch's palette, name or change.
-                var inherited = attachment.Id != wire.Id;
-                if (attachment.Id != observation.AttachmentId)
-                {
-                    // An inherited managed identifier that belongs to another live generation is replaced by this client's own.
-                    observation = observation with { AttachmentId = attachment.Id };
-                }
+                // Promotion, the placeholder rule and adoption are shared with the `bell-tower event` path.
+                var adopted = CaptureAdoption.Adopt(attachments, envelope.Attachment, envelope.Dedicated, envelope.Name, envelope.Change,
+                    observation.SessionId, observation.At, observation.Kind == EventKind.Register && observation.RegistrationSource == "resume");
+                // An inherited managed identifier that belongs to another live generation, or a process-less capture, is replaced by this client's own.
+                observation = CaptureAdoption.Mark(observation, adopted);
                 var launches = new LaunchPresentationStore(paths);
-                Func<Palette?>? launchPalette = direct && !inherited ? () => launches.Consume(attachment.Id, attachment.Host.Shell, envelope.IngressAt, requireLive: false) : null;
-                new IdentityStore(paths).Get(observation.Key, observation.Directory,
-                    inherited ? null : IdentityText.Optional(promoted?.Name ?? envelope.Name), inherited ? null : IdentityText.Optional(promoted?.Change ?? envelope.Change), launchPalette: launchPalette);
+                CaptureAdoption.Identify(new IdentityStore(paths), observation, adopted,
+                    () => launches.Consume(adopted.Attachment.Id, adopted.Attachment.Host.Shell, envelope.IngressAt, requireLive: false));
                 var transcript = envelope.TranscriptPath is { } candidate && Path.IsPathFullyQualified(candidate) ? candidate : null;
                 new IdentityStore(paths).Update(observation.Key, observation.Directory, value =>
                 {

@@ -35,19 +35,12 @@ public abstract class ProviderModel
     public abstract bool UsesSharedBackend(IReadOnlyList<string> arguments);
 
     /// <summary>
-    /// True when a startup whose hook captured no agent process (so its mode cannot be classified) fails closed to the shared runtime, because the
-    /// provider may share a backend (<c>AgentModeClassifier.MayShareBackend</c>, <c>NativeAdoption.Apply</c>): a later hook from the identifiable
-    /// process then cannot repair it and the conversation reads unavailable after the grace. Otherwise the later hook repairs it (Claude Code, which
-    /// has no shared backend, treats an unclassified startup as direct).
+    /// True when the provider may share a backend (<c>AgentModeClassifier.MayShareBackend</c>), so a startup whose hook captured no agent process arrives
+    /// in the fail-closed shared form (<c>NativeAdoption.Apply</c>) instead of as a direct capture. Since fix-null-process-hook-identity this no longer
+    /// changes the outcome: both providers resolve a process-less capture to the same stable per-session placeholder, and a later hook from the identifiable
+    /// process upgrades the session (<c>NativeAdoption.AsPlaceholder</c>, <c>SessionReducer</c>).
     /// </summary>
     public abstract bool UnclassifiedStartupFailsClosed { get; }
-
-    /// <summary>
-    /// True when a plain launch whose hook finds no agent process (and carries no attachment id) gets a fresh random attachment id for every hook
-    /// (<c>Hosts/AttachmentCapture.cs:110-111</c>; the same in 0.1.9): Claude Code keeps it, so its later hooks never match the session. Codex's unclassified
-    /// capture fails closed to the stable shared id (<c>NativeAdoption.Shared</c>).
-    /// </summary>
-    public bool NullProcessPlainStartupGetsFreshIds => !UnclassifiedStartupFailsClosed;
 
     /// <summary>
     /// The real ways a user reaches this provider, as the hook sees them: the process arguments and whether Bell Tower's own launch set the
@@ -59,8 +52,8 @@ public abstract class ProviderModel
     /// </summary>
     /// <remarks>
     /// <see cref="LaunchKind.HooksLostAcrossUpgrade"/> is the documented 0.1.11 limitation (user decision 2026-11-26): a plain <c>codex --no-daemon</c>
-    /// conversation that 0.1.9 registered under its shared id is not followed once its hooks run the candidate ingress (which emits the process id) until it
-    /// registers again, in the candidate and in a rolled-back 0.1.9 alike. <see cref="LaunchKind.HooksLostAcrossRollback"/> (owned runtime, ANALYSIS-240) is
+    /// conversation that 0.1.9 registered under its shared id is not followed by a rolled-back 0.1.9 once its hooks run the candidate ingress (which emits the
+    /// process id) until it registers again. The candidate tray follows it (fix-null-process-hook-identity: the shared id is a placeholder the first direct hook upgrades). <see cref="LaunchKind.HooksLostAcrossRollback"/> (owned runtime, ANALYSIS-240) is
     /// a rollback-only loss pending a user decision. Recovery: rerun setup, then resume or restart that conversation.
     /// </remarks>
     public abstract IReadOnlyList<LaunchKind> LaunchKinds { get; }

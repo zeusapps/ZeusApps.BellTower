@@ -18,6 +18,9 @@ public sealed class ProcessTable
 
     public static ProcessTable Take() => new(Snapshot());
 
+    /// <summary>A table that could not be taken: every ancestry query is empty, so no agent process is found. A test seam for hooks that miss their agent.</summary>
+    internal static ProcessTable Unavailable() => new(null);
+
     public List<(int Pid, string Name)> Ancestors(int pid)
     {
         var result = new List<(int, string)>();

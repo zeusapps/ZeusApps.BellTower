@@ -11,6 +11,7 @@ public static class IdentityControls
         var palette = random ? allocate() : Palette.FromColor(color!.Trim());
         identity.ColorPin = random ? null : color!.Trim().ToLowerInvariant();
         identity.Palette = palette;
+        identity.PaletteOrigin = PaletteOrigins.User;
     }
 
     // Clears the Bell Tower pins (title, change, checkout, colour) and picks a distinct series color like random color. Native
@@ -24,5 +25,15 @@ public static class IdentityControls
         CheckoutPolicy.Release(identity);
         identity.ColorPin = null;
         identity.Palette = allocate();
+        identity.PaletteOrigin = PaletteOrigins.User;
+        identity.LaunchPresentationPending = null;
     }
+}
+
+// Values of SessionIdentity.PaletteOrigin.
+public static class PaletteOrigins
+{
+    public const string Derived = "derived";
+    public const string Launch = "launch";
+    public const string User = "user";
 }

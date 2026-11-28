@@ -131,6 +131,29 @@ public static class NativeAdoption
     }
 
     /// <summary>
+    /// A placeholder is a capture whose attachment has no agent process, is not a proven shared backend, and whose identifier changes
+    /// between hooks of one conversation: a random identifier, or the fail-closed shared-shaped one of an unproven mode. A capture with a
+    /// launch identifier that the shared policy keeps direct (today a Bell Tower launch of a provider that cannot share a backend, so
+    /// <see cref="Apply"/> reports it dedicated) is not one: it stays the incomplete managed attachment, with its launch palette and its
+    /// ending with the launch shell. A placeholder stands for its conversation until a later capture proves a direct process, and it never
+    /// claims a process, host, terminal or presentation.
+    /// </summary>
+    public static bool IsPlaceholder(Attachment attachment) =>
+        attachment.Process is null && AttachmentEvidence.Of(attachment).Mode != AgentModes.SharedBackend && VariesPerHook(attachment);
+
+    private static bool VariesPerHook(Attachment attachment) =>
+        // A random identifier is a launch identifier when the producer says it was inherited (managed), which a direct policy keeps.
+        attachment.Ownership != "managed" && attachment.Id.Length == 32 && attachment.Id.All(Uri.IsHexDigit) ||
+        attachment.Id.StartsWith(attachment.Provider + "-session-", StringComparison.Ordinal) && attachment.Id.Length == attachment.Provider.Length + 9 + 24;
+
+    /// <summary>
+    /// The placeholder form of a process-less capture: the stable session-derived identifier for both providers (replacing a random
+    /// per-hook identifier or an inherited launch identifier that no process backs). Any other capture is returned unchanged.
+    /// </summary>
+    public static Attachment AsPlaceholder(Attachment captured, string sessionId) =>
+        IsPlaceholder(captured) ? Shared(captured, sessionId, AgentModes.Unknown) : captured;
+
+    /// <summary>
     /// The direct form of a provisional wire capture, with the launch identity text it carried, or null when the capture is
     /// not provisional. The result must still pass <see cref="Reconcile"/>.
     /// </summary>

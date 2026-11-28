@@ -5,14 +5,47 @@ namespace BellTower.IO;
 
 public sealed class IdentityStore(DataPaths paths)
 {
-    public SessionIdentity Get(string key, string directory, string? initialName = null, string? initialChange = null, Palette? initialPalette = null, Func<Palette?>? launchPalette = null)
+    public SessionIdentity Get(string key, string directory, string? initialName = null, string? initialChange = null, Palette? initialPalette = null, Func<Palette?>? launchPalette = null, bool placeholder = false)
     {
         using var gate = new DataLock(paths, "identity");
-        return GetCore(key, directory, initialName, initialChange, initialPalette, launchPalette);
+        return GetCore(key, directory, initialName, initialChange, initialPalette, launchPalette, placeholder);
+    }
+
+    /// <summary>
+    /// Applies a Bell Tower launch's presentation once, when a direct capture follows the placeholder capture that created the
+    /// identity. The name is applied only while no manual name is set, the change only while its origin is not the user's, and the palette
+    /// only while it is still the one derived at creation. A plain upgrade passes nothing and only clears the pending mark.
+    /// The launch palette is consumed whenever a launch upgrades, so it does not keep reserving a color. Returns whether it was pending.
+    /// </summary>
+    public bool ApplyLaunchAtUpgrade(string key, string directory, string? name, string? change, Func<Palette?>? launchPalette)
+    {
+        using var gate = new DataLock(paths, "identity");
+        var identity = GetCore(key, directory);
+        if (identity.LaunchPresentationPending != true)
+        {
+            return false;
+        }
+        identity.LaunchPresentationPending = null;
+        var palette = launchPalette?.Invoke();
+        if (name is not null && identity.ManualName is null)
+        {
+            identity.ManualName = name;
+        }
+        if (change is not null && ChangeOrigin.Of(identity) != ChangeOrigin.User)
+        {
+            ChangeOrigin.Pin(identity, change, ChangeOrigin.Launch);
+        }
+        if (palette is not null && identity.PaletteOrigin == PaletteOrigins.Derived)
+        {
+            identity.Palette = palette;
+            identity.PaletteOrigin = PaletteOrigins.Launch;
+        }
+        SaveCore(identity);
+        return true;
     }
 
     private SessionIdentity GetCore(string key, string directory, string? initialName = null, string? initialChange = null,
-        Palette? initialPalette = null, Func<Palette?>? launchPalette = null)
+        Palette? initialPalette = null, Func<Palette?>? launchPalette = null, bool placeholder = false)
     {
         var path = Path.Combine(paths.Identities, ContentHash.Compute(key) + ".json");
         SessionIdentity? identity = null;
@@ -44,13 +77,16 @@ public sealed class IdentityStore(DataPaths paths)
         }
 
         var name = Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var launched = initialPalette is null ? launchPalette?.Invoke() : null;
         identity = new SessionIdentity
         {
             Key = key,
             DefaultName = string.IsNullOrEmpty(name) ? "Session" : IdentityText.Clean(name),
             ManualName = initialName,
             LaunchDirectory = directory,
-            Palette = initialPalette ?? launchPalette?.Invoke() ?? AllocatePalette(key)
+            Palette = initialPalette ?? launched ?? AllocatePalette(key),
+            PaletteOrigin = initialPalette is not null ? null : launched is not null ? PaletteOrigins.Launch : PaletteOrigins.Derived,
+            LaunchPresentationPending = placeholder ? true : null
         };
         ChangeOrigin.Pin(identity, initialChange, ChangeOrigin.Launch);
         AtomicFile.Write(path, Json.Encode(identity));

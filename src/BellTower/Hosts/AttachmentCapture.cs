@@ -17,7 +17,7 @@ public static class AttachmentCapture
     /// <summary>The same decision over a process table the caller already took, so one hook reads the table once.</summary>
     public static NativeAdoption.Outcome Resolve(string provider, string directory, string? sessionId, ProcessTable table)
     {
-        var attachment = Capture(provider, directory, table, out var agent, out var parent, out var lineage);
+        var attachment = Capture(provider, directory, sessionId, table, out var agent, out var parent, out var lineage);
         var arguments = agent.Pid > 0 && ProcessProbe.CommandLine(agent.Pid) is { } commandLine ? AgentModeClassifier.Arguments(commandLine) : null;
         var mode = CrossChecked(provider, AgentModeClassifier.Classify(provider, agent.Pid > 0, arguments), attachment.Process, table,
             AgentModeClassifier.LauncherIndependentBackend(provider, arguments));
@@ -60,9 +60,9 @@ public static class AttachmentCapture
                     neighbors.Children.Select(Related).ToList(), neighbors.Complete) : null, launcherIndependent);
     }
 
-    public static Attachment Capture(string provider, string directory) => Capture(provider, directory, ProcessTable.Take(), out _, out _, out _);
+    public static Attachment Capture(string provider, string directory) => Capture(provider, directory, null, ProcessTable.Take(), out _, out _, out _);
 
-    private static Attachment Capture(string provider, string directory, ProcessTable table, out (int Pid, string Name) agent, out ProcessIdentity? parent,
+    private static Attachment Capture(string provider, string directory, string? sessionId, ProcessTable table, out (int Pid, string Name) agent, out ProcessIdentity? parent,
         out IReadOnlyList<ProcessIdentity> lineage)
     {
         var ancestors = table.Ancestors(Environment.ProcessId);
@@ -107,8 +107,11 @@ public static class AttachmentCapture
             window = table.Ancestors(shell.Pid).FirstOrDefault(a => a.Name.Equals("WindowsTerminal.exe", StringComparison.OrdinalIgnoreCase));
         }
         var agentIdentity = ProcessProbe.Identify(found.Pid);
+        // With no launch identifier and no agent process the conversation's own stable placeholder identifier is used, so every
+        // process-less hook of one conversation resolves to one attachment (the consumer applies the same rule to older producers).
         var id = Environment.GetEnvironmentVariable("BELLTOWER_ATTACHMENT") ??
-            (agentIdentity is { } process ? NativeAdoption.OwnId(provider, process) : Guid.NewGuid().ToString("N"));
+            (agentIdentity is { } process ? NativeAdoption.OwnId(provider, process) :
+                sessionId is not null ? NativeAdoption.SharedId(provider, sessionId) : Guid.NewGuid().ToString("N"));
         long handle = 0;
         if (window.Pid > 0)
         {
