@@ -31,7 +31,7 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | ANALYSIS-002 | [analysis-001](analysis-001.md) | 2.1 | suggestion | no: suggestion gate | deferred | unassigned | n/a |
 | ANALYSIS-003 | [analysis-001](analysis-001.md) | 2.1 | suggestion | no: suggestion gate | deferred | unassigned | n/a |
 | ANALYSIS-004 | [analysis-001](analysis-001.md) | 3.1 | suggestion | no: suggestion gate | deferred | unassigned | n/a |
-| ANALYSIS-005 | [analysis-001](analysis-001.md) | 3.3 | suggestion | no: suggestion gate; conflicts with task 3.3 wording | awaiting-user-decision | user | n/a |
+| ANALYSIS-005 | [analysis-001](analysis-001.md) | 3.3 | suggestion | no: suggestion gate; conflicts with task 3.3 wording | dismissed (user decision 2026-11-29: leave as is) | none | n/a |
 | ANALYSIS-006 | [analysis-001](analysis-001.md) | 1.1 | suggestion | no: suggestion gate | deferred | unassigned | n/a |
 | ANALYSIS-007 | [analysis-001](analysis-001.md) | 1.1 | suggestion | no: fixed at user request | verified | DEV-2 | [qa-002](qa-002.md), [analysis-002](analysis-002.md) |
 | ANALYSIS-008 | [analysis-001](analysis-001.md) | 1.1 | suggestion | no: no change recommended | deferred | unassigned | n/a |
@@ -74,11 +74,12 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 - Sources and evidence: [analysis-001](analysis-001.md)
 - Triage: suggestions; no fix round under the severity gate. ANALYSIS-008 recommends no change.
 - Deferral: candidates for a small follow-up round if the user asks. ANALYSIS-007 (sweep test leaks its tray when it fails early) and ANALYSIS-009 (track the remaining load-sensitive budgets and the StripRenderingTests flake in docs/follow-ups.md) are the most useful.
-- User decision: ANALYSIS-005 removes a step task 3.3 asks for, so it needs the user's choice; the others need none unless the user asks for them.
+- User decision: ANALYSIS-005 removes a step task 3.3 asks for, so it needs the user's choice; the others need none unless the user asks for them. User decision 2026-11-29 for ANALYSIS-005: leave the test as is (dismissed, no change to task 3.3).
 
 | Date (UTC) | From | To | Actor | Evidence / decision |
 | --- | --- | --- | --- | --- |
 | 2026-11-29 | reported | deferred (005: awaiting-user-decision) | orchestrator | suggestion gate |
+| 2026-11-29 | awaiting-user-decision | dismissed (005) | user | user chose to leave the PowerShell test as is |
 | 2026-11-29 | deferred | assigned (007, 009) | orchestrator | user asked for the follow-up round; DEV-2 |
 | 2026-11-29 | assigned | awaiting-verification (007, 009) | DEV-2 | `diff=44b6766dd91c`; CliTests 18/18 |
 | 2026-11-29 | awaiting-verification | verified (007, 009) | orchestrator | qa-002 (CliTests 18/18, 0 leaked trays), analysis-002 |
@@ -87,7 +88,7 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 
 - Current QA / analysis reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md) on `4714f79`'s content; follow-up [qa-002](qa-002.md), [analysis-002](analysis-002.md) on `head=7de0e11 diff=44b6766dd91c` files=2
 - Required acceptance: satisfied. QA's independent full Release run passed 1974/0 with 0 leftover unit-test trays; QA ran the 2.1 provider-path check (both homes inside the workspace; unscrubbed control read the real homes).
-- Findings: 0 blocking; ANALYSIS-001, 007, 009 verified; QA-001 and ANALYSIS-002..004, 006, 008 deferred; ANALYSIS-005 awaiting user decision (nonblocking; recommended: leave as is).
+- Findings: 0 blocking; ANALYSIS-001, 007, 009 verified; QA-001 and ANALYSIS-002..004, 006, 008 deferred; ANALYSIS-005 dismissed by user decision (left as is).
 - Nonblocking follow-ups: the StripRenderingTests layout flake and two remaining wall-clock budgets are tracked in docs/follow-ups.md (ANALYSIS-009).
 - Evidence gaps / provider restrictions: analyzer report write refused by Claude Code 2.1.332 (known restriction); no installed or live checks (out of scope). Hook-started trays use the user's default environment by product design (ANALYSIS-001 limitation).
 - Commit: `4714f79` (implementation) and `7e22aa4` (follow-up round) on `explore-test-hygiene` (not pushed)
