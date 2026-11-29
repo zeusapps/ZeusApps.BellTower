@@ -7,7 +7,7 @@ Give every tracked session a recognizable name and color shared by its terminal 
 ## Requirements
 
 ### Requirement: App-owned names and optional change association
-Bell Tower SHALL use one identity policy with per-conversation full title, work association, checkout and palette. Both providers SHALL resolve explicit Bell Tower title, otherwise verified explicit native title, otherwise the automatic subject. Bell Tower SHALL NOT use a session role in names or speech; legacy role inputs (role launch shortcuts, `--role`, `BELLTOWER_ROLE`, saved role values) SHALL be accepted for compatibility and ignored. Subject SHALL use pinned change, current work, unique branch change, ticket, branch, then directory fallback. Generated or Bell Tower-managed native names SHALL NOT be mistaken for user overrides. Associations SHALL be provider/session-scoped; inspection SHALL NOT replace established work and ambiguous candidates SHALL NOT be chosen arbitrarily. Existing identity data and native-name ownership safeguards SHALL be migrated while delivering the same feature to both clients.
+Bell Tower SHALL use one identity policy with per-conversation full title, work association, checkout and palette. Both providers SHALL resolve explicit Bell Tower title, otherwise verified explicit native title, otherwise the automatic subject. Bell Tower SHALL NOT use a session role in names or speech; role launch inputs (role launch shortcuts, `--role`, `BELLTOWER_ROLE`) SHALL be accepted and ignored. Subject SHALL use pinned change, current work, unique branch change, ticket, branch, then directory fallback. Generated or Bell Tower-managed native names SHALL NOT be mistaken for user overrides. Associations SHALL be provider/session-scoped; inspection SHALL NOT replace established work and ambiguous candidates SHALL NOT be chosen arbitrarily. Identity data written by earlier builds SHALL NOT be reclassified or migrated: a stored change is either a user pin or a launch value, and automatic work is recorded only as work evidence. A forked conversation SHALL be treated as a new conversation with its own identity and palette, resolved by the same rules as any other conversation.
 
 #### Scenario: No OpenSpec is present
 - **WHEN** a session starts in a project without OpenSpec and has no higher-priority title, ticket or branch fallback under its provider's policy
@@ -60,8 +60,12 @@ Bell Tower SHALL use one identity policy with per-conversation full title, work 
 - **THEN** it retains A under the same shared policy with native presentation supplied through its adapter
 
 #### Scenario: Legacy role input and work subject
-- **WHEN** a Claude or Codex session launched through a legacy role shortcut has active change ttyd-download-chips and no title override
+- **WHEN** a Claude or Codex session launched through a role shortcut has active change ttyd-download-chips and no title override
 - **THEN** its shared title is ttyd-download-chips and its announcements contain no role
+
+#### Scenario: A conversation is forked
+- **WHEN** a Claude Code or Codex conversation working on change A is forked
+- **THEN** the fork appears as its own session with its own palette, its name follows the normal title rules, and its change is resolved from its own transcript, which normally yields A
 
 ### Requirement: Shared readable session palette
 Bell Tower SHALL assign each new session a palette from an ordered series of perceptually distinct session colors. Each palette has a dark background, a brighter related chip accent and readable foreground colors. Allocation SHALL consider the sessions that are live now and launch palettes prepared but not yet consumed, not ended sessions. It SHALL choose the first series color that no such session uses. When every series color is in use, it SHALL choose the color used by the fewest of them, then the one whose accent is perceptually farthest from all of them, with a deterministic tie-break. The terminal backgrounds of the series SHALL also be visibly distinct from each other, not only the accents. A session that lost process verification SHALL count only while it was observed recently. Color difference SHALL be measured perceptually, not as raw RGB distance. The same short name and, where custom colors are supported, the same accent SHALL identify the session in Bell Tower and in supported terminal identity displays. Native provider displays that cannot accept the session accent SHALL retain their native styling and SHALL NOT require a patched renderer. Automatic metadata refreshes, Bell Tower restarts and conversation resume SHALL preserve an existing session palette, and existing saved palettes SHALL NOT be rewritten by this rule. Both clients SHALL expose equivalent named/hex/random/reset controls. Proven native styling restrictions SHALL affect only that surface, while shared identity and color controls remain available in Bell Tower and supported displays.
@@ -99,7 +103,7 @@ Bell Tower SHALL assign each new session a palette from an ordered series of per
 - **THEN** their saved accents are different series colors, and resume preserves them
 
 ### Requirement: Git branch and worktree context
-Bell Tower SHALL expose the current branch for Git sessions, or a short commit identifier for detached HEAD. A session in a linked worktree SHALL additionally expose a readable worktree name. Git context SHALL be supplementary to the session name and SHALL NOT become the stored OpenSpec association or manual name. Managed tab titles and supported in-session presentations SHALL expose branch and linked-worktree context. Codex SHALL use verified native footer fields where available; a linked-worktree label SHALL be included in its synchronized presentation when no dedicated native field is available. Context SHALL describe the verified session checkout, and unavailable context SHALL be omitted. For either provider, an explicitly associated or uniquely verified working checkout SHALL supply displayed branch/worktree context even when the hosting process was launched in the main checkout. Process ownership, launch directory and external planning roots SHALL remain independent. A user SHALL be able to attach or clear a working checkout; absent or ambiguous mappings SHALL be reported without inventing a checkout. When a branch change in a uniquely verified working checkout clears the work that verified it, that checkout SHALL remain the conversation's working checkout, labeled as retained, until a user pin, provider evidence or new work supersedes it; it SHALL NOT fall back to the launch checkout for that reason alone. A checkout still verified by a pinned change keeps its unique-work basis and is not relabeled as retained. A failed Git worktree listing SHALL NOT release a retained checkout while its directory exists; a successful listing without it, a missing directory, clearing the checkout or a reset releases it.
+Bell Tower SHALL expose the current branch for Git sessions, or a short commit identifier for detached HEAD. A session in a linked worktree SHALL additionally expose a readable worktree name. Git context SHALL be supplementary to the session name and SHALL NOT become the stored OpenSpec association or manual name. Managed tab titles and supported in-session presentations SHALL expose branch and linked-worktree context. Codex SHALL use verified native footer fields where available; a linked-worktree label SHALL be included in its synchronized presentation when no dedicated native field is available. Context SHALL describe the verified session checkout, and unavailable context SHALL be omitted. For either provider, an explicitly associated or uniquely verified working checkout SHALL supply displayed branch/worktree context even when the hosting process was launched in the main checkout. The working checkout SHALL be chosen in this order: user pin, verified provider working directory, the only worktree that holds the session's work, launch checkout. Process ownership, launch directory and external planning roots SHALL remain independent. A user SHALL be able to attach or clear a working checkout; absent or ambiguous mappings SHALL be reported without inventing a checkout. A branch change SHALL refresh the displayed context and SHALL NOT by itself move the working checkout.
 
 #### Scenario: A linked worktree is used
 - **WHEN** a session runs inside a linked Git worktree
@@ -108,7 +112,7 @@ Bell Tower SHALL expose the current branch for Git sessions, or a short commit i
 
 #### Scenario: The checkout changes branch
 - **WHEN** the session's checkout changes branch
-- **THEN** the displayed Git context refreshes without changing the session's color or stable conversation identity, while the shared branch-bound automatic subject is re-resolved as specified
+- **THEN** the displayed Git context refreshes without changing the session's color, stable conversation identity or work association
 
 #### Scenario: The directory is not a Git checkout
 - **WHEN** no Git metadata is available
@@ -129,9 +133,8 @@ Bell Tower SHALL expose the current branch for Git sessions, or a short commit i
 - **THEN** its badge, title and details show that checkout's branch and worktree while navigation still targets the original owning terminal
 
 #### Scenario: Verified checkout changes branch after its work is cleared
-- **WHEN** a conversation whose working checkout was uniquely verified by its work changes branch in that same checkout, and the branch-bound work is cleared
-- **THEN** for either provider its badge, title, chip and details keep that checkout, show its new branch and worktree, and do not fall back to the launch checkout
-- **AND** the automatic subject is re-resolved from the new branch, and a later user pin, provider evidence or new work replaces the retained checkout as before
+- **WHEN** a conversation whose working checkout was uniquely verified by its work changes branch in that same checkout
+- **THEN** for either provider its badge, title, chip and details keep that checkout and show its new branch and worktree, its work association stays until newer strong work evidence replaces it, and a later user pin or provider evidence still chooses the checkout as before
 
 #### Scenario: Checkout mapping ambiguous
 - **WHEN** the same change exists in several candidate worktrees without stronger evidence
@@ -220,7 +223,7 @@ This feature SHALL be available for both Claude Code and Codex by default throug
 - **THEN** its version/mode evidence and fallback are recorded, or the feature remains incomplete for release rather than silently excluded
 
 ### Requirement: Provider active work evidence
-Automatic work associations for both clients SHALL derive from verified successful main-session edits under a non-archive change directory, supported workflow skills naming an existing change, or unambiguous successful work operations. Supported literal shell wrappers, PowerShell calls and bounded pipe/redirection forms SHALL be recognized only with sufficient success and root evidence. Reads, searches, background agents, failed work and ambiguous candidates SHALL NOT select another change.
+Automatic work associations for both clients SHALL derive from verified successful main-session edits under a non-archive change directory, supported workflow skills naming an existing change, or unambiguous successful work operations. Supported literal shell wrappers, PowerShell calls and bounded pipe/redirection forms SHALL be recognized only with sufficient success and root evidence. Reads, searches, background agents, failed work and ambiguous candidates SHALL NOT select another change. The newest strong work evidence SHALL win, from live hooks or from history; weak evidence SHALL only fill an empty association. A branch change SHALL NOT by itself invalidate work evidence.
 
 #### Scenario: Write or edit change artifact
 - **WHEN** a supported edit or patch tool successfully changes a path under openspec/changes/change-a outside archive
@@ -239,8 +242,12 @@ Automatic work associations for both clients SHALL derive from verified successf
 - **THEN** the resolver retains a stronger association or reports ambiguity and never chooses arbitrarily
 
 #### Scenario: Branch switches
-- **WHEN** the working checkout branch changes
-- **THEN** branch-derived and touched-work evidence bound to the prior branch is invalidated while explicit title/change pins remain
+- **WHEN** the working checkout branch changes after work on change A and the conversation then proposes or applies change B
+- **THEN** the association stays A until B's work evidence arrives and then becomes B, for both providers, and explicit title and change pins remain
+
+#### Scenario: Recovery after a monitoring reset
+- **WHEN** the tray starts with empty monitoring state while a conversation's transcript records work on A followed by work on B
+- **THEN** history recovery associates B, the newest strong evidence, for either provider
 
 ### Requirement: Provider conversation identity recovery
 On first registration and resume, Bell Tower SHALL recover eligible main-conversation identity using a supported provider history API or bounded verified read-only adapter. Both clients SHALL share recovery/evidence rules, preserve pins, handle partial/rotated/unavailable history and retain only derived metadata and receipts. Native-title provenance and history schemas SHALL be verified. A hard history-access restriction SHALL name its version/mode, proof and honest fallback; absent captures or implementation SHALL remain unfinished work.

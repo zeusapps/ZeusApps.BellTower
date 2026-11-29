@@ -9,7 +9,7 @@ namespace BellTower.Tests.FieldAcceptance;
 public sealed class SurfaceAndGateTests
 {
     private static SurfaceSnapshot Snapshot(string key, string tab, string details, string speech) =>
-        new SurfaceSnapshot(key, key, "#000000", "", "", "", "", "", "", "", "", "", "badge", tab, key, details, speech, "work") with { ChipName = tab };
+        new SurfaceSnapshot(key, key, "#000000", "", "", "", "", "", "", "", "", "badge", tab, key, details, speech, "work") with { ChipName = tab };
 
     [Fact]
     public void ConversationsNamedAlikeInTheFirstFourWordsSpeakTheSamePhrase()

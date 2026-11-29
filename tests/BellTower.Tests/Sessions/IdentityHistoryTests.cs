@@ -119,7 +119,7 @@ public sealed class IdentityHistoryTests : IDisposable
     }
 
     [Fact]
-    public void ClearAndForkBindingsDoNotInheritAnotherConversationsEvidence()
+    public void ClearRestartsDerivedStateAndRecordsOfAnotherSessionAreIgnored()
     {
         IdentityFixtures.Change(workspace.Root, "change-a");
         var original = Path.Combine(workspace.Root, "original.jsonl");
@@ -144,7 +144,7 @@ public sealed class IdentityHistoryTests : IDisposable
         Assert.Equal("Pinned", after.Name);
         Assert.Equal(palette, after.Palette);
 
-        // A forked transcript copies another conversation's records; they are not this session's evidence.
+        // A transcript that holds records of another session id is not this session's evidence.
         var fork = Path.Combine(workspace.Root, "fork.jsonl");
         IdentityFixtures.Write(fork, File.ReadAllLines(original));
         var forked = Bind(path: fork, id: "forked-session");
@@ -479,26 +479,6 @@ public sealed class IdentityHistoryTests : IDisposable
         var session = Bind("codex");
         Tick(session);
         Assert.Equal("change-b", Get(session).ActiveWork);
-    }
-
-    [Fact]
-    public void ASdkForkedClaudeTranscriptCarriesInheritedEvidenceUnderItsRewrittenSessionId()
-    {
-        // claude-sdk-0.3.309-fork.jsonl is a real SDK forkSession result on a disposable transcript: every record has the
-        // fork's sessionId, uuids are remapped and the title gains " (fork)". The parent's id is still not the fork's.
-        IdentityFixtures.Change(workspace.Root, "change-a");
-        File.WriteAllText(transcript, IdentityFixtures.Load("claude-sdk-0.3.309-fork.jsonl", workspace.Root));
-        var fork = Bind(id: "FORK-SESSION");
-        Tick(fork);
-        Assert.Equal("change-a", Get(fork).ActiveWork);
-        // The SDK's generated "(fork)" title is not a user override.
-        Assert.Null(Get(fork).NativeTitle);
-        Assert.Null(Get(fork).NativeTitleSource);
-        Assert.Equal("PARENT-SESSION", Get(fork).ForkParent);
-        var parent = Bind(id: "PARENT-SESSION");
-        Tick(parent);
-        Assert.Null(Get(parent).ActiveWork);
-        Assert.Null(Get(parent).NativeTitle);
     }
 
     [Fact]

@@ -22,8 +22,7 @@ public sealed class IdentityPrecedenceTests
         {
             i.ManualName = "Bell Tower title";
             i.NativeTitle = "Native title";
-            i.Role = "PM"; // legacy saved value: preserved, never shown
-            i.Change = "pinned-change";
+            ChangeOrigin.Pin(i, "pinned-change");
             i.ActiveWork = "active-work";
             i.AutomaticSubject = "DEP-7070";
         });
@@ -38,20 +37,6 @@ public sealed class IdentityPrecedenceTests
         Assert.Equal("DEP-7070", identity.Name);
         identity.AutomaticSubject = null;
         Assert.Equal("Directory", identity.Name);
-        identity.Role = null;
-        Assert.Equal("Directory", identity.Name);
-    }
-
-    [Fact]
-    public void NoRoleIsShownOrSpokenAndSpeechIsNormalizedOnce()
-    {
-        var identity = Identity(i => { i.Role = "PM"; i.Change = "ttyd-download-chips"; });
-        var session = new SessionState { Key = identity.Key, Provider = "claude", SessionId = "one", AttachmentId = "a" };
-        Assert.Equal("ttyd-download-chips", identity.Name);
-        Assert.StartsWith("ttyd download chips", AlertPolicy.Phrase(session, identity), StringComparison.Ordinal);
-        identity.NativeTitle = "dep_7070 title";
-        Assert.Equal("dep_7070 title", identity.Name);
-        Assert.StartsWith("dep 7070 title", AlertPolicy.Phrase(session, identity), StringComparison.Ordinal);
     }
 
     private static string Git(string directory, params string[] args) => GitHelper.Run(directory, args);
@@ -99,7 +84,7 @@ public sealed class IdentityPrecedenceTests
     [Fact]
     public void PersistedDerivedHistoryNeverReplacesAnExplicitTitleOrPin()
     {
-        var identity = Identity(i => { i.ManualName = "Mine"; i.NativeTitle = "Native"; i.Change = "pinned"; });
+        var identity = Identity(i => { i.ManualName = "Mine"; i.NativeTitle = "Native"; ChangeOrigin.Pin(i, "pinned"); });
         WorkPolicy.Apply(identity, new("history-change", "D:/root", "history:edit", false, DateTimeOffset.UtcNow, 10));
         Assert.Equal("Mine", identity.Name);
         identity.ManualName = null;

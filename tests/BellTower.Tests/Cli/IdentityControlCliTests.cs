@@ -58,7 +58,6 @@ public sealed class IdentityControlCliTests
             var key = provider + ":one";
             Assert.Equal(0, Run(workspace, "rename", "--session", key, "--name", "Mine", "--change", "pinned", "--role", "PM").Code);
             // --role is deprecated: accepted and ignored, so no role reaches the name or the saved record.
-            Assert.Null(store.Get(key, family.Main).Role);
             Assert.Equal("Mine", store.Get(key, family.Main).Name);
             Assert.Equal(0, Run(workspace, "rename", "--session", key, "--checkout", seven).Code);
             Assert.True(WorktreeFamily.Same(seven, store.Get(key, family.Main).CheckoutPin));
@@ -82,7 +81,6 @@ public sealed class IdentityControlCliTests
             Assert.Null(reset.Change);
             Assert.Null(reset.CheckoutPin);
             Assert.Null(reset.ColorPin);
-            Assert.Null(reset.Role);
         }
     }
 

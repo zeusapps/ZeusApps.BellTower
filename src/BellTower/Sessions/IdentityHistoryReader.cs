@@ -25,21 +25,9 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         "codex: verified custom_tool_call(apply_patch)/custom_tool_call_output with the 'Exit code: 0 ... Success. Updated the following files:' result (openai/codex rust-v0.164.0 sources and tests; no live capture yet); " +
         "codex native title in history: not persisted in rollouts at 0.164.0 (kept in session_index.jsonl, an internal file), so it is read only through the thread name service for managed runtimes, unverified for unmanaged sessions; " +
         "codex shell tools other than exec_command: not registered at 0.164.0, unverified for other versions; " +
-        "codex hooks: PostToolUse fires only for a successful tool result at 0.164.0 (core/src/tools/registry.rs success gate), so a failed apply_patch produces no live hook evidence; " +
-        "claude fork: SDK forkSession rewrites sessionId (SDK 0.3.309 probe), interactive --fork-session and /branch unverified; " +
-        "codex fork: `codex fork` threads record session_meta.forked_from_id (rust-v0.164.0 protocol, rollout recorder and thread manager sources; no live capture); " +
-        "codex fork boundary: copied parent records end at the first thread_settings_applied event owned by the fork thread (rust-v0.164.0 sources, synthetic fixture); a rollout without it uses the branch-invalidation floor only, unverified";
+        "codex hooks: PostToolUse fires only for a successful tool result at 0.164.0 (core/src/tools/registry.rs success gate), so a failed apply_patch produces no live hook evidence";
 
-    // The suffix the Agent SDK adds to the title of a forked conversation. It is generated text, not a user rename.
-    public const string ForkSuffix = " (fork)";
-
-    private sealed record Harvest(List<(long Offset, string Title)> Titles, List<HistoryWork> Calls, List<HistoryResult> Results)
-    {
-        // Parent conversation proven by this transcript's own forkedFrom records (Claude).
-        public string? ForkParent { get; set; }
-        // Codex: offset of this thread's first own thread-settings record, the end of the copied parent prefix.
-        public long ForkBoundary { get; set; } = -1;
-    }
+    private sealed record Harvest(List<(long Offset, string Title)> Titles, List<HistoryWork> Calls, List<HistoryResult> Results);
 
     private sealed record Window(List<(long Offset, byte[] Bytes)> Lines, long NextBack, long NextForward);
 
@@ -76,13 +64,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
                 var window = Read(stream, Math.Max(0, length - budget), length, fromBoundary: false);
                 (newForward, newBack) = (window.NextForward, window.NextBack);
                 Collect(session, window, forward);
-                // The Codex fork proof is the first rollout line, which a long transcript's newest window does not reach.
-                if (session.Provider == "codex" && length > ByteBudget && newBack > 0)
-                {
-                    var head = new Harvest([], [], []);
-                    Collect(session, Read(stream, 0, ByteBudget, fromBoundary: true), head);
-                    forward.ForkParent ??= head.ForkParent;
-                }
             }
             else
             {
@@ -111,8 +92,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         }
 
         var changed = false;
-        var forkParent = forward.ForkParent ?? backward.ForkParent ?? (fresh ? null : saved.ForkParent);
-        var parent = forkParent is not null && saved.ForkInheritedFrom != forkParent ? store.Find(session.Provider + ":" + forkParent) : null;
         store.Update(session.Key, session.Directory, value =>
         {
             if (value.TranscriptPath != path)
@@ -121,11 +100,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             var oldForward = fresh ? 0 : value.HistoryLength;
             if (fresh)
             { HistoryState.Reset(value); }
-            value.ForkParent = forkParent ?? value.ForkParent;
-            foreach (var boundary in new[] { forward.ForkBoundary, backward.ForkBoundary }.Where(offset => offset >= 0))
-            { value.ForkBoundaryOffset = value.ForkBoundaryOffset < 0 ? boundary : Math.Min(value.ForkBoundaryOffset, boundary); }
-            if (parent is not null && value.ForkInheritedFrom != forkParent)
-            { IdentityInheritance.FromParent(value, parent, forkParent!); }
             Merge(value, forward, backward, storeForwardResults: fresh);
             value.HistoryFingerprint = fingerprint;
             value.HistoryOffset = newBack;
@@ -145,7 +119,7 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
     }
 
     // Recovery is complete for work once strong history work is known (weak evidence never ends the walk); Claude
-    // also needs its title record. Work before the last branch invalidation is filtered by WorkFloorAt, not by the walk.
+    // also needs its title record.
     private static bool Satisfied(SessionIdentity identity, string provider) =>
         identity.HistoryWorkOffset >= 0 && !identity.WorkWeak &&
         (provider != "claude" || identity.NativeTitleOffset >= 0);
@@ -207,18 +181,14 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
     }
 
     private static bool Relevant(string provider, byte[] line) => provider == "claude"
-        ? line.AsSpan().IndexOf("\"custom-title\""u8) >= 0 || line.AsSpan().IndexOf("\"forkedFrom\""u8) >= 0 || line.AsSpan().IndexOf("tool_use"u8) >= 0 || line.AsSpan().IndexOf("tool_result"u8) >= 0
-        : line.AsSpan().IndexOf("\"function_call"u8) >= 0 || line.AsSpan().IndexOf("\"custom_tool_call"u8) >= 0 || line.AsSpan().IndexOf("\"forked_from_id\""u8) >= 0 || line.AsSpan().IndexOf("thread_settings_applied"u8) >= 0;
+        ? line.AsSpan().IndexOf("\"custom-title\""u8) >= 0 || line.AsSpan().IndexOf("tool_use"u8) >= 0 || line.AsSpan().IndexOf("tool_result"u8) >= 0
+        : line.AsSpan().IndexOf("\"function_call"u8) >= 0 || line.AsSpan().IndexOf("\"custom_tool_call"u8) >= 0;
 
     private static void Merge(SessionIdentity value, Harvest forward, Harvest backward, bool storeForwardResults)
     {
         foreach (var (offset, title) in forward.Titles.Concat(backward.Titles))
         {
             if (offset <= value.NativeTitleOffset)
-            { continue; }
-            // The SDK's generated fork title is not a user title and has no effect at all: it neither clears an earlier
-            // valid title nor moves the title cursor.
-            if (title.EndsWith(ForkSuffix, StringComparison.Ordinal))
             { continue; }
             // Bell Tower's own titles and a title the user released with "use Bell Tower name" are not user overrides;
             // as the newest title they do replace an earlier user title in the conversation.
@@ -229,22 +199,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             if (!ignored)
             { value.NativeTitleReleased = null; }
             value.NativeTitleOffset = offset;
-        }
-
-        // A proven Codex fork excludes the copied parent prefix from its own work evidence (its own first turn follows the
-        // boundary), but only when a branch invalidation is known: copied records are restamped with the fork time, so the
-        // floor cannot filter them. Without a known invalidation the copied history is ordered against inherited work by the
-        // shared WorkPolicy rule exactly as a Claude fork's is (ANALYSIS-200, ANALYSIS-250).
-        if (value.ForkParent is not null && value.ForkBoundaryOffset >= 0 && value.WorkFloorAt is not null)
-        {
-            value.HistoryCalls = value.HistoryCalls.Where(call => call.Offset >= value.ForkBoundaryOffset).ToList();
-            forward.Calls.RemoveAll(call => call.Offset < value.ForkBoundaryOffset);
-            backward.Calls.RemoveAll(call => call.Offset < value.ForkBoundaryOffset);
-            // The boundary can be found after copied work was already applied (split read windows, late parent floor):
-            // retract history-derived work that lies before it. Live work and the floor are untouched (QA-250).
-            // Claude has no boundary; its copied records keep their original stamps, so the floor alone filters them.
-            if (value.WorkSource?.StartsWith("history:", StringComparison.Ordinal) == true && value.HistoryWorkOffset >= 0 && value.HistoryWorkOffset < value.ForkBoundaryOffset)
-            { WorkPolicy.Clear(value, WorkClear.History); }
         }
 
         var results = value.HistoryResults.Concat(forward.Results).Concat(backward.Results)
@@ -302,7 +256,7 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             HookInput.Text(record, "agentId") is not null || HookInput.Text(record, "parent_tool_use_id") is not null ||
             HookInput.Text(record, "parent_agent_id") is not null)
         { return true; }
-        // Forked or concatenated files may carry records of another conversation; those are not this session's evidence.
+        // Concatenated files may carry records of another conversation; those are not this session's evidence.
         var owner = HookInput.Text(record, "sessionId") ?? HookInput.Text(record, "session_id");
         return owner is not null && owner != session.SessionId;
     }
@@ -316,10 +270,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         if (Skip(session, record))
         { return; }
         var type = HookInput.Text(record, "type");
-        if (record.TryGetProperty("forkedFrom", out var fork) && fork.ValueKind == JsonValueKind.Object &&
-            HookInput.Text(fork, "sessionId") is { Length: > 0 } parent && parent != session.SessionId &&
-            HookInput.Text(record, "sessionId") == session.SessionId)
-        { into.ForkParent ??= parent; }
         if (type == "custom-title" && HookInput.Text(record, "customTitle") is { } title)
         {
             into.Titles.Add((offset, title));
@@ -350,23 +300,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         if (Skip(session, record) || !record.TryGetProperty("payload", out var payload))
         { return; }
         var recordType = HookInput.Text(record, "type");
-        // The fork copies the parent's records, restamped with the fork time, and then appends one thread-settings snapshot owned by
-        // the new thread; copied snapshots keep their original owner (rust-v0.164.0 protocol ThreadSettingsAppliedEvent, session init).
-        // That first own snapshot ends the copied prefix.
-        if (recordType == "event_msg" && HookInput.Text(payload, "type") == "thread_settings_applied")
-        {
-            if (HookInput.Text(payload, "thread_id") == session.SessionId && (into.ForkBoundary < 0 || offset < into.ForkBoundary))
-            { into.ForkBoundary = offset; }
-            return;
-        }
-        // A forked Codex thread records its parent in its own first rollout line (session_meta.forked_from_id,
-        // openai/codex rust-v0.164.0 SessionMeta); parent_thread_id is a spawned sub-agent link, not a fork.
-        if (recordType == "session_meta")
-        {
-            if (HookInput.Text(payload, "id") == session.SessionId && HookInput.Text(payload, "forked_from_id") is { Length: > 0 } parent && parent != session.SessionId)
-            { into.ForkParent ??= parent; }
-            return;
-        }
         if (recordType != "response_item")
         { return; }
         var item = HookInput.Text(payload, "type");

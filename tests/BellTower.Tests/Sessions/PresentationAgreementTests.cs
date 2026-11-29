@@ -36,7 +36,7 @@ public sealed class PresentationAgreementTests
         foreach (var (provider, change, _, _) in plan)
         {
             var key = provider + ":one";
-            identities.Update(key, family.Main, value => { value.Role = "PM"; /* legacy saved value, ignored */ value.Change = change; return true; });
+            identities.Update(key, family.Main, value => { ChangeOrigin.Pin(value, change); return true; });
             var git = await resolver.RefreshAsync(state.Sessions[key]);
             contexts[key] = git;
             presentations.Save(identities.Get(key, family.Main), git);

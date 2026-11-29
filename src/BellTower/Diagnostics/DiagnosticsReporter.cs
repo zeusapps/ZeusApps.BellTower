@@ -25,7 +25,7 @@ public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySour
             {
                 HookStatus = Observed("claude") ? "observed; see timestamp" : "not observed; check setup/trust",
                 Footer = "bundled ANSI status line; without a fresh tray snapshot it reads this conversation's checkout from Git metadata files without starting a process",
-                NameSynchronization = BellTower.Core.NativeNamePolicy.ClaudeWriteStatus + "; native titles are only read from custom-title transcript records (generated, Bell Tower and SDK fork titles never count as user titles)",
+                NameSynchronization = BellTower.Core.NativeNamePolicy.ClaudeWriteStatus + "; native titles are only read from custom-title transcript records (generated and Bell Tower titles never count as user titles)",
                 Background = "managed desktop sessions apply the stored dark palette through scoped OSC colors; -NoBackground disables it",
                 TrustStatus = "not independently verified; review /hooks"
             },

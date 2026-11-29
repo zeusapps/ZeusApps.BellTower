@@ -98,7 +98,7 @@ public sealed class StorageTests
         var store = new IdentityStore(w.Paths);
         var identity = store.Get("codex:x", w.Root);
         var palette = identity.Palette;
-        identity.Change = "add-codex";
+        ChangeOrigin.Pin(identity, "add-codex");
         store.Save(identity);
         Assert.Equal("add-codex", store.Get("codex:x", w.Root).Name);
         Assert.Equal(palette, store.Get("codex:x", w.Root).Palette);

@@ -126,7 +126,7 @@ public sealed class CodexNameTests
         new IdentityStore(workspace.Paths).Update(session.Key, workspace.Root, value =>
         {
             value.ManualName = null;
-            value.Change = "next-change";
+            ChangeOrigin.Pin(value, "next-change");
             return true;
         });
         restartedService.Sync(resumed);

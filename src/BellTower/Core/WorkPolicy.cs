@@ -13,16 +13,9 @@ public static class WorkPolicy
     public static bool Apply(SessionIdentity identity, WorkEvidence evidence)
     {
         var history = evidence.Offset >= 0;
-        // History stamped before the last branch invalidation never becomes work again; an unparseable stamp is not newer.
-        if (history && identity.WorkFloorAt is { } floor && evidence.At < floor)
-        { return false; }
-        // A legacy automatic selection yields only to strictly newer verified work.
-        if (history && identity.ActiveWork is null && ChangeOrigin.IsLegacySelection(identity) &&
-            identity.SelectionAt is { } legacyAt && evidence.At <= legacyAt)
-        { return false; }
         if (evidence.Weak)
         {
-            if (ChangeOrigin.Holds(identity) || identity.ActiveWork is not null)
+            if (identity.PinnedChange is not null || identity.ActiveWork is not null)
             {
                 return false;
             }
@@ -50,43 +43,23 @@ public static class WorkPolicy
             // that wins that ordering replaces earlier work regardless of receipt time.
         }
 
-        if (!evidence.Weak)
-        { ChangeOrigin.Supersede(identity); }
         identity.ActiveWork = evidence.Change;
         identity.WorkWeak = evidence.Weak;
         identity.WorkSource = evidence.Source;
-        identity.WorkBranch = identity.ObservedBranch;
         identity.SelectionRoot = evidence.Root;
         identity.SelectionAt = evidence.At;
         identity.HistoryWorkOffset = history ? evidence.Offset : -1;
         return true;
     }
 
-    // The single place that clears work evidence. Branch keeps the planning root (the change folders still exist) and
-    // writes a time floor so work stamped before the switch cannot be recovered again, whatever the cursors do;
-    // History is a transcript restart: the cursors are reset with it but the floor of the conversation survives.
-    public static void Clear(SessionIdentity identity, WorkClear scope, DateTimeOffset? now = null)
+    // The single place that clears work evidence: a transcript restart discards the work derived from the old one.
+    public static void Clear(SessionIdentity identity)
     {
         identity.ActiveWork = null;
-        identity.WorkBranch = null;
         identity.WorkSource = null;
         identity.WorkWeak = false;
         identity.HistoryWorkOffset = -1;
         identity.SelectionAt = null;
-        if (scope == WorkClear.History)
-        {
-            identity.SelectionRoot = null;
-        }
-        else
-        {
-            var at = now ?? DateTimeOffset.UtcNow;
-            identity.WorkFloorAt = identity.WorkFloorAt is { } known && known > at ? known : at;
-        }
+        identity.SelectionRoot = null;
     }
-}
-
-public enum WorkClear
-{
-    Branch,
-    History
 }

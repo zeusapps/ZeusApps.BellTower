@@ -254,7 +254,7 @@ public sealed class LiveSessionColorAllocationTests(Xunit.Abstractions.ITestOutp
         }
         snapshots.Save(state);
         // Thousands of older saved identity files that nothing prunes.
-        var template = Json.Encode(store.Find("claude:s0")!);
+        var template = Json.Encode(store.Get("claude:s0", workspace.Root));
         for (var index = 0; index < 5000; index++)
         {
             var path = Path.Combine(workspace.Paths.Identities, ContentHash.Compute("old:" + index) + ".json");
@@ -281,7 +281,7 @@ public sealed class LiveSessionColorAllocationTests(Xunit.Abstractions.ITestOutp
         var before = File.ReadAllBytes(path);
         Assert.Equal(legacy, store.Get("claude:old", workspace.Root).Palette);
         store.Get("codex:new", workspace.Root);
-        Assert.Equal(legacy, new IdentityStore(workspace.Paths).Find("claude:old")!.Palette);
+        Assert.Equal(legacy, new IdentityStore(workspace.Paths).Get("claude:old", workspace.Root).Palette);
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 }
