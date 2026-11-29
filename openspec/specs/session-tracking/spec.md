@@ -269,8 +269,8 @@ This feature SHALL be available for both Claude Code and Codex by default throug
 - **WHEN** an adapter cannot deliver an operation
 - **THEN** its version/mode evidence and fallback are recorded, or the feature remains incomplete for release rather than silently excluded
 
-### Requirement: Bounded monitoring state
-Monitoring state SHALL stay within its snapshot budget for both providers. For an ended session that has stayed quiet for the settle interval, Bell Tower SHALL keep only what it needs to display it, to keep it ended, and to order observations delivered after its end. It SHALL NOT keep replay history up to its end. Bell Tower SHALL bound the number of retained ended sessions, removing the oldest first, in addition to the age limit. When a save would exceed the budget, Bell Tower SHALL remove the oldest ended sessions until the save fits rather than refuse it, and SHALL keep consuming captures. It SHALL refuse a save only when live sessions alone exceed the budget. Captures SHALL then stay queued and the condition SHALL be reported. Retention SHALL NOT remove a live session, reopen an ended session from a delayed earlier event, or prevent a resumed session from being tracked. A refresh failure SHALL be logged with a bounded, sanitized reason without one entry per tick. Doctor SHALL report state size against the budget, live and ended session counts, and any persistent refresh failure.
+### Requirement: Bounded monitoring state retention
+Monitoring state SHALL stay bounded for both providers by retaining a limited number of ended sessions for a limited age, removing the oldest first. For an ended session that has stayed quiet for the settle interval, Bell Tower SHALL keep only what it needs to display it, to keep it ended, and to order observations delivered after its end; it SHALL NOT keep its replay history. Retention SHALL NOT remove a live session, reopen an ended session from a delayed earlier event, or prevent a resumed session from being tracked. A monitoring state file that cannot be read SHALL be replaced by empty state; Bell Tower SHALL NOT keep or restore backup copies of it. A refresh failure SHALL be logged when its reason changes, with a reason of bounded length, and not once per tick. Doctor SHALL report state size, live and ended session counts, and whether refresh is currently failing and since when.
 
 #### Scenario: Ended session is compacted after it settles
 - **WHEN** a Claude Code or Codex session ends and no further event for it arrives during the settle interval
@@ -282,23 +282,19 @@ Monitoring state SHALL stay within its snapshot budget for both providers. For a
 
 #### Scenario: Resumed session after compaction
 - **WHEN** a compacted ended session is resumed by its provider with a later registration
-- **THEN** it becomes live and its later events are tracked and ordered as for any live session, including events of the resumed session delivered before its registration
+- **THEN** it becomes live and its later events are tracked and ordered as for any live session
 
 #### Scenario: Many ended sessions
 - **WHEN** more ended sessions accumulate than the retained count, from either or both providers
 - **THEN** the oldest ended sessions are removed and live sessions are unaffected
 
-#### Scenario: State at the budget recovers
-- **WHEN** persisted state is at or near the budget and queued captures are waiting, as written by an earlier version
-- **THEN** the first drain compacts and, if needed, removes the oldest ended sessions, saves within the budget, and consumes the queued captures for both providers without a manual edit
+#### Scenario: Unreadable state file
+- **WHEN** the tray starts and `state.json` is corrupt or was written in a shape this version does not read
+- **THEN** the tray starts with empty monitoring state, consumes queued captures for both providers, and sessions reappear by their next hooks with their stored names, colors and change associations
 
-#### Scenario: Live sessions alone exceed the budget
-- **WHEN** a save cannot fit even after every ended session is removed
-- **THEN** captures stay queued, the failure is logged once with its reason and not on every tick, and doctor reports the persistent refresh failure and state size
-
-#### Scenario: Doctor reports state health
-- **WHEN** the user runs doctor while the tray is running
-- **THEN** it reports state size, the budget, live and ended session counts, and whether refresh is currently failing
+#### Scenario: Repeated refresh failure
+- **WHEN** the same refresh failure repeats on every tick
+- **THEN** it is logged once until its reason changes or refresh succeeds, and doctor reports it as failing since its first occurrence
 
 ### Requirement: Hook-triggered adoption of native sessions
 After user-level integration is installed and trusted, Bell Tower SHALL discover Claude Code and Codex conversations from supported hooks when the user starts the original client command without a Bell Tower launch function or dedicated terminal profile. Adoption SHALL reuse the shared identity, attention and replay policy. A missing SessionStart SHALL NOT prevent a later valid lifecycle event from establishing the conversation. Capture SHALL remain neutral, bounded and independent of tray availability: a hook SHALL persist its capture whether or not the tray is running, and SHALL NOT wait for the tray. After persisting a capture, the ingress SHALL start a stopped tray through the recorded stable launcher, unless the user stopped the tray in the current Windows sign-in session or an update or switch is pending.
