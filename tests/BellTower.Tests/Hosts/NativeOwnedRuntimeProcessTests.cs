@@ -227,7 +227,7 @@ public sealed class NativeOwnedRuntimeProcessTests
                     Assert.Equal(resolved.Shell, attachments.Get(session.AttachmentId)!.Host.Shell);
                     var codex = new FakeCodex();
                     new IdentityStore(workspace.Paths).Update(session.Key, session.Directory, value => { value.ManualName = "Owned"; return true; });
-                    new CodexNameService(workspace.Paths, (_, _) => Task.FromResult<ICodexNameClient>(codex)).Sync(session, new GitContext());
+                    new CodexNameService(workspace.Paths, (_, _) => Task.FromResult<ICodexNameClient>(codex)).Sync(session, (new GitContext(), new GitContext()));
                     var status = new IdentityStore(workspace.Paths).Get(session.Key, session.Directory).NativeSyncStatus;
                     Assert.True(codex.Writes == 1, "name sync status: " + status);
                 }
@@ -257,7 +257,7 @@ public sealed class NativeOwnedRuntimeProcessTests
             {
                 selected = access;
                 return Task.FromResult<ICodexNameClient>(unavailable);
-            }).Sync(session, new GitContext());
+            }).Sync(session, (new GitContext(), new GitContext()));
             if (outcome == SharedUnknown)
             {
                 Assert.Null(selected);

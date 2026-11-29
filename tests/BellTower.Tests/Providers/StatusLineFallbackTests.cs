@@ -25,8 +25,7 @@ public sealed class StatusLineFallbackTests
         var family = WorktreeFamily.Create(workspace.Root);
         var seven = family.Add("DEP-7070", "login");
         var text = Render(workspace, provider, "one", seven);
-        Assert.Contains("branch: DEP-7070-login", text);
-        Assert.Contains("worktree: DEP-7070", text);
+        Assert.Contains("worktree: DEP-7070  branch: DEP-7070-login", text);
         var main = Render(workspace, provider, "two", family.Main);
         Assert.Contains("branch: main", main);
         Assert.DoesNotContain("worktree:", main);

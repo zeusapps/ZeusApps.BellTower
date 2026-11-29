@@ -17,7 +17,12 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
 
     public static readonly TimeSpan VerifyEvery = TimeSpan.FromSeconds(10);
 
-    public void Sync(SessionState session, GitContext? context = null)
+    /// <summary>The working-checkout and process-folder contexts behind a Codex name; one reader makes equal folders cost one read.</summary>
+    public static (GitContext Working, GitContext Process) Contexts(SessionIdentity identity, string directory, GitReader reader) =>
+        (reader.Read(identity.Checkout(directory)), reader.Read(directory));
+
+    /// <summary>Supply both contexts or neither; neither reads Git once per folder.</summary>
+    public void Sync(SessionState session, (GitContext Working, GitContext Process)? git = null)
     {
         if (session.Provider != "codex" || session.Ended || session.AttachmentHealth == "unavailable")
         {
@@ -36,7 +41,8 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
         CodexAccess? access = null;
         try
         {
-            var desired = SessionPresentation.CodexName(identity.Name, context ?? new GitReader().Read(identity.Checkout(session.Directory)));
+            var (working, process) = git ?? Contexts(identity, session.Directory, new GitReader());
+            var desired = SessionPresentation.CodexName(identity.Name, working, process);
             if (schedule is not null && !schedule.Due(session.Key, desired, identity.NativeSyncTakeOwnership || identity.NativeSyncStatus == "pending"))
             {
                 return;

@@ -20,7 +20,10 @@ public sealed class SessionCatalog
         navigator = new Navigator(paths);
     }
 
-    public IReadOnlyList<SessionSummary> List() => sessions.Read().Sessions.Values.Where(session => !session.Ended)
+    public IReadOnlyList<SessionSummary> List()
+    {
+        var git = new GitReader();
+        return sessions.Read().Sessions.Values.Where(session => !session.Ended)
         .Select(session =>
         {
             var identity = identities.Get(session.Key, session.Directory);
@@ -29,12 +32,20 @@ public sealed class SessionCatalog
             {
                 AttachmentHealth = session.AttachmentHealth,
                 // Both clients expose the same native-name status; only the displayed text differs by adapter.
-                NativePresentationName = session.Provider == "codex" ? SessionPresentation.CodexName(identity.Name, new GitReader().Read(identity.Checkout(session.Directory))) : identity.Name,
+                NativePresentationName = session.Provider == "codex" ? CodexName(identity, session.Directory, git) : identity.Name,
                 NativeNameSynchronization = NativeNamePolicy.StatusFor(session.Provider, identity),
                 Checkout = identity.Checkout(session.Directory),
                 CheckoutSource = identity.CheckoutPin is null ? identity.CheckoutSource : CheckoutPolicy.User
             };
         }).ToArray();
+    }
+
+    private static string CodexName(SessionIdentity identity, string directory, GitReader git)
+    {
+        var (working, process) = CodexNameService.Contexts(identity, directory, git);
+        return SessionPresentation.CodexName(identity.Name, working, process);
+    }
+
     public SessionIdentity Rename(string key, string? name, string? change)
     {
         var session = Find(key);
