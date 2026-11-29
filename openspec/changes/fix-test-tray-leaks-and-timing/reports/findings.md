@@ -90,5 +90,5 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 - Findings: 0 blocking; ANALYSIS-001, 007, 009 verified; QA-001 and ANALYSIS-002..004, 006, 008 deferred; ANALYSIS-005 awaiting user decision (nonblocking; recommended: leave as is).
 - Nonblocking follow-ups: the StripRenderingTests layout flake and two remaining wall-clock budgets are tracked in docs/follow-ups.md (ANALYSIS-009).
 - Evidence gaps / provider restrictions: analyzer report write refused by Claude Code 2.1.332 (known restriction); no installed or live checks (out of scope). Hook-started trays use the user's default environment by product design (ANALYSIS-001 limitation).
-- Commit: `4714f79` on `explore-test-hygiene` (not pushed)
+- Commit: `4714f79` (implementation) and `7e22aa4` (follow-up round) on `explore-test-hygiene` (not pushed)
 - OpenSpec task reconciliation: all 8 tasks verified by QA-1.
