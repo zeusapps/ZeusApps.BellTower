@@ -65,4 +65,4 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 
 ## Completion assessment
 
-- 2026-11-29: tasks 1.1-4.2 complete with QA-1/QA-2 and AN-1/AN-2 reports on the current target `diff=830b3bce6048`; all findings verified; no blocking finding. Task 4.3: Claude Code passed; Codex installed check not performed by user decision. Commit SHA recorded below after commit.
+- 2026-11-29: tasks 1.1-4.2 complete with QA-1/QA-2 and AN-1/AN-2 reports on the current target `diff=830b3bce6048`; all findings verified; no blocking finding. Task 4.3: Claude Code passed; Codex installed check not performed by user decision. Implementation and artifacts committed in `a312cf6`.
