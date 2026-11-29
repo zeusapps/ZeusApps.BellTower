@@ -158,7 +158,7 @@ public sealed class SwitchProcessTests : IDisposable
     private Process StartTray(Installation installation)
     {
         var start = new ProcessStartInfo(Path.Combine(installation.Payload(installation.Selection().Version), "bell-tower.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["CODEX_HOME"] = codexHome;
         foreach (var argument in new[] { "tray", "--silent", "--data-dir", workspace.Paths.Root })
         {
@@ -174,7 +174,7 @@ public sealed class SwitchProcessTests : IDisposable
     private int Run(string executable, params string[] arguments)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["CODEX_HOME"] = codexHome;
         foreach (var argument in new[] { "--data-dir", workspace.Paths.Root }.Concat(arguments))
         {

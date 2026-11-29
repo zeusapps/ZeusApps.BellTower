@@ -44,8 +44,8 @@ public sealed class PrelaunchPresentationTests
             start.ArgumentList.Add(argument);
         }
 
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["TERM_PROGRAM"] = "vscode";
-        start.Environment.Remove("WT_SESSION");
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

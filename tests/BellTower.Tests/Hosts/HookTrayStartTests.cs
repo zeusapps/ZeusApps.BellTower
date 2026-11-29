@@ -58,7 +58,7 @@ public sealed class HookTrayStartTests
             {
                 start.ArgumentList.Add(argument);
             }
-            StandIns.ScrubEnvironment(start);
+            StandIns.ScrubEnvironment(start, Workspace);
             // What a provider's hook environment looks like; none of it may reach the started tray.
             foreach (var name in Leaks)
             {
@@ -96,7 +96,7 @@ public sealed class HookTrayStartTests
             {
                 start.ArgumentList.Add(argument);
             }
-            StandIns.ScrubEnvironment(start);
+            StandIns.ScrubEnvironment(start, Workspace);
             var watch = Stopwatch.StartNew();
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();

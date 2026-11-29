@@ -183,6 +183,7 @@ public sealed class ConsoleTitleProcessTests
         {
             start.ArgumentList.Add(argument);
         }
+        StandIns.ScrubEnvironment(start, workspace);
         var helper = Process.Start(start)!;
         helper.StandardInput.Write(Json.Encode(desired));
         helper.StandardInput.Close();

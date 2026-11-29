@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-11-29
+# Test-suite hygiene only: no product behavior changes, so no delta specs.
+skip_specs: true

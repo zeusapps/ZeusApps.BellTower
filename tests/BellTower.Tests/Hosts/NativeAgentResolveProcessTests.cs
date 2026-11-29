@@ -47,7 +47,7 @@ public sealed class NativeAgentResolveProcessTests
 
     // Starts the image, pipes the payload in and always kills the whole tree, so a failure never leaves processes that lock
     // the workspace and mask the real assertion; stdout and stderr are returned for the assertion messages.
-    internal static async Task<Run> Launch(string image, string arguments, string payload)
+    internal static async Task<Run> Launch(TestWorkspace workspace, string image, string arguments, string payload)
     {
         var start = new ProcessStartInfo(image)
         {
@@ -58,7 +58,7 @@ public sealed class NativeAgentResolveProcessTests
             RedirectStandardError = true,
             Arguments = arguments
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         using var process = Process.Start(start)!;
         try
         {
@@ -102,7 +102,7 @@ public sealed class NativeAgentResolveProcessTests
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart(provider);
         var image = StandIns.CopyImage(workspace, provider);
-        var run = await Launch(image, StandIns.Under(arguments, StandIns.Hook(provider, workspace)), fixture.PayloadText);
+        var run = await Launch(workspace, image, StandIns.Under(arguments, StandIns.Hook(provider, workspace)), fixture.PayloadText);
         AssertRan(run);
         new StateStore(workspace.Paths).Drain();
 
@@ -146,7 +146,7 @@ public sealed class NativeAgentResolveProcessTests
         var inner = StandIns.CopyImage(workspace, "claude", "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
         File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under("-p", StandIns.Hook("claude", workspace))}\r\n");
-        var run = await Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
+        var run = await Launch(workspace, outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
         AssertRan(run);
         new StateStore(workspace.Paths).Drain();
 
@@ -170,7 +170,7 @@ public sealed class NativeAgentResolveProcessTests
         var middle = StandIns.CopyImage(workspace, "claude", "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
         File.WriteAllText(script, $"@echo off\r\n\"{middle}\" {StandIns.Under("-p", StandIns.Hook("codex", workspace))}\r\n");
-        var run = await Launch(outer, StandIns.Under("", $"\"{script}\""), fixture.PayloadText);
+        var run = await Launch(workspace, outer, StandIns.Under("", $"\"{script}\""), fixture.PayloadText);
         AssertRan(run);
         new StateStore(workspace.Paths).Drain();
 

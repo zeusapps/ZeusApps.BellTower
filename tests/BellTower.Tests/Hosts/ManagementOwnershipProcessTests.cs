@@ -61,7 +61,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, w);
         if (codexHome is not null)
         {
             start.Environment["CODEX_HOME"] = codexHome;
@@ -188,7 +188,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
             RedirectStandardError = true,
             Arguments = StandIns.Under("", command)
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         var process = Process.Start(start)!;
         process.OutputDataReceived += (_, _) => { };
         process.ErrorDataReceived += (_, _) => { };
@@ -206,7 +206,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["BELLTOWER_SHELL_PID"] = cohort.Shell.Pid.ToString();
         configure?.Invoke(start);
         foreach (var argument in new[] { "codex-runtime-host", "--attachment", HostAttachment, "--executable", executable, "--data-dir", workspace.Paths.Root })
@@ -452,7 +452,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["CODEX_HOME"] = codexHome;
         foreach (var argument in new[] { "tray", "--silent", "--data-dir", workspace.Paths.Root })
         {
@@ -506,7 +506,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            StandIns.ScrubEnvironment(start);
+            StandIns.ScrubEnvironment(start, workspace);
             start.Environment["CODEX_HOME"] = codexHome;
             foreach (var argument in new[] { "__apply-update", UpdateTransaction.PlanPath(installation, plan.Id), plan.Token })
             {

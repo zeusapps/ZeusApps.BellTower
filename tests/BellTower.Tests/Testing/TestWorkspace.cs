@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using BellTower.Core;
 using BellTower.IO;
 
@@ -32,6 +34,8 @@ public sealed class TestWorkspace : IDisposable
             throw new InvalidOperationException("Unsafe test cleanup.");
         }
 
+        StopProcessesNaming(Paths.Root);
+
         // Git marks object files read-only; clear that so repositories created by tests can be removed.
         foreach (var file in new DirectoryInfo(Root).EnumerateFiles("*", SearchOption.AllDirectories).Where(file => file.IsReadOnly))
         {
@@ -39,6 +43,50 @@ public sealed class TestWorkspace : IDisposable
         }
 
         Directory.Delete(Root, true);
+    }
+
+    // Kills every bell-tower process (a detached tray started by launch, start, a hook or an update restart) whose --data-dir is
+    // this data directory, so none outlives the workspace and recreates it. A sibling directory sharing the prefix never matches.
+    private static void StopProcessesNaming(string dataDirectory)
+    {
+        foreach (var process in Process.GetProcessesByName("bell-tower"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (ProcessProbe.CommandLine(process.Id) is { } commandLine && NamesDataDirectory(commandLine, dataDirectory))
+                    {
+                        process.Kill(entireProcessTree: true);
+                        process.WaitForExit();
+                    }
+                }
+                catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+                {
+                    // Not inspectable, or already gone.
+                }
+            }
+        }
+    }
+
+    private static bool NamesDataDirectory(string commandLine, string dataDirectory)
+    {
+        var arguments = WindowsCommandLine.Parse(commandLine);
+        var expected = Path.TrimEndingDirectorySeparator(dataDirectory);
+        for (var index = 1; index < arguments.Length; index++)
+        {
+            var value = arguments[index] switch
+            {
+                "--data-dir" when index + 1 < arguments.Length => arguments[index + 1],
+                var argument when argument.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase) => argument["--data-dir=".Length..],
+                _ => null
+            };
+            if (value is not null && string.Equals(Path.TrimEndingDirectorySeparator(value), expected, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Observation Event(EventKind kind, DateTimeOffset? at = null, string? operation = null, string? turn = "turn-1") => new()

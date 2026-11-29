@@ -48,7 +48,7 @@ public sealed class NativeOwnedRuntimeProcessTests
 
     // The managed runtime-host manager stand-in, with what the Start-Codex module exports (a shell that deliberately differs
     // from the runtime record's shell when `inheritedShell` is given).
-    private static ProcessStartInfo ManagerStart(string image, string script, int? inheritedShell)
+    private static ProcessStartInfo ManagerStart(TestWorkspace workspace, string image, string script, int? inheritedShell)
     {
         var start = new ProcessStartInfo(image)
         {
@@ -59,7 +59,7 @@ public sealed class NativeOwnedRuntimeProcessTests
             RedirectStandardError = true,
             Arguments = StandIns.Under("", $"\"{script}\"")
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["BELLTOWER_ATTACHMENT"] = Managed;
         start.Environment["BELLTOWER_DEDICATED"] = "1";
         if (inheritedShell is { } pid)
@@ -158,7 +158,7 @@ public sealed class NativeOwnedRuntimeProcessTests
         // An independent backend sits under a plain shell; the manager image only exists as a recorded decoy.
         var root = record == "independent" ? shellImage : manager;
         var inherited = ProcessProbe.Identify(Environment.ProcessId)!;
-        using var process = Process.Start(ManagerStart(root, managerScript, inherited.Pid))!;
+        using var process = Process.Start(ManagerStart(workspace, root, managerScript, inherited.Pid))!;
         try
         {
             var stdout = process.StandardOutput.ReadToEndAsync();
@@ -317,7 +317,7 @@ public sealed class NativeOwnedRuntimeProcessTests
         File.WriteAllText(managerScript, "@echo off\r\n" + $"\"{backendImage}\" {StandIns.Under(listen, $"\"{backendScript}\"")}\r\n");
 
         using var shell = Process.Start(new ProcessStartInfo(shellImage, "/s /c \"ping -n 120 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
-        using var process = Process.Start(ManagerStart(manager, managerScript, inheritedShell: null))!;
+        using var process = Process.Start(ManagerStart(workspace, manager, managerScript, inheritedShell: null))!;
         try
         {
             _ = process.StandardOutput.ReadToEndAsync();

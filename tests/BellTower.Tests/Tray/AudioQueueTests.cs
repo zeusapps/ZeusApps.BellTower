@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using BellTower.Core;
+using BellTower.Tests.Testing;
 using BellTower.Tray;
 using Xunit;
 
@@ -33,7 +34,7 @@ public sealed class AudioQueueTests
             if (Interlocked.Increment(ref calls) == 1)
             {
                 Started.Set();
-                Release.Wait(TimeSpan.FromSeconds(2));
+                Release.Wait(StandIns.Deadline);
             }
             else
             {
@@ -98,14 +99,14 @@ public sealed class AudioQueueTests
         var config = new AppConfig();
         using var queue = new AudioQueue(sink, _ => true, () => config, Inactive());
         queue.Enqueue(new("occupy", "a", "first", true));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         foreach (var i in Enumerable.Range(1, 3))
         {
             queue.Enqueue(new(i.ToString(), "e", "subject", Reason: (AttentionReason)i));
         }
 
         sink.Release.Set();
-        Assert.True(sink.Next.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
         Assert.Equal(new[] { "first", "3 sessions waiting" }, sink.Phrases.ToArray());
         Assert.Equal(new[] { AttentionReason.Done, AttentionReason.Error }, sink.Reasons.ToArray());
     }
@@ -128,12 +129,12 @@ public sealed class AudioQueueTests
         current["wait"] = true;
         using var queue = new AudioQueue(sink, item => current.ContainsKey(item.Key), () => new() { MicrophoneAwareVoice = false });
         queue.Enqueue(new("occupy", "a", "first", true));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         queue.Enqueue(new("wait", "e", "stale"));
         current.TryRemove("wait", out _);
         queue.Enqueue(new("sentinel", "e", "sentinel", true));
         sink.Release.Set();
-        Assert.True(sink.Next.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
         Assert.DoesNotContain("stale", sink.Phrases);
     }
 
@@ -146,7 +147,6 @@ public sealed class AudioQueueTests
         current["alert-two"] = true;
         var sink = new Sink();
         var calls = 0;
-        sink.Release.Set();
         sink.DuringTone = () =>
         {
             if (Interlocked.Increment(ref calls) == 2)
@@ -156,13 +156,13 @@ public sealed class AudioQueueTests
         };
         using var queue = new AudioQueue(sink, item => item.Test || current.ContainsKey(item.Key), () => new() { MicrophoneAwareVoice = false });
         queue.Enqueue(new("occupy", "a", "first", true));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         queue.Enqueue(new("reminder", "r", "Still waiting", Reason: AttentionReason.Question, Kind: AudioNotificationKind.Reminder));
         queue.Enqueue(new("alert-one", "a", "first alert", Reason: AttentionReason.Permission));
         queue.Enqueue(new("alert-two", "b", "second alert", Reason: AttentionReason.Error));
         sink.Release.Set();
 
-        Assert.True(sink.Next.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
         Assert.Equal("3 sessions waiting", sink.Phrases.ElementAt(1));
         Assert.Contains(true, sink.SpeechCancelled);
         Assert.DoesNotContain("Still waiting", sink.Phrases);
@@ -185,7 +185,7 @@ public sealed class AudioQueueTests
         queue.Enqueue(new("alert-one", "a", "ordinary one", Reason: AttentionReason.Permission));
         queue.Enqueue(new("alert-two", "b", "ordinary two", Reason: AttentionReason.Error));
 
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.True(sink.SpeechCancelled.Single());
         Assert.False(sink.ToneCancelled.Single());
         Assert.Equal("3 sessions waiting", sink.Phrases.Single()); // passed to the silent sink, but cancellation forbids speaking this stale count
@@ -208,7 +208,7 @@ public sealed class AudioQueueTests
         };
         using var queue = new AudioQueue(sink, _ => true, () => config, Inactive());
         queue.Enqueue(new("wait", "e", "not spoken", Reason: AttentionReason.Permission));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
         Assert.Equal(AttentionReason.Permission, sink.Reasons.Single());
     }
@@ -224,7 +224,7 @@ public sealed class AudioQueueTests
         sink.Release.Set();
         using var queue = new AudioQueue(sink, _ => true, () => new(), new Microphone(new(state, DateTimeOffset.UtcNow, "fixture")));
         queue.Enqueue(new(key, "episode-a", "private phrase", Reason: AttentionReason.Question));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
         Assert.Equal(AttentionReason.Question, sink.Reasons.Single());
     }
@@ -236,7 +236,7 @@ public sealed class AudioQueueTests
         sink.Release.Set();
         using var queue = new AudioQueue(sink, _ => true, () => new(), Inactive());
         queue.Enqueue(new("provider-session", "episode-a", "spoken phrase"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Equal("spoken phrase", sink.Phrases.Single());
     }
 
@@ -247,11 +247,11 @@ public sealed class AudioQueueTests
         var sink = new Sink();
         using var queue = new AudioQueue(sink, _ => true, () => new(), microphone);
         queue.Enqueue(new("occupy", "episode-a", "first", true));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         queue.Enqueue(new("claude:session", "episode-b", "queued before microphone starts"));
         microphone.Snapshot = new(MicrophoneUsageState.Active, DateTimeOffset.UtcNow, "fixture");
         sink.Release.Set();
-        Assert.True(sink.Next.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Last());
     }
 
@@ -263,7 +263,7 @@ public sealed class AudioQueueTests
         sink.Release.Set();
         using var queue = new AudioQueue(sink, _ => true, () => new(), microphone);
         queue.Enqueue(new("provider-session", "episode-a", "discarded phrase"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.True(sink.SpeechCancelled.Single());
         Assert.False(sink.ToneCancelled.Single());
     }
@@ -279,11 +279,13 @@ public sealed class AudioQueueTests
         sink.Release.Set();
         using var queue = new AudioQueue(sink, _ => true, () => new(), microphone);
         queue.Enqueue(new("claude:session", "episode-a", "cancel remaining speech"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.True(sink.SpeechCancelled.Single());
         Assert.False(sink.ToneCancelled.Single());
-        Thread.Sleep(250);
-        Assert.Single(sink.Phrases);
+        // The queue is sequential: once a later item has played, an earlier replay would already be visible.
+        queue.Enqueue(new("codex:sentinel", "episode-b", "sentinel phrase", true));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
+        Assert.Single(sink.Phrases, phrase => phrase == "cancel remaining speech");
     }
 
     [Theory]
@@ -302,17 +304,19 @@ public sealed class AudioQueueTests
             var sink = new Sink();
             sink.Release.Set();
             var config = new AppConfig { Voice = voice, Muted = muted, MicrophoneAwareVoice = !optedOut };
-            using var queue = new AudioQueue(sink, _ => true, () => config,
+            using var muteChecked = new ManualResetEventSlim();
+            using var queue = new AudioQueue(sink, _ => true, () => { muteChecked.Set(); return config; },
                 new Microphone(new(state, DateTimeOffset.UtcNow, "fixture")));
             queue.Enqueue(new("codex:session", "episode-a", "matrix phrase"));
             if (muted)
             {
-                Thread.Sleep(100);
+                // Playing can only follow the worker's mute check, which has now happened.
+                Assert.True(muteChecked.Wait(StandIns.Deadline));
                 Assert.Empty(sink.Phrases);
             }
             else
             {
-                Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+                Assert.True(sink.Started.Wait(StandIns.Deadline));
                 Assert.Single(sink.Phrases);
                 Assert.Equal(voice && (optedOut || state == MicrophoneUsageState.Inactive) ? "matrix phrase" : null, sink.Phrases.Single());
                 Assert.False(sink.ToneCancelled.Single());
@@ -332,7 +336,7 @@ public sealed class AudioQueueTests
         var stale = new Microphone(new(MicrophoneUsageState.Inactive, DateTimeOffset.UtcNow.AddSeconds(-10), "stale fixture"));
         using var queue = new AudioQueue(sink, _ => true, () => new(), stale);
         queue.Enqueue(new("provider-session", "episode-a", "must remain private"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
     }
 
@@ -343,12 +347,13 @@ public sealed class AudioQueueTests
         var sink = new Sink();
         using var queue = new AudioQueue(sink, _ => true, () => new(), microphone);
         queue.Enqueue(new("codex:session", "episode-a", "discard permanently"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         microphone.Snapshot = new(MicrophoneUsageState.Inactive, DateTimeOffset.UtcNow, "fixture");
         sink.Release.Set();
-        Thread.Sleep(250);
-        Assert.Single(sink.Phrases);
-        Assert.Null(sink.Phrases.Single());
+        queue.Enqueue(new("codex:sentinel", "episode-b", "sentinel phrase", true));
+        Assert.True(sink.Next.Wait(StandIns.Deadline));
+        Assert.Null(sink.Phrases.First());
+        Assert.DoesNotContain("discard permanently", sink.Phrases);
     }
 
     [Fact]
@@ -356,12 +361,19 @@ public sealed class AudioQueueTests
     {
         var sink = new Sink();
         var config = new AppConfig { Muted = true, MicrophoneAwareVoice = false };
-        using var queue = new AudioQueue(sink, _ => true, () => config);
+        using var checkedMuted = new ManualResetEventSlim();
+        // The queue reads the mute state once per dequeued batch; hand it a copy so unmuting later cannot reach that batch.
+        using var queue = new AudioQueue(sink, _ => true, () =>
+        {
+            var current = new AppConfig { Muted = config.Muted, MicrophoneAwareVoice = config.MicrophoneAwareVoice };
+            checkedMuted.Set();
+            return current;
+        });
         queue.Enqueue(new("claude:session", "episode-a", "muted phrase"));
-        Thread.Sleep(250);
+        Assert.True(checkedMuted.Wait(StandIns.Deadline));
         config.Muted = false;
         queue.Enqueue(new("codex:sentinel", "episode-b", "new phrase", true));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Equal(new[] { "new phrase" }, sink.Phrases.ToArray());
     }
 
@@ -373,7 +385,7 @@ public sealed class AudioQueueTests
         var config = new AppConfig { MicrophoneAwareVoice = false, Voice = true, Muted = false };
         using var queue = new AudioQueue(sink, _ => true, () => config, new Microphone(MicrophoneActivitySnapshot.Unknown("fixture")));
         queue.Enqueue(new("provider-session", "episode-a", "opt-out phrase"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Equal("opt-out phrase", sink.Phrases.Single());
         Assert.True(config.Voice);
         Assert.False(config.Muted);
@@ -389,7 +401,7 @@ public sealed class AudioQueueTests
         queue.Enqueue(new("claude:one", "episode-a", "one"));
         queue.Enqueue(new("codex:two", "episode-b", "two"));
         queue.Enqueue(new("claude:three", "episode-c", "three"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
         Assert.Single(sink.Reasons);
     }
@@ -407,7 +419,7 @@ public sealed class AudioQueueTests
         queue.Enqueue(new(prefix + "claude:one", "episode-a", "one"));
         queue.Enqueue(new(prefix + "codex:two", "episode-b", "two"));
         queue.Enqueue(new(prefix + "claude:three", "episode-c", "three"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
         Assert.Single(sink.Reasons);
     }
@@ -419,7 +431,7 @@ public sealed class AudioQueueTests
         sink.Release.Set();
         using var queue = new AudioQueue(sink, _ => true, () => new(), new FailedMicrophone());
         queue.Enqueue(new("codex:session", "episode-a", "private phrase"));
-        Assert.True(sink.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
     }
 
@@ -433,19 +445,19 @@ public sealed class AudioQueueTests
         {
             Interlocked.Increment(ref calls);
             started.Set();
-            release.Wait(TimeSpan.FromSeconds(3));
+            release.Wait(StandIns.Deadline);
             return CompleteInactiveProbe();
         });
 
         var first = probe.GetSnapshot();
         Assert.Equal(MicrophoneUsageState.Unknown, first.State);
         Assert.Contains("bounded wait", first.Reason);
-        Assert.True(started.Wait(TimeSpan.FromSeconds(2)), "The blocked probe did not start.");
+        Assert.True(started.Wait(StandIns.Deadline), "The blocked probe did not start.");
         Assert.Equal(MicrophoneUsageState.Unknown, probe.GetSnapshot().State);
         Assert.Equal(1, Volatile.Read(ref calls));
 
         release.Set();
-        Assert.True(SpinWait.SpinUntil(() => probe.GetSnapshot().State == MicrophoneUsageState.Inactive, TimeSpan.FromSeconds(2)));
+        Assert.True(SpinWait.SpinUntil(() => probe.GetSnapshot().State == MicrophoneUsageState.Inactive, StandIns.Deadline));
         Assert.Equal(1, Volatile.Read(ref calls));
     }
 
@@ -453,9 +465,9 @@ public sealed class AudioQueueTests
     public void NativeProbeExceptionReturnsUnknownInsteadOfEscapingDoctor()
     {
         var probe = new WindowsMicrophoneActivitySource(() => throw new InvalidOperationException("fixture"));
-        var snapshot = probe.GetSnapshot();
-        Assert.Equal(MicrophoneUsageState.Unknown, snapshot.State);
-        Assert.Contains("failed", snapshot.Reason);
+        // The probe runs on its own thread; a slow first read reports the bounded wait before the failure settles.
+        Assert.True(SpinWait.SpinUntil(() => probe.GetSnapshot().Reason.Contains("failed", StringComparison.Ordinal), StandIns.Deadline));
+        Assert.Equal(MicrophoneUsageState.Unknown, probe.GetSnapshot().State);
     }
 
     [Fact]
@@ -654,7 +666,7 @@ public sealed class AudioQueueTests
             if (call == 1)
             {
                 firstStarted.Set();
-                release.Wait(TimeSpan.FromSeconds(3));
+                release.Wait(StandIns.Deadline);
                 return CompleteInactiveProbe(started);
             }
 
@@ -663,14 +675,14 @@ public sealed class AudioQueueTests
         }, clock.Now);
 
         Assert.Equal(MicrophoneUsageState.Unknown, source.GetSnapshot().State);
-        Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(2)), "The initial delayed scan did not start.");
+        Assert.True(firstStarted.Wait(StandIns.Deadline), "The initial delayed scan did not start.");
         clock.Advance(TimeSpan.FromMilliseconds(1100));
         release.Set();
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().Reason.Contains("stale", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(2)));
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().Reason.Contains("stale", StringComparison.OrdinalIgnoreCase), StandIns.Deadline));
         clock.Advance(TimeSpan.FromMilliseconds(1100));
         source.GetSnapshot();
-        Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(2)), "A fresh replacement scan did not start.");
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, TimeSpan.FromSeconds(3)));
+        Assert.True(secondStarted.Wait(StandIns.Deadline), "A fresh replacement scan did not start.");
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, StandIns.Deadline));
         Assert.Equal(2, Volatile.Read(ref calls));
     }
 
@@ -690,27 +702,27 @@ public sealed class AudioQueueTests
             if (call == 1)
             {
                 firstStarted.Set();
-                firstRelease.Wait(TimeSpan.FromSeconds(3));
+                firstRelease.Wait(StandIns.Deadline);
             }
             else
             {
                 secondStarted.Set();
-                secondRelease.Wait(TimeSpan.FromSeconds(3));
+                secondRelease.Wait(StandIns.Deadline);
             }
             return CompleteInactiveProbe(observedAt);
         }, clock.Now);
 
         Assert.Equal(MicrophoneUsageState.Unknown, source.GetSnapshot().State);
-        Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(2)), "The initial probe did not start.");
+        Assert.True(firstStarted.Wait(StandIns.Deadline), "The initial probe did not start.");
         clock.Advance(TimeSpan.FromMilliseconds(800));
         firstRelease.Set();
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, TimeSpan.FromSeconds(2)));
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, StandIns.Deadline));
         clock.Advance(TimeSpan.FromMilliseconds(250));
         Assert.Equal(MicrophoneUsageState.Unknown, source.GetSnapshot().State);
-        Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(2)), "The expired cache did not start a replacement probe.");
+        Assert.True(secondStarted.Wait(StandIns.Deadline), "The expired cache did not start a replacement probe.");
         Assert.Equal(2, Volatile.Read(ref calls));
         secondRelease.Set();
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, TimeSpan.FromSeconds(2)));
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().State == MicrophoneUsageState.Inactive, StandIns.Deadline));
     }
 
     [Fact]

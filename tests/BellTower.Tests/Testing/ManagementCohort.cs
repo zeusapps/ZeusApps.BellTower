@@ -108,7 +108,7 @@ internal sealed class ManagementCohort : IDisposable
             RedirectStandardError = true,
             Arguments = StandIns.Under("", command)
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         var process = Process.Start(start)!;
         process.OutputDataReceived += (_, _) => { };
         process.ErrorDataReceived += (_, _) => { };

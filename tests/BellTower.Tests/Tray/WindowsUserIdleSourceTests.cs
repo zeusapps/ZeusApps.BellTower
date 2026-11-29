@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using BellTower.Tests.Testing;
 using BellTower.Tray;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace BellTower.Tests.Tray;
 
 public sealed class WindowsUserIdleSourceTests
 {
-    private static readonly TimeSpan HealthyProbeTestBudget = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan HealthyProbeTestBudget = StandIns.Deadline;
 
     private sealed class ManualClock(DateTimeOffset value)
     {
@@ -48,14 +49,14 @@ public sealed class WindowsUserIdleSourceTests
         {
             Interlocked.Increment(ref calls);
             entered.Set();
-            release.Wait(TimeSpan.FromSeconds(3));
+            release.Wait(StandIns.Deadline);
             return new(TimeSpan.FromMinutes(5), clock.Now(), "fixture");
         }, clock.Now);
 
         await ReminderFixtureDriver.RunAsync(() =>
         {
             Assert.Null(source.GetSnapshot().IdleFor);
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(entered.Wait(StandIns.Deadline));
             for (var index = 0; index < 10; index++)
             {
                 Assert.Null(source.GetSnapshot().IdleFor);
@@ -65,8 +66,8 @@ public sealed class WindowsUserIdleSourceTests
             Assert.Null(source.GetSnapshot().IdleFor);
             Assert.Equal(1, Volatile.Read(ref calls));
             return true;
-        }, release.Set, TimeSpan.FromSeconds(4));
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().IdleFor == TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(2)));
+        }, release.Set, StandIns.Deadline);
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().IdleFor == TimeSpan.FromMinutes(5), StandIns.Deadline));
 
         using var futureReturned = new ManualResetEventSlim();
         var future = new WindowsUserIdleSource(() =>
@@ -76,8 +77,8 @@ public sealed class WindowsUserIdleSourceTests
             return snapshot;
         }, clock.Now);
         Assert.Null(future.GetSnapshot().IdleFor);
-        Assert.True(futureReturned.Wait(TimeSpan.FromSeconds(2)));
-        Assert.True(SpinWait.SpinUntil(() => future.GetSnapshot().IdleFor is null, TimeSpan.FromSeconds(2)));
+        Assert.True(futureReturned.Wait(StandIns.Deadline));
+        Assert.True(SpinWait.SpinUntil(() => future.GetSnapshot().IdleFor is null, StandIns.Deadline));
     }
 
     [Fact]
@@ -94,10 +95,10 @@ public sealed class WindowsUserIdleSourceTests
         await ReminderFixtureDriver.RunAsync(() =>
         {
             Assert.Null(source.GetSnapshot().IdleFor);
-            Assert.True(started.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(started.Wait(StandIns.Deadline));
             return true;
-        }, () => { }, TimeSpan.FromSeconds(4));
-        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().Reason.Contains("unavailable", StringComparison.Ordinal), TimeSpan.FromSeconds(2)));
+        }, () => { }, StandIns.Deadline);
+        Assert.True(SpinWait.SpinUntil(() => source.GetSnapshot().Reason.Contains("unavailable", StringComparison.Ordinal), StandIns.Deadline));
         Assert.Null(source.GetSnapshot().IdleFor);
     }
 
@@ -135,7 +136,7 @@ public sealed class WindowsUserIdleSourceTests
             if (currentIdle == TimeSpan.FromMinutes(19))
             {
                 entered.Set();
-                release.Wait(TimeSpan.FromSeconds(3));
+                release.Wait(StandIns.Deadline);
             }
             return new(currentIdle, clock.Now(), "fixture");
         }, clock.Now);
@@ -146,16 +147,16 @@ public sealed class WindowsUserIdleSourceTests
             currentIdle = TimeSpan.FromMinutes(19);
             clock.Advance(TimeSpan.FromMilliseconds(250));
             Assert.Equal(TimeSpan.FromMinutes(20), source.GetSnapshot().IdleFor);
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(entered.Wait(StandIns.Deadline));
             Assert.Equal(2, Volatile.Read(ref reads));
             // Production-default 80 ms rejects because this low-level observation is already running
             // and held. The result does not depend on observer startup scheduling.
             Assert.Null(source.GetFreshSnapshot().IdleFor);
-            var concurrent = ReminderFixtureDriver.RunDedicatedConsumers(8, source.GetFreshSnapshot, TimeSpan.FromSeconds(2));
+            var concurrent = ReminderFixtureDriver.RunDedicatedConsumers(8, source.GetFreshSnapshot, StandIns.Deadline);
             Assert.All(concurrent, snapshot => Assert.Null(snapshot.IdleFor));
             Assert.Equal(2, Volatile.Read(ref reads));
             return true;
-        }, release.Set, TimeSpan.FromSeconds(5));
+        }, release.Set, StandIns.Deadline);
     }
 
     [Fact]
@@ -171,13 +172,13 @@ public sealed class WindowsUserIdleSourceTests
             if (read == 1)
             {
                 firstStarted.Set();
-                releaseFirst.Wait(TimeSpan.FromSeconds(3));
+                releaseFirst.Wait(StandIns.Deadline);
             }
             return new(TimeSpan.FromMinutes(20), clock.Now(), "fixture");
         }, clock.Now, HealthyProbeTestBudget);
 
         Assert.Null(source.GetSnapshot().IdleFor);
-        Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(firstStarted.Wait(StandIns.Deadline));
         var freshRequest = Task.Run(source.GetFreshSnapshot);
         releaseFirst.Set();
         Assert.Equal(TimeSpan.FromMinutes(20), (await freshRequest).IdleFor);

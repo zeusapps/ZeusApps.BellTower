@@ -103,7 +103,7 @@ public sealed class NativeAgentRelationshipProcessTests
         var inner = StandIns.CopyImage(workspace, provider, "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
         File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(provider, workspace))}\r\n");
-        var run = await NativeAgentResolveProcessTests.Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
+        var run = await NativeAgentResolveProcessTests.Launch(workspace, outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
         NativeAgentResolveProcessTests.AssertRan(run);
         Verify(workspace, provider, fixture, outcome, run.Agent.Pid, run.Message);
     }
@@ -159,7 +159,7 @@ public sealed class NativeAgentRelationshipProcessTests
             var inner = StandIns.CopyImage(workspace, provider, folder + "-inner");
             var script = Path.Combine(workspace.Root, folder + ".cmd");
             File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(provider, workspace))}\r\n");
-            return NativeAgentResolveProcessTests.Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), payload);
+            return NativeAgentResolveProcessTests.Launch(workspace, outer, StandIns.Under(outerArguments, $"\"{script}\""), payload);
         }
 
         var orphanPayload = codex.PayloadText.Replace(codex.SessionId, "mixed-orphan-session", StringComparison.Ordinal);
@@ -170,7 +170,7 @@ public sealed class NativeAgentRelationshipProcessTests
             Nest("backend", "codex", "codex", "", "app-server", backendPayload),
             Nest("client", "codex", "codex", "", "", clientPayload),
             Nest("claude", "claude", "claude", "", "", claude.PayloadText),
-            NativeAgentResolveProcessTests.Launch(embedded, StandIns.Under("--no-daemon", StandIns.Hook("codex", workspace)), embeddedPayload));
+            NativeAgentResolveProcessTests.Launch(workspace, embedded, StandIns.Under("--no-daemon", StandIns.Hook("codex", workspace)), embeddedPayload));
         foreach (var (run, name) in runs.Zip(new[] { "backend", "client", "claude", "embedded" }))
         {
             Assert.True(run.ExitCode == 0 && run.Output == "{}" && run.Error.Length == 0, name + ": " + run.Message);
@@ -284,7 +284,7 @@ public sealed class NativeAgentRelationshipProcessTests
             CreateNoWindow = true,
             Arguments = StandIns.Under("", $"start \"\" /b \"{agent}\" {StandIns.Under(agentArguments, $"\"{script}\"")} >nul 2>&1 <nul")
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         try
         {
             using (var process = Process.Start(start)!)
@@ -334,7 +334,7 @@ public sealed class NativeAgentRelationshipProcessTests
             RedirectStandardError = true,
             Arguments = StandIns.Under(agentArguments, $"\"{script}\"")
         };
-        StandIns.ScrubEnvironment(start);
+        StandIns.ScrubEnvironment(start, workspace);
         using var process = Process.Start(start)!;
         try
         {
