@@ -42,6 +42,8 @@ Allocation, reservation, and ownership rules are in the [orchestrator workflow](
 
 ## History
 
+- 2026-11-29: Implementation and change artifacts committed as `7b26baf` on branch `simplify-c-session-identity`. Not pushed, merged or archived.
+
 - 2026-11-29: Task 5.3 passed for both clients (installed native trial on dev build 0.1.9055, reported by the user with screenshots). Codex, started in the main checkout and working in worktree `provider-home`: after its propose, its synchronized name shows `scope-provider-state-to-session-home | worktree: provider-home`. Claude Code in worktree `test-hygiene` shows `fix-test-tray-leaks-and-timing` with `branch: explore-test-hygiene  worktree: test-hygiene`. Each session shows its own change and worktree at the same time. Follow-ups, not blocking:
   - Codex's own folder and branch fields show the launch checkout (the main checkout and its branch). Include the working branch in the synchronized name when the working checkout differs from the launch folder.
   - Show the worktree before the branch (`GitContext.ToString`, `SessionPresentation.Title`).
@@ -88,5 +90,5 @@ Allocation, reservation, and ownership rules are in the [orchestrator workflow](
   - No live probe of a switch back to v0.1.11; ANALYSIS-001 was verified by comparing sources.
   - No field-acceptance harness run.
   - No live fork capture for either provider.
-- Commit: see History.
+- Commit: `7b26baf` on branch `simplify-c-session-identity`. Not pushed.
 - OpenSpec task reconciliation: all 8 tasks checked.
