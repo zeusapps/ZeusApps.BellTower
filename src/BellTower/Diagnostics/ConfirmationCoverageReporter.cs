@@ -45,8 +45,7 @@ public sealed class ConfirmationCoverageReporter(DataPaths paths)
             KnownUnavailable = $"the signal is unavailable when the provider's permission-prompt notification hooks are disabled (for example {ClaudeConfirmationSignal.DisablingSetting}); doctor does not read the environment, so the evidence is a session with no observed permission_prompt, whose request pending 15 seconds shows a visibly unverified \"possibly waiting for approval\" chip with no sound, reminder or escalation, never labelled confirmed",
             ActiveSessions = active.Count,
             SessionsWithoutObservedPrompt = active.Count(session => !session.PromptObserved),
-            Status = IngressStatus("claude") ?? (observed is null ? "configured, not yet observed: permission requests stay provisional (unverified) until a prompt arrives; a session with none observed shows the unverified chip after 15 seconds" : "observed"),
-            IngressImage = IngressImage("claude"),
+            Status = observed is null ? "configured, not yet observed: permission requests stay provisional (unverified) until a prompt arrives; a session with none observed shows the unverified chip after 15 seconds" : "observed",
             VerifiedVersionModes = CapabilityMatrix.ClaudeConfirmationEvidence,
             Waits = Count(sessions, "claude")
         };
@@ -76,24 +75,11 @@ public sealed class ConfirmationCoverageReporter(DataPaths paths)
             UnavailableWithoutRuntime = active.Count - verifiable - transcript,
             Status = active.Count - verifiable - transcript > 0
                 ? "unavailable for sessions with no verified owning runtime, no verified shared backend and no readable transcript, or whose status read fails: a request pending 15 seconds shows a visibly unverified \"possibly waiting for approval\" chip with no sound, reminder or escalation, never labelled confirmed"
-                : IngressStatus("codex") ?? (observed is null ? "configured, not yet observed" : "observed"),
-            IngressImage = IngressImage("codex"),
+                : observed is null ? "configured, not yet observed" : "observed",
             VerifiedVersionModes = CapabilityMatrix.CodexConfirmationEvidence,
             Waits = Count(sessions, "codex")
         };
     }
-
-    // A hook ingress image provisioned before the human-wait fields still delivers permission_prompt in the legacy shape. The
-    // consumer re-derives it, but doctor asks for a setup refresh so the image is current.
-    private string? IngressStatus(string provider) => ConfirmationEvidence.ReadProducer(paths, provider) is { Legacy: true }
-        ? "hook ingress image predates human-wait confirmation (legacy captures are re-derived, question approvals are not distinguished): rerun setup to refresh the image" : null;
-
-    private string IngressImage(string provider) => ConfirmationEvidence.ReadProducer(paths, provider) switch
-    {
-        null => "no capture seen yet",
-        { Legacy: true } => "outdated: rerun setup",
-        _ => "current"
-    };
 
     private static object Count(IReadOnlyList<SessionState> sessions, string provider)
     {
@@ -103,7 +89,6 @@ public sealed class ConfirmationCoverageReporter(DataPaths paths)
         {
             Confirmed = waits.Count(wait => wait.Confirmation == HumanConfirmation.Confirmed),
             Provisional = waits.Count(wait => wait.Confirmation == HumanConfirmation.Provisional),
-            Unverified = waits.Count(wait => wait.Confirmation is null or HumanConfirmation.Unverified),
             Ambiguous = waits.Count(wait => wait.Ambiguous)
         };
     }

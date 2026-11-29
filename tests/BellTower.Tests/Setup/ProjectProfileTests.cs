@@ -22,7 +22,7 @@ public sealed class ProjectProfileTests
         var second = Path.Combine(workspace.Root, "Second project");
         Directory.CreateDirectory(first);
         Directory.CreateDirectory(second);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true, project: first).Apply(workspace.Paths);
         setup.Plan("both", desktop: true, project: second).Apply(workspace.Paths);
         Assert.Equal("${sequence}", JsonNode.Parse(File.ReadAllText(fixture.Code))!["terminal.integrated.tabs.title"]!.GetValue<string>());
@@ -48,7 +48,7 @@ public sealed class ProjectProfileTests
         var second = Path.Combine(workspace.Root, "Other project Ω's");
         Directory.CreateDirectory(first);
         Directory.CreateDirectory(second);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         var plan = setup.Plan("both", desktop: true, project: first);
         Assert.Equal("{}", File.ReadAllText(fixture.Code));
         plan.Apply(workspace.Paths);
@@ -77,7 +77,7 @@ public sealed class ProjectProfileTests
     {
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         Assert.Throws<ArgumentException>(() => setup.Plan("codex", project: Path.Combine(workspace.Root, "missing")));
         var first = Path.Combine(workspace.Root, "one", "Project");
         var second = Path.Combine(workspace.Root, "two", "Project");
@@ -96,7 +96,7 @@ public sealed class ProjectProfileTests
         var fixture = Prepare(workspace);
         var project = Path.Combine(workspace.Root, "registered-codex-project");
         Directory.CreateDirectory(project);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("codex", project: project).Apply(workspace.Paths);
 
         var manifestPath = Path.Combine(workspace.Paths.Root, "integration.json");

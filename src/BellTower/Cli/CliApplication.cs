@@ -1,5 +1,4 @@
 using System.CommandLine;
-using BellTower.IO;
 using BellTower.Tray;
 
 namespace BellTower.Cli;
@@ -22,7 +21,6 @@ internal static class CliApplication
         root.Subcommands.Add(new UseCommand(dataDirectory));
         root.Subcommands.Add(new TestSoundCommand(dataDirectory));
         root.Subcommands.Add(new ToggleVoiceCommand(dataDirectory));
-        root.Subcommands.Add(new EventCommand(dataDirectory));
         root.Subcommands.Add(new StatusLineCommand(dataDirectory));
         root.Subcommands.Add(new ListCommand(dataDirectory));
         root.Subcommands.Add(new RenameCommand(dataDirectory));
@@ -62,34 +60,6 @@ internal static class CliApplication
         {
             EnableDefaultExceptionHandler = false
         };
-        if (parsed.CommandResult.Command is not EventCommand)
-        {
-            return parsed.Invoke(invocation);
-        }
-
-        // Parser failures in an installed hook must not steer approvals or expose payloads.
-        try
-        {
-            if (parsed.Errors.Count != 0)
-            {
-                throw new ArgumentException("Invalid hook command.");
-            }
-
-            return parsed.Invoke(invocation);
-        }
-        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
-        {
-            try
-            {
-                new LocalLog(new DataPaths(parsed.GetValue(dataDirectory))).Write("hook-rejected-" + BellTower.Protocol.CaptureSpool.FailureCategory(exception));
-            }
-            catch (Exception logError) when (logError is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                // Hook success must not depend on a writable diagnostic directory.
-            }
-
-            Console.WriteLine("{}");
-            return 0;
-        }
+        return parsed.Invoke(invocation);
     }
 }

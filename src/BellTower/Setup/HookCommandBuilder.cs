@@ -12,18 +12,20 @@ public enum CodexHookShell
 
 public sealed class HookCommandBuilder(string executable, DataPaths paths, string? ingress = null, CodexHookShell? codexShell = null)
 {
-    public bool Fast => ingress is not null;
+    /// <summary>The hook command: it names the stable ingress file. Hooks exist only where an ingress was provisioned.</summary>
+    public string Hook(string provider)
+    {
+        var target = ingress ?? throw new InvalidOperationException("Provider hooks need a provisioned ingress.");
+        return provider == "claude"
+            ? BashLiteral(target.Replace('\\', '/')) + " --provider claude --data-dir " + BashLiteral(paths.Root.Replace('\\', '/'))
+            : OperatingSystem.IsWindows()
+                ? BuildWindowsCodex(target, codexShell ?? CodexHookShell.PowerShell, paths.Root)
+                : BashLiteral(target) + " --provider codex --data-dir " + BashLiteral(paths.Root);
+    }
 
+    /// <summary>The PowerShell command that runs one CLI verb with its input on standard input (the Claude status line).</summary>
     public string Build(string verb, string provider)
     {
-        if (verb == "event" && ingress is not null)
-        {
-            return provider == "claude"
-                ? BashLiteral(ingress.Replace('\\', '/')) + " --provider claude --data-dir " + BashLiteral(paths.Root.Replace('\\', '/'))
-                : OperatingSystem.IsWindows()
-                    ? BuildWindowsCodex(ingress, codexShell ?? CodexHookShell.PowerShell, paths.Root)
-                    : BashLiteral(ingress) + " --provider codex --data-dir " + BashLiteral(paths.Root);
-        }
         var script = "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); " +
             "[Console]::InputEncoding = $OutputEncoding; $inputText = [Console]::In.ReadToEnd(); $inputText | & " +
             Literal(executable) + " " + verb + " --provider " + provider + " --data-dir " + Literal(paths.Root);
@@ -32,6 +34,7 @@ public sealed class HookCommandBuilder(string executable, DataPaths paths, strin
     }
 
     private static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+
     private static string BashLiteral(string value) => "'" + value.Replace("'", "'\"'\"'") + "'";
     private static string PowerShellLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 

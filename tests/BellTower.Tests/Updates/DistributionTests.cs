@@ -28,7 +28,6 @@ public sealed class DistributionTests
         Assert.Equal(42, document.RootElement.GetProperty("futureSetting").GetProperty("value").GetInt32());
         Assert.False(new ConfigStore(workspace.Paths).Read().Updates.Enabled);
         Assert.Throws<InvalidDataException>(() => new ReleaseContract("0.1.8", State: 2).Validate());
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
     }
     [Fact]
     public void StableResolutionPinsThePayloadToTheLauncher()
@@ -82,7 +81,7 @@ public sealed class DistributionTests
         ZipFile.CreateFromDirectory(candidate.Root, archive);
         var offer = new ReleaseOffer(contract, Installation.Hash(archive));
         File.WriteAllText(archive + ".sha256", offer.ArchiveHash + "  " + contract.PackageName);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission());
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission());
         new StateStore(workspace.Paths).Drain();
         var beforeState = File.ReadAllBytes(workspace.Paths.State);
         var beforeSelection = File.ReadAllBytes(installation.SelectionPath);

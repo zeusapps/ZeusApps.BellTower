@@ -82,7 +82,7 @@ public sealed class ClaudeDeclineWatcher(DataPaths paths, TimeProvider? time = n
                 {
                     continue;
                 }
-                new EventStore(paths).Publish(new Observation
+                new StateStore(paths).Record(new Observation
                 {
                     Id = ContentHash.Compute(key)[..32],
                     Provider = "claude",
@@ -92,8 +92,7 @@ public sealed class ClaudeDeclineWatcher(DataPaths paths, TimeProvider? time = n
                     At = declinedAt,
                     Directory = snapshot.Directory,
                     TurnId = snapshot.TurnId,
-                    IsMainThread = true,
-                    AdapterRevision = Observation.HumanWaitRevision
+                    IsMainThread = true
                 });
                 published.Add(key);
                 count++;

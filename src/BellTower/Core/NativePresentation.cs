@@ -15,9 +15,9 @@ public static class NativePresentation
     /// session without a verified agent or shell never qualify. A managed attachment keeps its own explicit controls.
     /// </summary>
     public static bool IsAdoptedDirect(Attachment attachment) =>
-        attachment is { Ownership: "observed", EndedAt: null, Process: { } agent, Host.Shell: { } shell } &&
+        attachment is { EndedAt: null, Process: { } agent, Host.Shell: { } shell } &&
         agent.Pid > 0 && shell.Pid > 0 && attachment.Host.ShellSource != HostTarget.LaunchShared &&
-        attachment.Evidence is { Revision: AttachmentEvidence.CurrentRevision, LifecycleOwner: LifecycleOwners.AgentProcess, Mode: not (AgentModes.SharedBackend or AgentModes.Headless), Provisional: false } stamped &&
+        attachment.Evidence is { LifecycleOwner: LifecycleOwners.AgentProcess, Mode: not (AgentModes.SharedBackend or AgentModes.Headless), Provisional: false } stamped &&
         stamped.Generation == agent;
 
     /// <summary>True when the setting grants the managed title and palette background to this attachment that carries no managed title of its own.</summary>

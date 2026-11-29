@@ -7,10 +7,6 @@ namespace BellTower.IO;
 // content, only when the signal was last seen and in which permission modes.
 public sealed record ConfirmationObservation(DateTimeOffset At, string Signal, List<string> Modes);
 
-// Which observation shape the latest capture from a provider's hook ingress had. A legacy producer is a cached ingress image
-// that predates the human-wait fields; its permission_prompt is re-derived, but doctor asks for a setup refresh.
-public sealed record ProducerObservation(DateTimeOffset At, bool Legacy, DateTimeOffset? LastLegacy);
-
 public static class ConfirmationEvidence
 {
     public const string ClaudeSignal = "Notification permission_prompt";
@@ -29,31 +25,6 @@ public static class ConfirmationEvidence
             modes.Add(mode);
         }
         AtomicFile.Write(path, Json.Encode(new ConfirmationObservation(at, signal, modes)));
-    }
-
-    public static string ProducerPath(DataPaths paths, string provider) => System.IO.Path.Combine(paths.Root, provider + "-ingress-revision.json");
-
-    public static void RecordProducer(DataPaths paths, string provider, bool legacy, DateTimeOffset at)
-    {
-        var previous = ReadProducer(paths, provider);
-        if (previous is not null && previous.Legacy == legacy && at - previous.At < TimeSpan.FromMinutes(1))
-        {
-            return;
-        }
-        AtomicFile.Write(ProducerPath(paths, provider), Json.Encode(new ProducerObservation(at, legacy, legacy ? at : previous?.LastLegacy)));
-    }
-
-    public static ProducerObservation? ReadProducer(DataPaths paths, string provider)
-    {
-        try
-        {
-            var path = ProducerPath(paths, provider);
-            return File.Exists(path) && new FileInfo(path).Length < 4096 ? JsonSerializer.Deserialize<ProducerObservation>(File.ReadAllText(path), Json.Options) : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
     }
 
     public static ConfirmationObservation? Read(DataPaths paths, string provider)

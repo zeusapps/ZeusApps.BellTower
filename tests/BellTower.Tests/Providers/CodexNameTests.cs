@@ -190,7 +190,7 @@ public sealed class CodexNameTests
     {
         using var workspace = new TestWorkspace();
         var session = Prepare(workspace, "one", "Managed");
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = "codex",
             SessionId = "one",

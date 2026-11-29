@@ -163,7 +163,7 @@ public sealed class ProviderTitleState(DataPaths paths)
         }
     }
 
-    // A record in the older provider-keyed shape fails to read as this shape and is treated as empty (unknown), so the setting is re-sighted.
+    // A record that cannot be read is treated as empty (unknown), so the setting is re-sighted.
     private Dictionary<string, Entry> ReadRecords()
     {
         try

@@ -15,7 +15,6 @@ public sealed class AgentLauncher(DataPaths paths)
         {
             Id = Guid.NewGuid().ToString("N"),
             Process = null,
-            Ownership = "managed",
             Evidence = AttachmentEvidence.ForManagedLaunch()
         };
         attachments.Save(attachment);
@@ -49,11 +48,11 @@ public sealed class AgentLauncher(DataPaths paths)
             EndedAt = DateTimeOffset.UtcNow
         });
         // End observed conversations after our child exits; never signal an agent process.
-        var sessions = new StateStore(paths).Read().Sessions.Values.Where(session => session.AttachmentId == attachment.Id && !session.Ended);
-        var events = new EventStore(paths);
+        var state = new StateStore(paths);
+        var sessions = state.Read().Sessions.Values.Where(session => session.AttachmentId == attachment.Id && !session.Ended);
         foreach (var session in sessions)
         {
-            events.Publish(new Observation { Provider = options.Provider, SessionId = session.SessionId, AttachmentId = attachment.Id, Kind = EventKind.End });
+            state.Record(new Observation { Provider = options.Provider, SessionId = session.SessionId, AttachmentId = attachment.Id, Kind = EventKind.End });
         }
 
         return child.ExitCode;

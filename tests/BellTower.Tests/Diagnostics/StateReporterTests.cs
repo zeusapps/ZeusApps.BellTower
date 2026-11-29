@@ -7,7 +7,7 @@ using Xunit;
 
 namespace BellTower.Tests.Diagnostics;
 
-// Doctor's state section: size against the budget, live and ended counts for both providers, and refresh health.
+// Doctor's state section: size, live and ended counts for both providers, and refresh health.
 public sealed class StateReporterTests
 {
     private sealed class ManualTime(DateTimeOffset now) : TimeProvider
@@ -41,7 +41,7 @@ public sealed class StateReporterTests
     }
 
     [Fact]
-    public void SizeBudgetAndLiveAndEndedCountsForBothProvidersAreReported()
+    public void SizeAndLiveAndEndedCountsForBothProvidersAreReported()
     {
         using var workspace = new TestWorkspace();
         var state = new AppState();
@@ -57,7 +57,6 @@ public sealed class StateReporterTests
 
         var file = report.GetProperty("stateFile");
         Assert.Equal(new FileInfo(workspace.Paths.State).Length, file.GetProperty("bytes").GetInt64());
-        Assert.Equal(16L * 1024 * 1024, file.GetProperty("budgetBytes").GetInt64());
         var sessions = report.GetProperty("sessions");
         Assert.Equal(2, sessions.GetProperty("live").GetInt32());
         Assert.Equal(4, sessions.GetProperty("ended").GetInt32());
@@ -75,13 +74,13 @@ public sealed class StateReporterTests
         using var workspace = new TestWorkspace();
         var now = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
         AtomicFile.Write(workspace.Paths.RefreshHealth, Json.Encode(new RefreshHealthRecord(now.AddMinutes(-minutesFailing).AddSeconds(-1 * (minutesFailing == 0 ? 10 : 0)),
-            "InvalidDataException: State exceeds the supported snapshot budget", now.AddDays(-1))));
+            "InvalidDataException: State file is locked", now.AddDays(-1))));
 
         var refresh = Report(workspace, trayRunning, now).GetProperty("refresh");
 
         Assert.True(refresh.GetProperty("failing").GetBoolean());
         Assert.Equal(persistent, refresh.GetProperty("persistent").GetBoolean());
-        Assert.Contains("snapshot budget", refresh.GetProperty("reason").GetString());
+        Assert.Contains("locked", refresh.GetProperty("reason").GetString());
     }
 
     [Fact]

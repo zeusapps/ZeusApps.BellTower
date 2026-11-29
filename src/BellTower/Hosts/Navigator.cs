@@ -21,7 +21,7 @@ public sealed class Navigator
         {
             return Task.FromResult(new FocusResult(false, "unavailable", shared));
         }
-        if (attachment is null || attachment.EndedAt is not null || attachment.Health == "unavailable" ||
+        if (attachment is null || attachment.EndedAt is not null ||
             attachment.Process is not { } registered || ProcessProbe.Identify(registered.Pid) != registered)
         {
             return Task.FromResult(new FocusResult(false, "unavailable", NavigationReasons.ProcessUnverified));
@@ -32,7 +32,7 @@ public sealed class Navigator
             : Task.FromResult(new FocusResult(false, "unavailable", "No verified terminal destination is registered."));
     }
 
-    public string Precision(Attachment? attachment) => attachment is { EndedAt: null } && attachment.Health != "unavailable" &&
+    public string Precision(Attachment? attachment) => attachment is { EndedAt: null } &&
         attachment.Process is { } process && ProcessProbe.Identify(process.Pid) == process && hosts.TryGetValue(attachment.Host.Kind, out var host)
         ? host.Precision(attachment) : "unavailable";
 }

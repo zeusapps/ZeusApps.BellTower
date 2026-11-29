@@ -62,7 +62,6 @@ public static class CausalSessionReducer
             result.NativePermissionSince = previous.NativePermissionSince;
             result.AttachmentHealth = previous.AttachmentId == result.AttachmentId ? previous.AttachmentHealth : "unverified";
             result.AttachmentUnverifiedSince = previous.AttachmentId == result.AttachmentId ? previous.AttachmentUnverifiedSince : null;
-            result.AdditionalData = previous.AdditionalData;
             foreach (var wait in previous.Waits.Where(w => w.Acknowledged || w.Viewed))
             {
                 for (var i = 0; i < result.Waits.Count; i++)
@@ -163,7 +162,6 @@ public static class CausalSessionReducer
         Episode = source.Episode,
         EpisodeStarted = source.EpisodeStarted,
         AcknowledgedEpisode = source.AcknowledgedEpisode,
-        ViewedEpisode = source.ViewedEpisode,
-        AdditionalData = source.AdditionalData is null ? null : new(source.AdditionalData)
+        ViewedEpisode = source.ViewedEpisode
     };
 }

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace BellTower.Core;
@@ -38,8 +37,6 @@ public sealed record RuntimeEvidence
 {
     public string Access { get; init; } = EvidenceStatus.None;
     public string? Source { get; init; }
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }
 
 /// <summary>
@@ -54,8 +51,6 @@ public sealed record TerminalEvidence
     public ProcessIdentity? Shell { get; init; }
     public string? OrderingKey { get; init; }
     public DateTimeOffset? ObservedAt { get; init; }
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }
 
 /// <summary>
@@ -71,21 +66,15 @@ public sealed record DirectCandidate
     public bool ManagedBackground { get; init; }
     public string? Name { get; init; }
     public string? Change { get; init; }
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }
 
 /// <summary>
 /// Independent facets of an attachment: conversation health, runtime access, terminal binding and lifecycle ownership.
-/// The legacy Health and Ownership fields still describe the process attachment; this record is purely additive and
-/// older readers retain it as extension data. It is stamped with the process generation it describes and a schema
-/// revision; a mismatched stamp is treated as absent and the conservative derived view is used instead.
+/// The stored source of conversation health and lifecycle ownership. It is stamped with the process generation it
+/// describes; evidence of another generation is treated as absent.
 /// </summary>
 public sealed record AttachmentEvidence
 {
-    public const int CurrentRevision = 1;
-
-    public int Revision { get; init; } = CurrentRevision;
     public ProcessIdentity? Generation { get; init; }
     public string Mode { get; init; } = AgentModes.Unknown;
     // Set by a capture that needs the launch record to be verified before it may stay direct; cleared by NativeAdoption.Reconcile.
@@ -105,8 +94,6 @@ public sealed record AttachmentEvidence
     public RuntimeEvidence? Runtime { get; init; } = new();
     public TerminalEvidence? Terminal { get; init; } = new();
     public string LifecycleOwner { get; init; } = LifecycleOwners.Unknown;
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 
     [JsonIgnore]
     public RuntimeEvidence RuntimeAccess => Runtime ?? new();
@@ -116,7 +103,7 @@ public sealed record AttachmentEvidence
     public static AttachmentEvidence ForManagedLaunch(ProcessIdentity? generation = null) =>
         new() { LifecycleOwner = LifecycleOwners.BellTower, Generation = generation };
 
-    /// <summary>The single derivation of the lifecycle owner from ownership and process evidence.</summary>
+    /// <summary>The lifecycle owner of a capture from its ownership label and process evidence.</summary>
     public static string LifecycleFor(string ownership, bool hasProcess) => ownership switch
     {
         "managed" => LifecycleOwners.BellTower,
@@ -125,18 +112,11 @@ public sealed record AttachmentEvidence
         _ => LifecycleOwners.Unknown
     };
 
-    /// <summary>The evidence an attachment carries, deriving a conservative view for records without usable evidence.</summary>
+    /// <summary>The evidence an attachment carries; evidence stamped with another process generation is discarded.</summary>
     public static AttachmentEvidence Of(Attachment attachment) =>
-        attachment.Evidence is { Revision: CurrentRevision } stored && stored.Generation == attachment.Process ? stored : new AttachmentEvidence
-        {
-            Generation = attachment.Process,
-            LifecycleOwner = LifecycleFor(attachment.Ownership, attachment.Process is not null)
-        };
+        attachment.Evidence is { } stored && stored.Generation == attachment.Process ? stored : new AttachmentEvidence { Generation = attachment.Process };
 
-    /// <summary>Stored evidence whose revision this build does not understand. It is never rewritten, only left in place beside updated legacy fields.</summary>
-    public static bool IsUnusableRevision(Attachment attachment) => attachment.Evidence is { } stored && stored.Revision != CurrentRevision;
-
-    public AttachmentEvidence Stamped(ProcessIdentity? generation) => this with { Revision = CurrentRevision, Generation = generation };
+    public AttachmentEvidence Stamped(ProcessIdentity? generation) => this with { Generation = generation };
 
     /// <summary>Records a hook as conversation evidence; a later event may recover a missed registration without changing other facets.</summary>
     public static AttachmentEvidence Observe(AttachmentEvidence evidence, DateTimeOffset at) => evidence with
@@ -148,7 +128,7 @@ public sealed record AttachmentEvidence
     /// <summary>
     /// Merges a new capture into the stored evidence. An established mode, lifecycle owner, terminal binding and runtime
     /// access are never replaced by a later hook (mode and owner may be learned from unknown); only an explicit replacement
-    /// generation adopts the new capture's facets, keeping unknown stored fields.
+    /// generation adopts the new capture's facets.
     /// </summary>
     public static AttachmentEvidence Merge(Attachment previous, Attachment captured, bool replacement, DateTimeOffset at)
     {
@@ -158,10 +138,7 @@ public sealed record AttachmentEvidence
         {
             return Observe(incoming with
             {
-                ConversationObservedAt = stored.ConversationObservedAt,
-                Runtime = incoming.RuntimeAccess with { AdditionalData = Retain(stored.RuntimeAccess.AdditionalData, incoming.RuntimeAccess.AdditionalData) },
-                Terminal = incoming.TerminalBinding with { AdditionalData = Retain(stored.TerminalBinding.AdditionalData, incoming.TerminalBinding.AdditionalData) },
-                AdditionalData = Retain(stored.AdditionalData, incoming.AdditionalData)
+                ConversationObservedAt = stored.ConversationObservedAt
             }, at);
         }
         return Observe(stored with
@@ -170,19 +147,5 @@ public sealed record AttachmentEvidence
             LifecycleOwner = stored.LifecycleOwner == LifecycleOwners.Unknown ? incoming.LifecycleOwner : stored.LifecycleOwner,
             Provisional = false
         }, at);
-    }
-
-    private static Dictionary<string, JsonElement>? Retain(Dictionary<string, JsonElement>? stored, Dictionary<string, JsonElement>? incoming)
-    {
-        if (stored is null)
-        {
-            return incoming;
-        }
-        var result = new Dictionary<string, JsonElement>(stored);
-        foreach (var field in incoming ?? [])
-        {
-            result[field.Key] = field.Value;
-        }
-        return result;
     }
 }

@@ -4,8 +4,7 @@ namespace BellTower.IO;
 
 /// <summary>
 /// Records of native console titles and colors Bell Tower changed, one per shell (process identifier plus creation time) because
-/// the console belongs to the shell, not to a session. Callers hold the "presentation" lock. Attachment-keyed records written by
-/// earlier unreleased dev builds lived in the <c>title-restore</c> folder; this store never reads or deletes that folder.
+/// the console belongs to the shell, not to a session. Callers hold the "presentation" lock.
 /// </summary>
 public sealed class TitleRestoreStore(DataPaths paths)
 {

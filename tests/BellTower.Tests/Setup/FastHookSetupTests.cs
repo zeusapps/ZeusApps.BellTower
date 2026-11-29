@@ -32,7 +32,7 @@ public sealed class FastHookSetupTests
             observedWhileRunning: false, timedOut: false, runnerExited: true, data: workspace.Paths, provider: "claude"));
 
         File.Delete(path);
-        var inbox = Path.Combine(workspace.Paths.Root, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(workspace.Paths.Root, CaptureProtocol.SpoolName);
         File.WriteAllText(Path.Combine(inbox, "invalid.json"), "{}");
         Assert.False(ProviderHookProbe.CaptureConfirmsCompletedProbe(
             observedWhileRunning: false, timedOut: false, runnerExited: true, data: workspace.Paths, provider: "codex"));
@@ -138,7 +138,7 @@ public sealed class FastHookSetupTests
     public void FastCommandsQuoteUnicodeSpacesAndApostrophesWithoutPowerShell(string provider)
     {
         var paths = new DataPaths("D:/Δ O'Brien/%BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x)/data");
-        var command = new HookCommandBuilder("unused", paths, "D:/Δ O'Brien/%BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x)/helper.exe").Build("event", provider);
+        var command = new HookCommandBuilder("unused", paths, "D:/Δ O'Brien/%BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x)/helper.exe").Hook(provider);
         Assert.Contains("Δ", command);
         Assert.Contains("--provider " + provider, command);
         Assert.DoesNotContain("powershell", command, StringComparison.OrdinalIgnoreCase);
@@ -162,9 +162,9 @@ public sealed class FastHookSetupTests
 
         var paths = new DataPaths("D:/Δ O'Brien/%BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x)/data");
         const string helper = "D:/Δ O'Brien/%BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x)/helper.exe";
-        var powershell = new HookCommandBuilder("unused", paths, helper, CodexHookShell.PowerShell).Build("event", "codex");
-        var commandPrompt = new HookCommandBuilder("unused", paths, helper, CodexHookShell.Cmd).Build("event", "codex");
-        var bash = new HookCommandBuilder("unused", paths, helper, CodexHookShell.Bash).Build("event", "codex");
+        var powershell = new HookCommandBuilder("unused", paths, helper, CodexHookShell.PowerShell).Hook("codex");
+        var commandPrompt = new HookCommandBuilder("unused", paths, helper, CodexHookShell.Cmd).Hook("codex");
+        var bash = new HookCommandBuilder("unused", paths, helper, CodexHookShell.Bash).Hook("codex");
 
         Assert.StartsWith("& 'D:/Δ O''Brien/%BELLTOWER_HOOK_PROBE_EXPANSION%", powershell, StringComparison.Ordinal);
         Assert.StartsWith("\"D:/Δ O'Brien/\"^%\"BELLTOWER_HOOK_PROBE_EXPANSION\"^%\"", commandPrompt, StringComparison.Ordinal);
@@ -190,7 +190,7 @@ public sealed class FastHookSetupTests
         File.WriteAllText(helper, "[IO.File]::WriteAllText('" + result.Replace("'", "''") + "', ($args -join '|'))");
 
         var paths = new DataPaths(Path.Combine(workspace.Root, "Δ O'Brien %BELLTOWER_HOOK_PROBE_EXPANSION% ! & ^ (x) data"));
-        var command = new HookCommandBuilder("unused", paths, helper).Build("event", "codex");
+        var command = new HookCommandBuilder("unused", paths, helper).Hook("codex");
         var processInfo = new ProcessStartInfo("pwsh.exe")
         {
             UseShellExecute = false,
@@ -230,14 +230,13 @@ public sealed class FastHookSetupTests
         using var workspace = new TestWorkspace();
         var path = Path.Combine(workspace.Root, "settings.json");
         var initialOwnership = new IntegrationOwnership([], []);
-        var legacy = new ProviderSettingsEditor(new HookCommandBuilder("legacy.exe", workspace.Paths));
-        var settings = JsonNode.Parse(legacy.Edit(provider, path, null, new([], []), initialOwnership, false, false))!;
+        var earlier = new ProviderSettingsEditor(new HookCommandBuilder("unused", workspace.Paths, "D:/fixture/earlier-helper.exe"));
+        var settings = JsonNode.Parse(earlier.Edit(provider, path, null, new([], []), initialOwnership, false, false))!;
         var edited = settings["hooks"]!["Stop"]![0]!["hooks"]![0]!;
-        edited["timeout"] = 3;
-        edited["async"] = true;
+        edited["timeout"] = 9;
         settings["keep"] = "unrelated";
         var notes = new List<string>();
-        var fast = new ProviderSettingsEditor(new HookCommandBuilder("legacy.exe", workspace.Paths, "D:/fixture/helper.exe"));
+        var fast = new ProviderSettingsEditor(new HookCommandBuilder("unused", workspace.Paths, "D:/fixture/helper.exe"));
         var next = new IntegrationOwnership(new(initialOwnership.Commands), []) { Handlers = new(initialOwnership.Handlers) };
         var before = settings.ToJsonString();
         var ordinary = fast.Edit(provider, path, before, initialOwnership, next, false, false, notes: notes);
@@ -277,11 +276,11 @@ public sealed class FastHookSetupTests
     {
         using var workspace = new TestWorkspace();
         var home = Path.Combine(workspace.Root, "home");
-        var setup = new IntegrationSetup(workspace.Paths, "D:/development/bell-tower.exe", home);
+        var setup = new IntegrationSetup(workspace.Paths, "D:/development/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan(provider).Apply(workspace.Paths);
         var path = Path.Combine(home, "." + provider, provider == "claude" ? "settings.json" : "hooks.json");
         var node = JsonNode.Parse(File.ReadAllText(path))!;
-        node["hooks"]!["Stop"]![0]!["hooks"]![0]!["async"] = true;
+        node["hooks"]!["Stop"]![0]!["hooks"]![0]!["timeout"] = 9;
         var edited = node.ToJsonString();
         File.WriteAllText(path, edited);
         var manifest = Path.Combine(workspace.Paths.Root, "integration.json");

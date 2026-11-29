@@ -71,7 +71,7 @@ public sealed class CodexFooterTests
         using var workspace = new TestWorkspace();
         var home = Path.Combine(workspace.Root, "home");
         var path = Path.Combine(home, ".codex", "config.toml");
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         var preview = setup.Plan("codex", statusLine: true);
         Assert.False(File.Exists(path));
         Assert.Contains(preview.Changes, change => change.Path == path);
@@ -94,7 +94,7 @@ public sealed class CodexFooterTests
         var path = Path.Combine(home, ".codex", "config.toml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "[tui]\nstatus_line = [");
-        Assert.Throws<InvalidDataException>(() => new IntegrationSetup(workspace.Paths, "bell-tower.exe", home).Plan("codex", statusLine: true));
+        Assert.Throws<InvalidDataException>(() => new IntegrationSetup(workspace.Paths, "bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" }.Plan("codex", statusLine: true));
         Assert.False(File.Exists(Path.Combine(home, ".codex", "hooks.json")));
     }
 }

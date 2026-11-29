@@ -23,7 +23,7 @@ public sealed class ProviderTitleStepTests
         var home = Path.Combine(workspace.Root, "home");
         // The title state reads the same disposable profile the setup edits, never a real one.
         ProviderTitleFixture.Use(provider => Path.Combine(home, "." + provider));
-        return new(workspace, home, new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home));
+        return new(workspace, home, new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" });
     }
 
     // True for a session of the provider that starts a minute from now, i.e. after any setting written during the test.
@@ -221,7 +221,7 @@ public sealed class ProviderTitleStepTests
     {
         var captured = new Attachment(id, provider, Self,
             new("windows-terminal", Self, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, workspace.Root, DateTimeOffset.UtcNow)
-        { Ownership = "observed" };
+            .Owned("observed");
         var adopted = NativeAdoption.Apply(captured, "session-" + id, mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
         new AttachmentStore(workspace.Paths).Save(adopted);
         return adopted;
@@ -239,7 +239,7 @@ public sealed class ProviderTitleStepTests
     {
         var adopted = NativeAdoption.Apply(new Attachment("a", provider, Self, new("windows-terminal", Self, Self, 1234) { ShellSource = "ancestry" },
             "D:/x", DateTimeOffset.UtcNow)
-        { Ownership = "observed" }, "s", mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
+            .Owned("observed"), "s", mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
         var colorOnly = NativePresentation.Effective(adopted, true, providerTitleDisabled: false);
         Assert.False(colorOnly.ManagedTitle);
         Assert.True(colorOnly.ManagedBackground);
@@ -267,7 +267,7 @@ public sealed class ProviderTitleStepTests
         using var workspace = new TestWorkspace();
         new ConfigStore(workspace.Paths).Update(config => config.NativePresentation = true);
         var attachment = Adopt(workspace, provider, mode, "a");
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = provider,
             SessionId = "session-a",
@@ -406,14 +406,14 @@ public sealed class ProviderTitleStepTests
         var home = Path.Combine(workspace.Root, "home");
         var task = BellTower.Protocol.HookStartTask.TaskPath(workspace.Paths.Root, "BellTowerTest-DEV060");
         BellTower.Protocol.HookStartTask.Record(workspace.Paths.Root, task);
-        var failing = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { RemoveTaskAction = _ => Command(workspace, 3) };
+        var failing = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe", RemoveTaskAction = _ => Command(workspace, 3) };
         var plan = failing.Plan("both", remove: true);
         Assert.Contains(plan.Actions, action => action.Description == "test removal");
         var error = Assert.Throws<IOException>(() => plan.Apply(workspace.Paths));
         Assert.Contains("could not be removed", error.Message);
         Assert.Equal(task, BellTower.Protocol.HookStartTask.Recorded(workspace.Paths.Root));
 
-        var working = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { RemoveTaskAction = _ => Command(workspace, 0) };
+        var working = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe", RemoveTaskAction = _ => Command(workspace, 0) };
         working.Plan("both", remove: true).Apply(workspace.Paths);
         Assert.Equal("none", BellTower.Protocol.HookStartTask.RecordState(workspace.Paths.Root));
     }
@@ -422,7 +422,7 @@ public sealed class ProviderTitleStepTests
     public void ARemovalWithoutATaskOrWithAnInvalidRecordPlansNoTaskAction()
     {
         using var workspace = new TestWorkspace();
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", Path.Combine(workspace.Root, "home"));
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Bell Tower/bell-tower.exe", Path.Combine(workspace.Root, "home")) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         Assert.DoesNotContain(setup.Plan("both", remove: true).Actions, action => action.Description.Contains("tray start task", StringComparison.Ordinal));
         Directory.CreateDirectory(BellTower.Protocol.HookTrayStart.StateDirectory(workspace.Paths.Root));
         File.WriteAllText(BellTower.Protocol.HookStartTask.RecordPath(workspace.Paths.Root), "\\Microsoft\\Windows\\Defrag\\ScheduledDefrag");
@@ -477,7 +477,7 @@ public sealed class ProviderTitleStepTests
         using var workspace = new TestWorkspace();
         new ConfigStore(workspace.Paths).Update(config => config.NativePresentation = true);
         var attachment = Adopt(workspace, provider, mode, "a");
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = provider,
             SessionId = "session-a",

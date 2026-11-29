@@ -20,7 +20,7 @@ public sealed class PlaceholderBindingTests
     private static string Placeholder(string provider) => NativeAdoption.SharedId(provider, Session);
     private static string Direct(string provider) => provider + "-100-200";
 
-    private static Observation Event(string provider, EventKind kind, string attachment, int seconds, bool? placeholder, string? supersedes = null,
+    private static Observation Event(string provider, EventKind kind, string attachment, int seconds, bool placeholder, string? supersedes = null,
         string? operation = null, string? turn = "turn-1") => new()
         {
             Provider = provider,
@@ -30,7 +30,6 @@ public sealed class PlaceholderBindingTests
             At = Start.AddSeconds(seconds),
             OperationId = operation,
             TurnId = turn,
-            AdapterRevision = Observation.HumanWaitRevision,
             Placeholder = placeholder,
             SupersedesAttachmentId = supersedes
         };
@@ -201,26 +200,6 @@ public sealed class PlaceholderBindingTests
         Apply(state, other with { Id = Guid.NewGuid().ToString("N"), Kind = EventKind.Register, At = Start.AddSeconds(3) }, causal);
         Assert.Equal(provider + "-300-400", Of(state, provider).AttachmentId);
         Assert.Empty(Of(state, provider).Waits);
-    }
-
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void ObservationsWithoutThePlaceholderFieldReplayWithTheEarlierRule(string provider, bool causal)
-    {
-        var legacy = new AppState();
-        Apply(legacy, Event(provider, EventKind.Register, Placeholder(provider), 0, placeholder: null), causal);
-        Apply(legacy, Event(provider, EventKind.Permission, Placeholder(provider), 1, null, operation: "tool-1"), causal);
-        Apply(legacy, Event(provider, EventKind.Prompt, Direct(provider), 2, null), causal);
-        Assert.Equal(Placeholder(provider), Of(legacy, provider).AttachmentId);
-        Assert.Single(Of(legacy, provider).Waits);
-        Apply(legacy, Event(provider, EventKind.Register, Direct(provider), 3, null), causal);
-        Assert.Equal(Direct(provider), Of(legacy, provider).AttachmentId);
-        Assert.Empty(Of(legacy, provider).Waits);
-
-        // A stored observation written before the fields existed decodes with both unset.
-        var old = Json.Decode<Observation>("""{"provider":"claude","sessionId":"s","attachmentId":"a","kind":"Prompt"}""");
-        Assert.Null(old.Placeholder);
-        Assert.Null(old.SupersedesAttachmentId);
     }
 
     [Theory]

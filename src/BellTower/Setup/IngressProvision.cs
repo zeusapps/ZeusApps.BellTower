@@ -12,7 +12,7 @@ public sealed record IngressProvision(string Source, string Hash, string Target,
         var root = Path.GetDirectoryName(Path.GetFullPath(executable))!;
         if (!File.Exists(Path.Combine(root, "installation.json")))
         {
-            return null; // Development CLI keeps its separately tested normalized event path.
+            return null; // A development CLI has no package and so no fast ingress.
         }
         var installation = new Installation(root);
         var payload = installation.Payload(installation.Selection().Version);

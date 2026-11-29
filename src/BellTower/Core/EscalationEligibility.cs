@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace BellTower.Core;
 
 public sealed record EscalationEligibility(
@@ -13,6 +10,4 @@ public sealed record EscalationEligibility(
     DateTimeOffset EligibleAt,
     string ReceiptId)
 {
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }

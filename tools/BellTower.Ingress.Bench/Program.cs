@@ -52,7 +52,6 @@ static async Task Execute(string[] args)
     {
         var settings = JsonNode.Parse(File.ReadAllText(Path.Combine(home, "." + provider, provider == "claude" ? "settings.json" : "hooks.json")))!;
         var direct = settings["hooks"]!["Stop"]![0]!["hooks"]![0]!["command"]!.GetValue<string>();
-        var legacy = new HookCommandBuilder(installation.Launcher, paths).Build("event", provider);
         const int parallelSamples = 120;
         const int parallelism = 8;
         var baseline = new ConcurrentBag<TimingSample>();
@@ -105,16 +104,8 @@ static async Task Execute(string[] args)
             }
         }
 
-        var legacyResults = new ConcurrentBag<TimingSample>();
-        legacyResults.Add(await Run(provider, legacy, 0, false));
-        await Parallel.ForEachAsync(Enumerable.Range(1, 24), new ParallelOptions { MaxDegreeOfParallelism = parallelism }, async (sample, _) =>
-        {
-            legacyResults.Add(await Run(provider, legacy, sample, false));
-        });
-
         var baselineStats = Statistics(baseline, "echo 1", parallelism, parallelSamples);
         var nativeStats = Statistics(native, "native-ingress", parallelism, parallelSamples);
-        var legacyStats = Statistics(legacyResults, "legacy-chain", parallelism, 24);
         var estimate = nativeStats.MeanMilliseconds - baselineStats.MeanMilliseconds;
         var comparisonValid = baselineStats.FailedCalls == 0 && nativeStats.FailedCalls == 0;
         var estimatedMeanPass = comparisonValid && estimate < 300;
@@ -126,7 +117,6 @@ static async Task Execute(string[] args)
             Mode = "one serial first sample; 120 matched samples in alternating concurrent batches; same shell args, environment and event input",
             Baseline = baselineStats,
             NativeIngress = nativeStats,
-            LegacyControl = legacyStats,
             EstimatedAddedMeanMilliseconds = estimate,
             ComparisonValid = comparisonValid,
             EstimatedMeanBelow300Milliseconds = estimatedMeanPass,
@@ -134,7 +124,6 @@ static async Task Execute(string[] args)
         });
         Console.WriteLine(provider + " echo 1: n=" + baselineStats.Samples + ", mean=" + baselineStats.MeanMilliseconds.ToString("F2") + " ms, median=" + baselineStats.MedianMilliseconds.ToString("F2") + " ms, p95=" + baselineStats.P95Milliseconds.ToString("F2") + " ms, p99=" + baselineStats.P99Milliseconds.ToString("F2") + " ms, max=" + baselineStats.MaximumMilliseconds.ToString("F2") + " ms, failed=" + baselineStats.FailedCalls + ".");
         Console.WriteLine(provider + " native ingress: n=" + nativeStats.Samples + ", mean=" + nativeStats.MeanMilliseconds.ToString("F2") + " ms, median=" + nativeStats.MedianMilliseconds.ToString("F2") + " ms, p95=" + nativeStats.P95Milliseconds.ToString("F2") + " ms, p99=" + nativeStats.P99Milliseconds.ToString("F2") + " ms, max=" + nativeStats.MaximumMilliseconds.ToString("F2") + " ms, estimated added mean=" + estimate.ToString("F2") + " ms, failed=" + nativeStats.FailedCalls + ".");
-        Console.WriteLine(provider + " legacy control: n=" + legacyStats.Samples + ", mean=" + legacyStats.MeanMilliseconds.ToString("F2") + " ms, median=" + legacyStats.MedianMilliseconds.ToString("F2") + " ms, p95=" + legacyStats.P95Milliseconds.ToString("F2") + " ms, p99=" + legacyStats.P99Milliseconds.ToString("F2") + " ms, max=" + legacyStats.MaximumMilliseconds.ToString("F2") + " ms, failed=" + legacyStats.FailedCalls + ".");
         File.WriteAllText(Path.Combine(trialRoot, "latency-report.json"), IOJson(report));
 
         if (!comparisonValid)
@@ -152,11 +141,6 @@ static async Task Execute(string[] args)
             comparisonFailures.Add(provider + " raw hook maximum is not below 3000 ms");
         }
 
-        if (legacyStats.FailedCalls != 0)
-        {
-            comparisonFailures.Add(provider + " legacy control contains failed calls");
-        }
-
         if (nativeStats.OverThreeSeconds != 0)
         {
             comparisonFailures.Add(provider + " native hook duration reached or exceeded 3000 ms");
@@ -164,18 +148,17 @@ static async Task Execute(string[] args)
 
         Console.WriteLine(provider + " matched benchmark samples complete.");
     }
-    var inbox = Path.Combine(paths.Root, CaptureProtocol.InboxName);
+    var inbox = Path.Combine(paths.Root, CaptureProtocol.SpoolName);
     var captures = Directory.GetFiles(inbox, "*.json");
-    var legacyCaptureCount = Directory.GetFiles(paths.Inbox, "*.json").Length;
-    if (captures.Length != 242 || legacyCaptureCount != 50)
+    if (captures.Length != 242)
     {
-        throw new IOException("Durable event count mismatch: native=" + captures.Length + "/242, legacy=" + legacyCaptureCount + "/50.");
+        throw new IOException("Durable event count mismatch: native=" + captures.Length + "/242.");
     }
     // Retain one committed receipt to reproduce a consumer crash between commit and deletion.
     var retainedPath = captures[0];
     var retained = File.ReadAllBytes(retainedPath);
     var store = new StateStore(paths);
-    while (Directory.GetFiles(inbox, "*.json").Length > 0 || Directory.GetFiles(paths.Inbox, "*.json").Length > 0)
+    while (Directory.GetFiles(inbox, "*.json").Length > 0)
     {
         store.Drain();
     }
@@ -194,7 +177,6 @@ static async Task Execute(string[] args)
         PackageVersion = installation.Selection().Version,
         HelperBytes = new FileInfo(provision.Target).Length,
         DurableCaptures = captures.Length,
-        DurableLegacyEvents = legacyCaptureCount,
         SessionsAfterDrain = store.Read().Sessions.Count,
         CrashReplay = "passed",
         Reports = report,
@@ -353,7 +335,7 @@ static async Task Execute(string[] args)
         clock.Stop();
         var stdout = await output;
         var stderr = await error;
-        // Windows PowerShell emits first-use progress CLIXML on stderr in the legacy control.
+        // Windows PowerShell may emit first-use progress CLIXML on stderr.
         // Native ingress must be silent; both paths must return neutral JSON and persist every event.
         var success = process.ExitCode == 0 && stdout.Trim() == expectedOutput && (!requireSilent || stderr.Length == 0);
         if (!success)

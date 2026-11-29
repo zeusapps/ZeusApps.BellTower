@@ -21,7 +21,6 @@ public static class SessionReducer
             return;
         }
 
-        observation = Normalize(observation);
         if (!state.Sessions.TryGetValue(observation.Key, out var session))
         {
             session = new SessionState
@@ -41,12 +40,11 @@ public static class SessionReducer
             session.AttachmentId = observation.AttachmentId;
         }
         else if (session.AttachmentId != observation.AttachmentId &&
-            (observation.Placeholder != true || observation.Kind == EventKind.Register && (session.Ended || observation.RegistrationSource == "resume")))
+            (!observation.Placeholder || observation.Kind == EventKind.Register && (session.Ended || observation.RegistrationSource == "resume")))
         {
             // A placeholder observation for a session bound to another attachment is delivered to that attachment (it falls
             // through), except a registration that begins a new run (the session ended, or a resume), which rebinds to the placeholder as
-            // below so the next identified hook upgrades from it. Any other mismatch, including observations that predate the
-            // placeholder field, keeps the earlier rule.
+            // below so the next identified hook upgrades from it. Any other mismatch keeps the earlier rule.
             if (observation.Kind != EventKind.Register || observation.At < session.LastObserved)
             {
                 return;
@@ -95,8 +93,7 @@ public static class SessionReducer
         for (var index = 0; index < session.Waits.Count; index++)
         {
             var wait = session.Waits[index];
-            if (session.Episode is not null && (wait.Episode == session.Episode ||
-                wait.Episode is null && wait.Since == session.EpisodeStarted))
+            if (session.Episode is not null && wait.Episode == session.Episode)
             {
                 session.Waits[index] = wait with
                 {
@@ -194,15 +191,6 @@ public static class SessionReducer
             session.ApprovalRevision++;
         }
     }
-
-    // A producer older than the human-wait fields (a cached ingress image from before this change) sends permission_prompt as a
-    // bare Permission with neither a tool ID nor a fingerprint. Re-derive that legacy shape as human-prompt evidence. A legacy
-    // PermissionRequest always carries a tool and input, hence a fingerprint, so a tool-bearing request is never promoted.
-    internal static Observation Normalize(Observation observation) =>
-        observation.AdapterRevision is null && observation.Kind == EventKind.Permission && !observation.HumanPrompt && !observation.QuestionTool &&
-        !observation.RuntimeApproval && observation.OperationId is null && observation.OperationFingerprint is null
-            ? observation with { HumanPrompt = true, ProviderDelay = observation.ProviderDelay ?? SessionState.HumanWaitGrace, AdapterRevision = Observation.HumanWaitRevision }
-            : observation;
 
     private static void ClearApprovalMemory(SessionState session)
     {
@@ -448,7 +436,7 @@ public static class SessionReducer
 
         var previousReason = session.StoredReason;
         var actionable = confirmed || reason != AttentionReason.Permission;
-        var created = new WaitState(reason, observation.At, operationId, observation.OperationFingerprint, candidates, observation.Id)
+        var created = new WaitState(reason, observation.At, operationId, observation.OperationFingerprint, observation.Id, candidates)
         {
             Confirmation = reason is AttentionReason.Permission or AttentionReason.Question ? HumanConfirmation.Provisional : null
         };
@@ -614,11 +602,9 @@ public static class SessionReducer
             // A request that stayed provisional for the unverified grace may already have shown a "possibly waiting" chip, which the
             // user can dismiss or view. That chip was a guess, not an announced human wait, so confirmation starts a fresh episode
             // that dismissal cannot suppress. The decision uses only stored times, never the dismissal receipts, so the causal
-            // replay and the unordered path agree. Legacy unverified waits keep their episode so an upgrade never resurrects
-            // a dismissed wait.
-            var own = wait.Episode ?? fallbackEpisode;
+            // replay and the unordered path agree.
             var seen = wait.Confirmation == HumanConfirmation.Provisional && observedAt - wait.Since >= SessionState.UnverifiedGrace;
-            var episode = seen ? fallbackEpisode : own;
+            var episode = seen ? fallbackEpisode : wait.Episode;
             session.Waits[index] = confirmed with { Episode = episode, Acknowledged = seen ? false : confirmed.Acknowledged, Viewed = seen ? false : confirmed.Viewed };
             session.Episode = episode;
             session.EpisodeStarted = wait.Since;

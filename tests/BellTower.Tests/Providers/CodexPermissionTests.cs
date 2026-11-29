@@ -61,6 +61,9 @@ public sealed class CodexPermissionTests
         return client;
     };
 
+    // Observations the pump reduced into state: ids applied so far (this suite never drains them away between the checks).
+    private static int Applied(TestWorkspace workspace) => new StateStore(workspace.Paths).Read().AppliedEvents.Count;
+
     private static SessionState Prepare(TestWorkspace workspace, string thread = "one", EventKind kind = EventKind.Permission)
     {
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
@@ -124,7 +127,8 @@ public sealed class CodexPermissionTests
         Assert.Equal(userInput, session.NativeUserInputPending);
         Assert.Equal(AttentionReason.Question, session.Reason);
         Assert.True(session.RequiresAttention(now));
-        Assert.Equal(expected, session.EffectiveConfirmation(Assert.Single(session.Waits)));
+        var wait = Assert.Single(session.Waits);
+        Assert.Equal(expected, session.NativeUserInputPending == true ? HumanConfirmation.Confirmed : wait.Confirmation);
     }
 
     [Fact]
@@ -143,7 +147,7 @@ public sealed class CodexPermissionTests
         Assert.Null(session.NotificationDue);
         Assert.Empty(new AlertPolicy(now.AddMinutes(-2)).Collect([session], now, false));
         Assert.Single(session.Waits);
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(0, Applied(workspace));
     }
 
     [Fact]
@@ -342,7 +346,7 @@ public sealed class CodexPermissionTests
         using var workspace = new TestWorkspace();
         var prepared = Prepare(workspace);
         var since = prepared.Waits[0].Since;
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Permission, since, "tool") with
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Permission, since, "tool") with
         {
             Provider = "codex",
             SessionId = "one",
@@ -353,8 +357,9 @@ public sealed class CodexPermissionTests
         Assert.Equal(HumanConfirmation.Provisional, Assert.Single(session.Waits).Confirmation);
         var status = new Status { Pending = true };
         using var pump = new CodexPermissionPump(workspace.Paths, Connect(status));
+        var applied = Applied(workspace);
         await pump.RefreshAsync([session]);
-        Assert.Single(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied + 1, Applied(workspace));
         var stored = new StateStore(workspace.Paths).Drain().Sessions["codex:one"];
         var wait = Assert.Single(stored.Waits);
         Assert.Equal(HumanConfirmation.Confirmed, wait.Confirmation);
@@ -367,8 +372,9 @@ public sealed class CodexPermissionTests
         Assert.True(stored.RequiresAttention(now));
         Assert.Empty(new AlertPolicy(now).Collect([stored], now, false));
         // A confirmed wait is not published again, and a verified negative status still suppresses it.
+        applied = Applied(workspace);
         await pump.RefreshAsync([stored]);
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied, Applied(workspace));
         status.Pending = false;
         await pump.RefreshAsync([stored]);
         pump.Apply([stored], DateTimeOffset.UtcNow);
@@ -431,7 +437,7 @@ public sealed class CodexPermissionTests
         // ANALYSIS-002 (P2/P9): P1 runtime-confirmed and dismissed, P2 arrives while the runtime still reports pending.
         using var workspace = new TestWorkspace();
         var prepared = Prepare(workspace);
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         Observation Request(string operation, DateTimeOffset at) => TestWorkspace.Event(EventKind.Permission, at, operation) with
         {
             Provider = "codex",
@@ -440,7 +446,7 @@ public sealed class CodexPermissionTests
             Directory = workspace.Root,
             IngressAt = causal ? at : null
         };
-        events.Publish(Request("tool", prepared.Waits[0].Since));
+        events.Record(Request("tool", prepared.Waits[0].Since));
         var store = new StateStore(workspace.Paths);
         var first = store.Drain().Sessions["codex:one"];
         var status = new Status { Pending = true };
@@ -450,12 +456,13 @@ public sealed class CodexPermissionTests
         Assert.Equal(HumanConfirmation.Confirmed, Assert.Single(confirmed.Waits).Confirmation);
         var episode = confirmed.Episode;
         store.Acknowledge("codex:one");
-        events.Publish(Request("tool-2", DateTimeOffset.UtcNow));
+        events.Record(Request("tool-2", DateTimeOffset.UtcNow));
         var both = store.Drain().Sessions["codex:one"];
         Assert.Equal(2, both.Waits.Count);
+        var applied = Applied(workspace);
         await pump.RefreshAsync([both]);
         // The pump publishes nothing for the newer request while a confirmed wait is outstanding.
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied, Applied(workspace));
         var after = store.Drain().Sessions["codex:one"];
         Assert.Equal(episode, after.Episode);
         Assert.Equal(HumanConfirmation.Provisional, after.Waits.Single(wait => wait.OperationId == "tool-2").Confirmation);
@@ -471,7 +478,7 @@ public sealed class CodexPermissionTests
     {
         using var workspace = new TestWorkspace();
         var prepared = Prepare(workspace);
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         Observation Request(EventKind kind, string operation, DateTimeOffset at) => TestWorkspace.Event(kind, at, operation) with
         {
             Provider = "codex",
@@ -480,7 +487,7 @@ public sealed class CodexPermissionTests
             Directory = workspace.Root,
             IngressAt = causal ? at : null
         };
-        events.Publish(Request(EventKind.Permission, "A", DateTimeOffset.UtcNow));
+        events.Record(Request(EventKind.Permission, "A", DateTimeOffset.UtcNow));
         var store = new StateStore(workspace.Paths);
         var first = store.Drain().Sessions["codex:one"];
         var delayed = new DelayedStatus();
@@ -488,13 +495,14 @@ public sealed class CodexPermissionTests
         var clients = new Queue<ICodexAttentionClient>([delayed, new Client(ready)]);
         using var pump = new CodexPermissionPump(workspace.Paths, (_, _) => Task.FromResult(clients.Dequeue()));
 
+        var applied = Applied(workspace);
         var oldRead = pump.RefreshAsync([first]);
         await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied, Applied(workspace));
 
         // The old query is unresolved while a second automatic review begins. Its positive result is consumed against A+B.
         var resolvedAt = DateTimeOffset.UtcNow;
-        events.Publish(Request(EventKind.Permission, "B", resolvedAt));
+        events.Record(Request(EventKind.Permission, "B", resolvedAt));
         var current = store.Drain().Sessions["codex:one"];
         Assert.Equal(2, current.Waits.Count);
         Assert.All(current.Waits, wait => Assert.Equal(HumanConfirmation.Provisional, wait.Confirmation));
@@ -504,12 +512,13 @@ public sealed class CodexPermissionTests
         Assert.Null(current.NativePermissionPending);
         Assert.False(current.RequiresAttention(resolvedAt.AddMinutes(1)));
 
+        applied = Applied(workspace);
         delayed.Result.SetResult(true);
         await oldRead;
         pump.Apply([current], resolvedAt.AddMilliseconds(3));
         Assert.Null(current.NativePermissionPending);
         Assert.False(current.RequiresAttention(resolvedAt.AddMinutes(1)));
-        Assert.Single(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied + 1, Applied(workspace));
 
         // Consumption/replay also checks the captured scope, so the old observation is harmless.
         var afterStale = store.Drain().Sessions["codex:one"];
@@ -518,7 +527,7 @@ public sealed class CodexPermissionTests
         Assert.Empty(new AlertPolicy(resolvedAt).Collect([afterStale], resolvedAt.AddMinutes(1), false));
 
         // B resolves, returning the wait identities to A. The cached A result must remain stale across this ABA transition.
-        events.Publish(Request(EventKind.ToolEnd, "B", resolvedAt.AddMilliseconds(4)));
+        events.Record(Request(EventKind.ToolEnd, "B", resolvedAt.AddMilliseconds(4)));
         var onlyA = store.Drain().Sessions["codex:one"];
         Assert.Equal("A", Assert.Single(onlyA.Waits).OperationId);
         pump.Apply([onlyA], resolvedAt.AddMilliseconds(5));
@@ -526,8 +535,9 @@ public sealed class CodexPermissionTests
         Assert.False(onlyA.RequiresAttention(resolvedAt.AddMinutes(1)));
 
         // A fresh query for the same A identity has a new observation ID and generation, so it can confirm after stale consumption.
+        applied = Applied(workspace);
         await pump.RefreshAsync([onlyA]);
-        Assert.Single(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied + 1, Applied(workspace));
         var confirmed = store.Drain().Sessions["codex:one"];
         Assert.Equal(HumanConfirmation.Confirmed, Assert.Single(confirmed.Waits).Confirmation);
         Assert.False(confirmed.RequiresAttention(DateTimeOffset.UtcNow.AddSeconds(2)));
@@ -540,7 +550,7 @@ public sealed class CodexPermissionTests
     {
         using var workspace = new TestWorkspace();
         var prepared = Prepare(workspace);
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         Observation Request(EventKind kind, string? operation, DateTimeOffset at) => TestWorkspace.Event(kind, at, operation) with
         {
             Provider = "codex",
@@ -551,9 +561,9 @@ public sealed class CodexPermissionTests
             IngressAt = causal ? at : null
         };
         var start = DateTimeOffset.UtcNow.AddSeconds(-1);
-        events.Publish(Request(EventKind.ToolStart, "A", start));
-        events.Publish(Request(EventKind.ToolStart, "B", start.AddMilliseconds(1)));
-        events.Publish(Request(EventKind.Permission, null, start.AddMilliseconds(2)));
+        events.Record(Request(EventKind.ToolStart, "A", start));
+        events.Record(Request(EventKind.ToolStart, "B", start.AddMilliseconds(1)));
+        events.Record(Request(EventKind.Permission, null, start.AddMilliseconds(2)));
         var store = new StateStore(workspace.Paths);
         var first = store.Drain().Sessions["codex:one"];
         var ambiguous = Assert.Single(first.Waits);
@@ -567,13 +577,13 @@ public sealed class CodexPermissionTests
         await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         var resumedAt = DateTimeOffset.UtcNow;
-        events.Publish(Request(EventKind.ToolStart, "A", resumedAt));
+        events.Record(Request(EventKind.ToolStart, "A", resumedAt));
         var afterLateStart = store.Drain().Sessions["codex:one"];
         var stillAmbiguous = Assert.Single(afterLateStart.Waits);
         Assert.Equal(["A", "B"], stillAmbiguous.Candidates!);
         Assert.Equal(first.ApprovalRevision, afterLateStart.ApprovalRevision);
 
-        events.Publish(Request(EventKind.ToolEnd, "A", resumedAt.AddMilliseconds(1)));
+        events.Record(Request(EventKind.ToolEnd, "A", resumedAt.AddMilliseconds(1)));
         var narrowed = store.Drain().Sessions["codex:one"];
         var remaining = Assert.Single(narrowed.Waits);
         Assert.Equal(["B"], remaining.Candidates!);
@@ -581,11 +591,12 @@ public sealed class CodexPermissionTests
         pump.Apply([narrowed], DateTimeOffset.UtcNow);
         Assert.Null(narrowed.NativePermissionPending);
 
+        var applied = Applied(workspace);
         delayed.Result.SetResult(true);
         await oldRead;
         pump.Apply([narrowed], DateTimeOffset.UtcNow);
         Assert.Null(narrowed.NativePermissionPending);
-        Assert.Single(Directory.GetFiles(workspace.Paths.Inbox));
+        Assert.Equal(applied + 1, Applied(workspace));
 
         var afterStale = store.Drain().Sessions["codex:one"];
         Assert.Equal(HumanConfirmation.Provisional, Assert.Single(afterStale.Waits).Confirmation);

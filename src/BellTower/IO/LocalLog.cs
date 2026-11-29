@@ -12,7 +12,7 @@ public sealed class LocalLog(DataPaths paths)
             using var gate = new DataLock(paths, "log");
             Directory.CreateDirectory(paths.Root);
             var path = Path.Combine(paths.Root, "bell-tower.log");
-            // Codes are filtered here. A reason is accepted only after its caller sanitized it (RefreshHealth.Describe); never pass raw exception messages or original event payloads.
+            // Codes are filtered here. A reason is accepted only after its caller sanitized it (RefreshHealth.Failed bounds its reason); never pass raw exception messages or original event payloads.
             var safe = new string(code.Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ' ').Take(120).ToArray());
             if (File.Exists(path) && new FileInfo(path).Length > 250 * 1024)
             {

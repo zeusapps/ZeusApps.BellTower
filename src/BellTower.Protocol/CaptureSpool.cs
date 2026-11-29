@@ -5,7 +5,7 @@ public static class CaptureSpool
     public static string Write(string dataDirectory, CaptureEnvelope envelope)
     {
         var bytes = CaptureProtocol.Encode(envelope);
-        var inbox = Path.Combine(dataDirectory, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(dataDirectory, CaptureProtocol.SpoolName);
         Directory.CreateDirectory(inbox);
         var path = Path.Combine(inbox, envelope.IngressAt.UtcTicks.ToString("D19") + "-" + envelope.Id + ".json");
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

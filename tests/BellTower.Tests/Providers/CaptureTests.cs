@@ -35,7 +35,7 @@ public sealed class CaptureTests
     }
 
     [Fact]
-    public void ConfirmationFieldsSurviveTheCaptureProtocolAndAnOlderReaderStillSeesAPermissionObservation()
+    public void ConfirmationFieldsSurviveTheCaptureProtocol()
     {
         using var document = JsonDocument.Parse("""{"session_id":"fixture","cwd":"D:/example","hook_event_name":"Notification","notification_type":"permission_prompt"}""");
         var envelope = CaptureFactory.Create("claude", document.RootElement,
@@ -53,7 +53,7 @@ public sealed class CaptureTests
     }
 
     [Fact]
-    public void RuntimeApprovalScopeIsAdditiveInInternalObservationJsonAndOlderObservationsStayUnscoped()
+    public void RuntimeApprovalScopeRoundTripsInObservationJson()
     {
         var original = new Observation
         {
@@ -65,32 +65,22 @@ public sealed class CaptureTests
             RuntimeApprovalScope = ["opaque-wait-a", "opaque-wait-b"],
             RuntimeApprovalRevision = 12
         };
-        var node = JsonNode.Parse(BellTower.IO.Json.Encode(original))!;
-        node["futureObservation"] = true;
-        var decoded = BellTower.IO.Json.Decode<Observation>(node.ToJsonString());
-        var encoded = BellTower.IO.Json.Encode(decoded);
+        var decoded = BellTower.IO.Json.Decode<Observation>(BellTower.IO.Json.Encode(original));
         Assert.Equal(original.RuntimeApprovalScope, decoded.RuntimeApprovalScope);
         Assert.Equal(original.RuntimeApprovalRevision, decoded.RuntimeApprovalRevision);
-        Assert.Contains("futureObservation", encoded);
-        Assert.Null(BellTower.IO.Json.Decode<Observation>("""{"provider":"codex","sessionId":"fixture","attachmentId":"fixture-attachment","kind":"Permission","runtimeApproval":true}""").RuntimeApprovalScope);
-        Assert.Null(BellTower.IO.Json.Decode<Observation>("""{"provider":"codex","sessionId":"fixture","attachmentId":"fixture-attachment","kind":"Permission","runtimeApproval":true}""").RuntimeApprovalRevision);
     }
 
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void SourceGeneratedProtocolRoundTripsAndPreservesUnknownExtensions(string provider)
+    public void SourceGeneratedProtocolRoundTripsAndPreservesTheEnvelopesUnknownExtensions(string provider)
     {
         var original = Envelope(provider);
         var node = JsonNode.Parse(CaptureProtocol.Encode(original))!;
         node["future"] = new JsonObject { ["count"] = 42 };
-        node["observation"]!["futureObservation"] = true;
-        node["attachment"]!["futureAttachment"] = true;
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(node.ToJsonString()));
         var envelope = CaptureProtocol.Decode(stream);
         var encoded = Encoding.UTF8.GetString(CaptureProtocol.Encode(envelope));
-        Assert.Contains("futureObservation", encoded);
-        Assert.Contains("futureAttachment", encoded);
         Assert.Contains("future", encoded);
         Assert.Equal(original.Observation.OperationFingerprint, envelope.Observation.OperationFingerprint);
         Assert.Equal("D:/unicode-Δ", envelope.Observation.Directory);
@@ -113,7 +103,7 @@ public sealed class CaptureTests
     [InlineData("negative-pid", false)]
     [InlineData("zero-ticks", false)]
     [InlineData("over-cap", false)]
-    public void AgentAncestorsEvidenceIsValidatedAndAnOlderCaptureWithoutItStillDecodes(string shape, bool accepted)
+    public void AgentAncestorsEvidenceIsValidated(string shape, bool accepted)
     {
         var node = JsonNode.Parse(CaptureProtocol.Encode(Envelope("codex")))!;
         JsonObject Hop(int pid, long ticks) => new() { ["pid"] = pid, ["startedUtcTicks"] = ticks };
@@ -166,7 +156,7 @@ public sealed class CaptureTests
         var paths = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(0, 64, i => paths.Add(CaptureSpool.Write(workspace.Paths.Root, Envelope(i % 2 == 0 ? "claude" : "codex"))));
         Assert.Equal(64, paths.Distinct().Count());
-        Assert.Empty(Directory.GetFiles(Path.Combine(workspace.Paths.Root, CaptureProtocol.InboxName), "*.tmp"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(workspace.Paths.Root, CaptureProtocol.SpoolName), "*.tmp"));
         foreach (var path in paths)
         {
             using var stream = File.OpenRead(path);
@@ -194,40 +184,17 @@ public sealed class CaptureTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void ALegacyCaptureCarryingARoleIsConsumedWithoutAnyRoleInNameOrSpeech(string provider)
-    {
-        using var workspace = new TestWorkspace();
-        var node = JsonNode.Parse(CaptureProtocol.Encode(Envelope(provider, hook: "Stop")))!;
-        // An envelope spooled by an older ingress (BELLTOWER_ROLE) still decodes; the role is ignored.
-        node["role"] = "PM";
-        node["name"] = null;
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(node.ToJsonString()));
-        var legacy = CaptureProtocol.Decode(stream);
-        Assert.Equal("PM", legacy.Role);
-        CaptureSpool.Write(workspace.Paths.Root, legacy);
-        var state = new StateStore(workspace.Paths).Drain();
-        var identity = new IdentityStore(workspace.Paths).Get(provider + ":fixture", "D:/unicode-Δ");
-        Assert.Null(identity.Role);
-        Assert.DoesNotContain("PM", identity.Name, StringComparison.Ordinal);
-        Assert.DoesNotContain("PM", AlertPolicy.Phrase(state.Sessions[provider + ":fixture"], identity), StringComparison.Ordinal);
-        Assert.DoesNotContain("\"role\":\"PM\"", Encoding.UTF8.GetString(CaptureProtocol.Encode(Envelope(provider))), StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void TrayOffConsumptionCrashReplayAndLegacyInboxCoexist(string provider)
+    public void TrayOffConsumptionAndCrashReplayAreIdempotent(string provider)
     {
         using var workspace = new TestWorkspace();
         var envelope = Envelope(provider);
         var path = CaptureSpool.Write(workspace.Paths.Root, envelope);
         var retained = File.ReadAllBytes(path);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Stop) with { SessionId = "legacy" });
         Assert.False(File.Exists(workspace.Paths.State));
         var store = new StateStore(workspace.Paths);
         var first = store.Drain();
         var episode = first.Sessions[provider + ":fixture"].Episode;
-        Assert.Equal(2, first.Sessions.Count);
+        Assert.Single(first.Sessions);
         Assert.False(File.Exists(path));
         File.WriteAllBytes(path, retained);
         var replay = store.Drain();
@@ -245,7 +212,7 @@ public sealed class CaptureTests
         {
             CaptureSpool.Write(workspace.Paths.Root, Envelope());
         }
-        var inbox = Path.Combine(workspace.Paths.Root, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(workspace.Paths.Root, CaptureProtocol.SpoolName);
         var state = new AppState();
         Assert.Equal(CaptureConsumer.BatchSize, new CaptureConsumer(workspace.Paths).Prepare(state).Count);
         File.WriteAllText(Path.Combine(inbox, "bad.json"), "private-corrupt-input");
@@ -462,7 +429,7 @@ public sealed class CaptureTests
     }
 
     [Fact]
-    public void MixedProvidersAndLegacyEventsShareBoundedPersistentCausalReplay()
+    public void MixedProvidersShareBoundedPersistentCausalReplay()
     {
         using var workspace = new TestWorkspace();
         var at = DateTimeOffset.UtcNow.AddMinutes(-3);
@@ -607,7 +574,7 @@ public sealed class CaptureTests
             Assert.Equal("{}", (await stdout).Trim());
             Assert.Empty(await stderr);
         }
-        var capture = Assert.Single(Directory.GetFiles(Path.Combine(workspace.Paths.Root, CaptureProtocol.InboxName), "*.json"));
+        var capture = Assert.Single(Directory.GetFiles(Path.Combine(workspace.Paths.Root, CaptureProtocol.SpoolName), "*.json"));
         Assert.DoesNotContain("private", File.ReadAllText(capture));
         using var stream = File.OpenRead(capture);
         Assert.Equal("D:/unicode-Δ", CaptureProtocol.Decode(stream).Observation.Directory);

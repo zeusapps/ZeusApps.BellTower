@@ -11,13 +11,9 @@ namespace BellTower.Tests.Hosts;
 // Task 2.5 / design decision 7: the command-line mode is cross-checked with real process relationships. Stand-in images are
 // copies of cmd.exe named like the provider client (as in NativeAgentResolveProcessTests); no provider is launched. Nested
 // rows put one image under another through a batch file (cmd.exe runs the batch in-process, so the inner image's parent
-// is the outer image). Held rows keep the agent alive with a same-image child beside the hook. Each row runs under one
-// entry point (alternating); the representative rows and the mixed row run under both.
+// is the outer image). Held rows keep the agent alive with a same-image child beside the hook.
 public sealed class NativeAgentRelationshipProcessTests
 {
-    private const string Event = NativeAgentResolveProcessTests.Event;
-    private const string Ingress = NativeAgentResolveProcessTests.Ingress;
-
     // Nested: outer image provider and arguments, inner (hooked) image provider and arguments, and the resulting outcome.
     // Outcome: a mode with "own:" for a claimed direct process, or "shared:" for the fail-closed shared runtime.
     private static readonly (string Hook, string OuterProvider, string OuterArguments, string InnerArguments, string Outcome)[] Nested =
@@ -61,25 +57,12 @@ public sealed class NativeAgentRelationshipProcessTests
     private const string UpdaterLoop = "app-server daemon pid-update-loop";
     private const string OwnedShape = "app-server --listen ws://127.0.0.1:1 --ws-auth capability-token --ws-token-file x";
 
-    // Both entry points call the same AttachmentCapture.Resolve, so each row runs under one entry point (alternating) and one
-    // representative row per rule runs under both: R1 (backend under a client), R2 (client under a Codex process) and Claude
-    // unchanged. The Claude-under-Codex positions are covered by the Resolve rows (NativeAgentResolveProcessTests).
-    private static readonly HashSet<int> NestedBoth = [0, 5, 11, 14, 15, 18, 22];
-    private static readonly HashSet<int> HeldBoth = [0, 5];
-
-    private static IEnumerable<string> Entries(int index, HashSet<int> both) =>
-        both.Contains(index) ? [Event, Ingress] : [index % 2 == 0 ? Event : Ingress];
-
-    public static TheoryData<string, string, string, string, string, string> NestedRows()
+    public static TheoryData<string, string, string, string, string> NestedRows()
     {
-        var data = new TheoryData<string, string, string, string, string, string>();
-        for (var index = 0; index < Nested.Length; index++)
+        var data = new TheoryData<string, string, string, string, string>();
+        foreach (var (hook, outerProvider, outerArguments, innerArguments, outcome) in Nested)
         {
-            var (hook, outerProvider, outerArguments, innerArguments, outcome) = Nested[index];
-            foreach (var entry in Entries(index, NestedBoth))
-            {
-                data.Add(entry, hook, outerProvider, outerArguments, innerArguments, outcome);
-            }
+            data.Add(hook, outerProvider, outerArguments, innerArguments, outcome);
         }
         return data;
     }
@@ -100,79 +83,69 @@ public sealed class NativeAgentRelationshipProcessTests
         ("claude", "-p", "", "own:headless")
     ];
 
-    public static TheoryData<string, string, string, string, string> HeldRows()
+    public static TheoryData<string, string, string, string> HeldRows()
     {
-        var data = new TheoryData<string, string, string, string, string>();
-        for (var index = 0; index < Held.Length; index++)
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (provider, agentArguments, childArguments, outcome) in Held)
         {
-            var (provider, agentArguments, childArguments, outcome) = Held[index];
-            foreach (var entry in Entries(index, HeldBoth))
-            {
-                data.Add(entry, provider, agentArguments, childArguments, outcome);
-            }
+            data.Add(provider, agentArguments, childArguments, outcome);
         }
         return data;
     }
 
     [Theory]
     [MemberData(nameof(NestedRows))]
-    public async Task ModeIsCrossCheckedWithTheParentProcess(string entry, string provider, string outerProvider, string outerArguments, string innerArguments, string outcome)
+    public async Task ModeIsCrossCheckedWithTheParentProcess(string provider, string outerProvider, string outerArguments, string innerArguments, string outcome)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart(provider);
         var outer = StandIns.CopyImage(workspace, outerProvider, "outer");
         var inner = StandIns.CopyImage(workspace, provider, "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
-        File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(entry, provider, workspace))}\r\n");
+        File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(provider, workspace))}\r\n");
         var run = await NativeAgentResolveProcessTests.Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
         NativeAgentResolveProcessTests.AssertRan(run);
-        Verify(workspace, entry, provider, fixture, outcome, run.Agent.Pid, run.Message);
+        Verify(workspace, provider, fixture, outcome, run.Agent.Pid, run.Message);
     }
 
     [Theory]
     [MemberData(nameof(HeldRows))]
-    public async Task ModeIsCrossCheckedWithTheChildProcesses(string entry, string provider, string agentArguments, string childArguments, string outcome)
+    public async Task ModeIsCrossCheckedWithTheChildProcesses(string provider, string agentArguments, string childArguments, string outcome)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart(provider);
-        var run = await LaunchWithChild(workspace, entry, provider, agentArguments, childArguments, fixture.PayloadText, "held");
+        var run = await LaunchWithChild(workspace, provider, agentArguments, childArguments, fixture.PayloadText, "held");
         Assert.True(run.Output == "{}" && run.Error.Length == 0, run.Message);
-        Verify(workspace, entry, provider, fixture, outcome, 0, run.Message);
+        Verify(workspace, provider, fixture, outcome, 0, run.Message);
     }
 
     // Task 4.12 / ANALYSIS-5600: the provider's updater restarts the daemon and exits, so the backend outlives its launcher. It is
     // still the shared backend: no relationship is read for the managed daemon shape.
-    [Theory]
-    [InlineData(Event)]
-    [InlineData(Ingress)]
-    public async Task ABackendWhoseLauncherHasExitedIsStillTheSharedBackend(string entry)
+    [Fact]
+    public async Task ABackendWhoseLauncherHasExitedIsStillTheSharedBackend()
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart("codex");
-        var (ran, message) = await LaunchOrphan(workspace, entry, "orphan", ManagedDaemon, fixture.PayloadText);
+        var (ran, message) = await LaunchOrphan(workspace, "orphan", ManagedDaemon, fixture.PayloadText);
         Assert.True(ran, message);
-        Verify(workspace, entry, "codex", fixture, "shared:shared-backend", 0, message);
+        Verify(workspace, "codex", fixture, "shared:shared-backend", 0, message);
     }
 
     // The same orphan without the managed-daemon shape stays unknown, so the rule is the flag and not the missing parent.
-    [Theory]
-    [InlineData(Event)]
-    [InlineData(Ingress)]
-    public async Task AnOrphanedAppServerWithoutTheManagedDaemonShapeStaysUnknown(string entry)
+    [Fact]
+    public async Task AnOrphanedAppServerWithoutTheManagedDaemonShapeStaysUnknown()
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart("codex");
-        var (ran, message) = await LaunchOrphan(workspace, entry, "orphan", OwnedShape, fixture.PayloadText);
+        var (ran, message) = await LaunchOrphan(workspace, "orphan", OwnedShape, fixture.PayloadText);
         Assert.True(ran, message);
-        Verify(workspace, entry, "codex", fixture, "shared:unknown", 0, message);
+        Verify(workspace, "codex", fixture, "shared:unknown", 0, message);
     }
 
     // A Codex backend and client and a Claude client run at the same moment against one data folder: each is judged by its
     // own relationships, none disturbs another's conversation, and no one claims another's process.
-    [Theory]
-    [InlineData(Event)]
-    [InlineData(Ingress)]
-    public async Task MixedSimultaneousSessionsAreJudgedIndependently(string entry)
+    [Fact]
+    public async Task MixedSimultaneousSessionsAreJudgedIndependently()
     {
         using var workspace = new TestWorkspace();
         var codex = NativeFixture.SessionStart("codex");
@@ -185,19 +158,19 @@ public sealed class NativeAgentRelationshipProcessTests
             var outer = StandIns.CopyImage(workspace, outerProvider, folder + "-outer");
             var inner = StandIns.CopyImage(workspace, provider, folder + "-inner");
             var script = Path.Combine(workspace.Root, folder + ".cmd");
-            File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(entry, provider, workspace))}\r\n");
+            File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under(innerArguments, StandIns.Hook(provider, workspace))}\r\n");
             return NativeAgentResolveProcessTests.Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), payload);
         }
 
         var orphanPayload = codex.PayloadText.Replace(codex.SessionId, "mixed-orphan-session", StringComparison.Ordinal);
         var embeddedPayload = codex.PayloadText.Replace(codex.SessionId, "mixed-embedded-session", StringComparison.Ordinal);
         var embedded = StandIns.CopyImage(workspace, "codex", "embedded");
-        var orphan = LaunchOrphan(workspace, entry, "orphan", ManagedDaemon, orphanPayload);
+        var orphan = LaunchOrphan(workspace, "orphan", ManagedDaemon, orphanPayload);
         var runs = await Task.WhenAll(
             Nest("backend", "codex", "codex", "", "app-server", backendPayload),
             Nest("client", "codex", "codex", "", "", clientPayload),
             Nest("claude", "claude", "claude", "", "", claude.PayloadText),
-            NativeAgentResolveProcessTests.Launch(embedded, StandIns.Under("--no-daemon", StandIns.Hook(entry, "codex", workspace)), embeddedPayload));
+            NativeAgentResolveProcessTests.Launch(embedded, StandIns.Under("--no-daemon", StandIns.Hook("codex", workspace)), embeddedPayload));
         foreach (var (run, name) in runs.Zip(new[] { "backend", "client", "claude", "embedded" }))
         {
             Assert.True(run.ExitCode == 0 && run.Output == "{}" && run.Error.Length == 0, name + ": " + run.Message);
@@ -235,7 +208,7 @@ public sealed class NativeAgentRelationshipProcessTests
         }
     }
 
-    private static void Verify(TestWorkspace workspace, string entry, string provider, NativeFixture fixture, string outcome, int excludedPid, string message)
+    private static void Verify(TestWorkspace workspace, string provider, NativeFixture fixture, string outcome, int excludedPid, string message)
     {
         var (kind, mode) = outcome.Split(':') is [var first, var second] ? (first, second) : throw new ArgumentException(outcome);
         var state = new StateStore(workspace.Paths).Drain();
@@ -288,7 +261,7 @@ public sealed class NativeAgentRelationshipProcessTests
 
     // A backend whose launcher has already exited: a launcher image starts the agent detached and ends, and the hook runs only
     // after the launcher is gone, so the agent's parent identifier is absent from the process table. The payload comes from a file.
-    private static async Task<(bool Ran, string Message)> LaunchOrphan(TestWorkspace workspace, string entry, string folder, string agentArguments, string payload)
+    private static async Task<(bool Ran, string Message)> LaunchOrphan(TestWorkspace workspace, string folder, string agentArguments, string payload)
     {
         var agent = StandIns.CopyImage(workspace, "codex", folder + "-agent");
         var launcher = StandIns.CopyImage(workspace, "launcher", folder + "-launcher");
@@ -302,7 +275,7 @@ public sealed class NativeAgentRelationshipProcessTests
         File.WriteAllText(script,
             "@echo off\r\n:wait\r\n" +
             $"if not exist \"{go}\" (ping -n 2 127.0.0.1 >nul & goto wait)\r\n" +
-            $"{StandIns.Hook(entry, "codex", workspace)} <\"{payloadPath}\" >\"{output}\" 2>\"{error}\"\r\n" +
+            $"{StandIns.Hook("codex", workspace)} <\"{payloadPath}\" >\"{output}\" 2>\"{error}\"\r\n" +
             $"echo done>\"{marker}\"\r\n" +
             "ping -n 60 127.0.0.1 >nul\r\n");
         var start = new ProcessStartInfo(launcher)
@@ -340,7 +313,7 @@ public sealed class NativeAgentRelationshipProcessTests
     // The agent image runs a batch that starts a same-image child (output and input detached so no pipe is held), runs the
     // hook, writes a marker and then stays alive until the test has seen the marker and kills the whole tree.
     private static async Task<NativeAgentResolveProcessTests.Run> LaunchWithChild(
-        TestWorkspace workspace, string entry, string provider, string agentArguments, string childArguments, string payload, string folder)
+        TestWorkspace workspace, string provider, string agentArguments, string childArguments, string payload, string folder)
     {
         var agent = StandIns.CopyImage(workspace, provider, folder + "-agent");
         var child = StandIns.CopyImage(workspace, provider, folder + "-child");
@@ -349,7 +322,7 @@ public sealed class NativeAgentRelationshipProcessTests
         File.WriteAllText(script,
             "@echo off\r\n" +
             $"start \"\" /b \"{child}\" {childArguments} /s /c \"ping -n 60 127.0.0.1 >nul\" >nul 2>&1 <nul\r\n" +
-            StandIns.Hook(entry, provider, workspace) + "\r\n" +
+            StandIns.Hook(provider, workspace) + "\r\n" +
             $"echo done>\"{marker}\"\r\n" +
             "ping -n 60 127.0.0.1 >nul\r\n");
         var start = new ProcessStartInfo(agent)

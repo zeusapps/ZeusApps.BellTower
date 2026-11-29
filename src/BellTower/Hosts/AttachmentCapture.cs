@@ -127,7 +127,11 @@ public static class AttachmentCapture
             ManagedTitle: Environment.GetEnvironmentVariable("BELLTOWER_MANAGED_TITLE") == "1",
             ManagedBackground: Environment.GetEnvironmentVariable("BELLTOWER_MANAGED_BACKGROUND") == "1")
         {
-            Ownership = Environment.GetEnvironmentVariable("BELLTOWER_ATTACHMENT") is not null ? "managed" : "observed"
+            Evidence = new()
+            {
+                Generation = agentIdentity,
+                LifecycleOwner = AttachmentEvidence.LifecycleFor(Environment.GetEnvironmentVariable("BELLTOWER_ATTACHMENT") is not null ? "managed" : "observed", agentIdentity is not null)
+            }
         };
     }
 }

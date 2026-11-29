@@ -69,7 +69,7 @@ public sealed class PackagedHookBenchmarkScenario : IScenario
         var work = Path.Combine(instance.Layout.Root, "work", "bench");
         Directory.CreateDirectory(work);
         var paths = new DataPaths(instance.Layout.Data);
-        var inbox = Path.Combine(instance.Layout.Data, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(instance.Layout.Data, CaptureProtocol.SpoolName);
         var trayAtStart = TowerReader.TrayRunning(instance);
         var loadBefore = MachineLoad.Sample(TimeSpan.FromSeconds(3));
 

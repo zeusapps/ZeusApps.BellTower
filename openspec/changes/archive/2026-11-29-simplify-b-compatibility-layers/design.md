@@ -81,6 +81,8 @@ The record keeps the same file and fields for doctor. Remove the masking (`Descr
 - Remove `EventCommand` and its registration, the `inbox/` read in `CaptureConsumer` and `StateStore`, `DataPaths.Inbox`, `CaptureProtocol.InboxName`, and the inbox count in doctor.
 - Tests and tools that wrote normalized events to `inbox/` write capture envelopes through the existing spool helper (`CaptureSpool`) instead. Add one small shared test helper for building an envelope, if none exists.
 - `IngressProvision.Plan` returning null for a development CLI ("keeps its separately tested normalized event path") goes too. A development CLI without a package simply has no fast ingress, and setup says so.
+- Producers inside the tray (the Codex runtime approval pump, the Claude decline reader, a launch's end and `AttachmentLifecycle.Detach`) wrote observations to `inbox/` too. They are not hooks, so they don't become capture envelopes, which would run the consumer's adoption, identity and hook-delivery steps. They call `StateStore.Record(observation)`, which reduces the observation under the state lock (decided during apply, 2026-11-28).
+- `CaptureProtocol.InboxName` named the live capture spool, not the legacy inbox, so it is renamed `SpoolName` rather than removed.
 - Remove `CaptureEnvelope.Role` and the docs line "legacy `role` is read and ignored".
 
 ### 7. Tests

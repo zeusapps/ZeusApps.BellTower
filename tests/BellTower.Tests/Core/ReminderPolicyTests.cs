@@ -200,7 +200,7 @@ public sealed class ReminderPolicyTests
         using var workspace = new TestWorkspace();
         var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
         var session = Waiting("codex", now);
-        session.Waits = [new(AttentionReason.Permission, now, null, null, Episode: session.Episode, Confirmation: HumanConfirmation.Provisional)];
+        session.Waits = [new(AttentionReason.Permission, now, null, null, Episode: session.Episode!, Confirmation: HumanConfirmation.Provisional)];
         var store = new StateStore(workspace.Paths);
         new StateSnapshotStore(workspace.Paths).Save(new AppState { Sessions = new() { [session.Key] = session } });
         var confirmed = Copy(session, value =>
@@ -248,43 +248,15 @@ public sealed class ReminderPolicyTests
     }
 
     [Fact]
-    public void StoreRejectsStaleAttachmentIdentityAndPreservesUnknownSnapshotFields()
+    public void StoreRejectsStaleAttachmentIdentity()
     {
         using var workspace = new TestWorkspace();
         var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
-        using var extension = System.Text.Json.JsonDocument.Parse("{\"future\":{\"keep\":true}}");
-        var session = Copy(Waiting("codex", now), value => value.AdditionalData = new() { ["futureSession"] = extension.RootElement.Clone() });
+        var session = Waiting("codex", now);
         new StateSnapshotStore(workspace.Paths).Save(new AppState { Sessions = new() { [session.Key] = session } });
         var stale = Copy(session, value => value.AttachmentId = "other-attachment");
         Assert.Empty(new StateStore(workspace.Paths).AdvanceReminders([stale], now, TimeSpan.FromMinutes(5), new(), "run-1"));
         Assert.Empty(new StateStore(workspace.Paths).Read().ReminderReceipts);
-        Assert.Contains("futureSession", File.ReadAllText(workspace.Paths.State));
-    }
-
-    [Fact]
-    public void UnknownReceiptFieldsSurviveReminderUpdateAndSnapshotReload()
-    {
-        using var workspace = new TestWorkspace();
-        using var extension = System.Text.Json.JsonDocument.Parse("{\"keep\":true}");
-        var started = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
-        var session = Waiting("codex", started);
-        var receiptKey = ReminderPolicy.Key(session);
-        var receipt = new ReminderReceipt(session.Key, session.Episode!, started, started.AddMinutes(5), null, 0, Guid.NewGuid().ToString("N"))
-        {
-            AdditionalData = new() { ["futureReceipt"] = extension.RootElement.Clone() }
-        };
-        Assert.True(Json.Decode<ReminderReceipt>(Json.Encode(receipt)).AdditionalData!["futureReceipt"].GetProperty("keep").GetBoolean());
-        new StateSnapshotStore(workspace.Paths).Save(new AppState
-        {
-            Sessions = new() { [session.Key] = session },
-            ReminderReceipts = new() { [receiptKey] = receipt },
-            ReminderRunId = "run-1",
-            ReminderSettingsEnabled = true
-        });
-
-        new StateStore(workspace.Paths).AdvanceReminders([session], started.AddMinutes(5), TimeSpan.FromMinutes(5), new(), "run-1");
-        var reloaded = new StateStore(workspace.Paths).Read().ReminderReceipts[receiptKey];
-        Assert.True(reloaded.AdditionalData!["futureReceipt"].GetProperty("keep").GetBoolean());
     }
 
     [Fact]
@@ -294,15 +266,6 @@ public sealed class ReminderPolicyTests
         Assert.Null(WindowsUserIdleSource.Elapsed(10_000, 11_000));
         var source = new WindowsUserIdleSource(() => throw new InvalidOperationException("fixture"));
         Assert.Null(source.GetSnapshot().IdleFor);
-    }
-
-    [Fact]
-    public void OlderSnapshotWithoutReminderFieldsLoadsWithEmptyReceiptDefaults()
-    {
-        var oldSnapshot = Json.Decode<AppState>("{\"schemaVersion\":1,\"sessions\":{},\"appliedEvents\":[],\"captureReceipts\":{}}");
-        Assert.NotNull(oldSnapshot);
-        Assert.Empty(oldSnapshot.ReminderReceipts);
-        Assert.Null(oldSnapshot.ReminderRunId);
     }
 
     private static SessionState Waiting(string provider, DateTimeOffset started)

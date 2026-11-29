@@ -10,13 +10,11 @@ namespace BellTower.Tests.Hosts;
 
 // ANALYSIS-1502: a managed `Start-Codex` runtime runs hooks in an owned `codex app-server` whose parent is the Bell Tower
 // runtime-host manager. Stand-in images are copies of cmd.exe named like the real images (manager `bell-tower.exe`, backend
-// `codex.exe`), so the process tree, the CodexRuntime record and both hook entry points are real; no provider is launched.
+// `codex.exe`), so the process tree, the CodexRuntime record and the hook entry point are real; no provider is launched.
 // The backend waits for a go flag, so the test can write the runtime record (it needs the manager's identity) before the
 // hook runs, and keeps running after the hook so the attachment is still live when it is inspected.
 public sealed class NativeOwnedRuntimeProcessTests
 {
-    private const string Event = NativeAgentResolveProcessTests.Event;
-    private const string Ingress = NativeAgentResolveProcessTests.Ingress;
     private const string Managed = "owned-runtime-attachment";
     private const string Direct = "own";
     private const string SharedUnknown = "shared:unknown";
@@ -119,29 +117,19 @@ public sealed class NativeOwnedRuntimeProcessTests
         ("claude", "", "", "none", Direct)
     ];
 
-    public static TheoryData<string, string, string, string, string, string> Data()
+    public static TheoryData<string, string, string, string, string> Data()
     {
-        var data = new TheoryData<string, string, string, string, string, string>();
-        var index = 0;
+        var data = new TheoryData<string, string, string, string, string>();
         foreach (var (provider, arguments, between, record, outcome) in Rows)
         {
-            // Each row uses one entry point (alternating); the positive and the Claude rows use both.
-            var both = outcome == Direct;
-            foreach (var entry in new[] { Event, Ingress })
-            {
-                if (both || (index % 2 == 0) == (entry == Event))
-                {
-                    data.Add(entry, provider, arguments, between, record, outcome);
-                }
-            }
-            index++;
+            data.Add(provider, arguments, between, record, outcome);
         }
         return data;
     }
 
     [Theory]
     [MemberData(nameof(Data))]
-    public async Task AnOwnedRuntimeBackendIsBoundOnlyThroughItsLiveRuntimeRecord(string entry, string provider, string arguments, string between, string record, string outcome)
+    public async Task AnOwnedRuntimeBackendIsBoundOnlyThroughItsLiveRuntimeRecord(string provider, string arguments, string between, string record, string outcome)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart(provider);
@@ -152,7 +140,7 @@ public sealed class NativeOwnedRuntimeProcessTests
         var started = Path.Combine(workspace.Root, "started.flag");
         var marker = Path.Combine(workspace.Root, "done.flag");
         var backendScript = Path.Combine(workspace.Root, "backend.cmd");
-        WriteWaitThenHook(backendScript, "", started, go, StandIns.Hook(entry, provider, workspace), marker);
+        WriteWaitThenHook(backendScript, "", started, go, StandIns.Hook(provider, workspace), marker);
         var line = $"\"{backendImage}\" {StandIns.Under(arguments + (arguments.Length > 0 ? " --listen ws://127.0.0.1:1" : ""), $"\"{backendScript}\"")}";
         var launchers = between.Length == 0 ? [] : between.Split('+');
         for (var level = launchers.Length - 1; level >= 0; level--)
@@ -291,15 +279,11 @@ public sealed class NativeOwnedRuntimeProcessTests
     // sits between them (directly, or with a tool shell in between), so it never takes the managed attachment, whichever hook
     // arrives first; the real backend binds in both orders.
     [Theory]
-    [InlineData(Event, true, false)]
-    [InlineData(Event, false, false)]
-    [InlineData(Ingress, true, false)]
-    [InlineData(Ingress, false, false)]
-    [InlineData(Event, true, true)]
-    [InlineData(Event, false, true)]
-    [InlineData(Ingress, true, true)]
-    [InlineData(Ingress, false, true)]
-    public async Task ANestedAppServerInsideTheOwnedBackendStaysSharedInEitherHookOrder(string entry, bool nestedFirst, bool throughToolShell)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task ANestedAppServerInsideTheOwnedBackendStaysSharedInEitherHookOrder(bool nestedFirst, bool throughToolShell)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart("codex");
@@ -318,7 +302,7 @@ public sealed class NativeOwnedRuntimeProcessTests
             File.WriteAllText(payload, fixture.PayloadText.Replace(fixture.SessionId, session, StringComparison.Ordinal));
             var path = Path.Combine(workspace.Root, name + ".cmd");
             WriteWaitThenHook(path, preamble, Flag(name + "-started"), Flag(name + "-go"),
-                StandIns.Hook(entry, "codex", workspace) + $" < \"{payload}\"", Flag(name + "-done"));
+                StandIns.Hook("codex", workspace) + $" < \"{payload}\"", Flag(name + "-done"));
             return path;
         }
         var nestedScript = Script("nested", nestedSession, "");

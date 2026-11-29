@@ -40,7 +40,7 @@ public sealed class IdentityControlCliTests
         .Single(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)).Value.GetString();
 
     private static void Register(TestWorkspace workspace, string provider, string directory) =>
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         { Provider = provider, SessionId = "one", AttachmentId = "attachment-" + provider, Directory = directory });
 
     [Fact]

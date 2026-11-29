@@ -34,7 +34,7 @@ public sealed class PowerShellModuleTests
             param([string]$SnapshotPath, [string]$ReleasePath)
             $savedArguments = @($args)
             $hook = @{ session_id = 'native-test'; hook_event_name = 'SessionStart'; cwd = (Get-Location).Path } | ConvertTo-Json -Compress
-            $hook | & {{PowerShellModule.Literal(BuiltApplication.Executable)}} event --provider {{provider}} --data-dir $env:BELLTOWER_DATA_DIR | Out-Null
+            $hook | & {{PowerShellModule.Literal(BuiltApplication.Ingress)}} --provider {{provider}} --data-dir $env:BELLTOWER_DATA_DIR | Out-Null
             $details = @{ pid = $PID; shell = $env:BELLTOWER_SHELL_PID; name = $env:BELLTOWER_NAME; role = $env:BELLTOWER_ROLE; dedicated = $env:BELLTOWER_DEDICATED; arguments = $savedArguments; cwd = (Get-Location).Path }
             [IO.File]::WriteAllText($SnapshotPath + '.tmp', ($details | ConvertTo-Json -Compress))
             Move-Item -LiteralPath ($SnapshotPath + '.tmp') -Destination $SnapshotPath

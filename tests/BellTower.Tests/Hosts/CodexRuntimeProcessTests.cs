@@ -12,7 +12,7 @@ public sealed class CodexRuntimeProcessTests
     public void HiddenRuntimeHelperReceivesLiteralArgumentsWithoutShellExpansion()
     {
         using var workspace = new TestWorkspace();
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Register) with { Directory = workspace.Root });
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Register) with { Directory = workspace.Root });
         new StateStore(workspace.Paths).Drain();
         var expected = "two words quote\"value literal$() Ω's path trailing\\";
         using var process = CodexRuntimeProcess.Start(BuiltApplication.Executable,

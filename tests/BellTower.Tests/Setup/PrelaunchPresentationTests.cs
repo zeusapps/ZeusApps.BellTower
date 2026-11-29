@@ -22,7 +22,7 @@ public sealed class PrelaunchPresentationTests
         var fake = Path.Combine(workspace.Root, "fake.ps1");
         File.WriteAllText(fake, $$"""
             [Console]::WriteLine('AGENT-STARTED')
-            @{session_id='prelaunch'; hook_event_name='SessionStart'; cwd=(Get-Location).Path} | ConvertTo-Json -Compress | & {{PowerShellModule.Literal(BuiltApplication.Executable)}} event --provider claude --data-dir $env:BELLTOWER_DATA_DIR | Out-Null
+            @{session_id='prelaunch'; hook_event_name='SessionStart'; cwd=(Get-Location).Path} | ConvertTo-Json -Compress | & {{PowerShellModule.Literal(BuiltApplication.Ingress)}} --provider claude --data-dir $env:BELLTOWER_DATA_DIR | Out-Null
             Start-Sleep -Milliseconds 1000
             """, new UTF8Encoding(true));
         var script = Path.Combine(workspace.Root, "launch.ps1");
@@ -61,6 +61,7 @@ public sealed class PrelaunchPresentationTests
             if (!noBackground)
             {
                 Assert.True(color.Index < text.IndexOf("AGENT-STARTED", StringComparison.Ordinal));
+                new StateStore(workspace.Paths).Drain();
                 var identity = new IdentityStore(workspace.Paths).Get("claude:prelaunch", workspace.Root);
                 Assert.Equal(color.Groups[1].Value, identity.Palette.Background);
                 Assert.Contains("\u001b]110\u001b\\\u001b]111\u001b\\", text);

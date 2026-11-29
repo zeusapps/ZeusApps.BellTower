@@ -28,7 +28,7 @@ public sealed class HookIngressImageReporterTests
         Directory.CreateDirectory(StableIngress.Directory(root));
         File.WriteAllBytes(StableIngress.PathIn(root), stableIsSelected ? Selected : Other);
         var ingress = perHash ? Path.Combine(StableIngress.LegacyImages(root), new string('a', 64), StableIngress.FileName) : StableIngress.PathIn(root);
-        var command = new HookCommandBuilder("bell-tower.exe", workspace.Paths, ingress).Build("event", provider);
+        var command = new HookCommandBuilder("bell-tower.exe", workspace.Paths, ingress).Hook(provider);
         var home = Path.Combine(workspace.Root, provider + "-home");
         var settings = Path.Combine(home, provider == "claude" ? "settings.json" : "hooks.json");
         Directory.CreateDirectory(home);

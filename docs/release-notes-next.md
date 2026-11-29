@@ -21,3 +21,12 @@ Until you do, `doctor` reports `hookStart.ingressImage` as `per-hash (run setup 
 ### Known limitation
 
 `bell-tower use` for a version built before the stable path existed runs that version's own coordinator, which does not replace the stable ingress file. The newer ingress stays in place (both speak capture-v1) and `doctor` reports `mismatch`.
+
+## Simpler monitoring state
+
+For Claude Code and Codex alike:
+
+- Monitoring state may reset once. The first start of this version after an earlier one can start with empty monitoring state (live sessions, waits and ended-session history) when it cannot read what the earlier version wrote, and refills from the next hooks and the transcripts. Names, colors and change associations are kept, and so are the configuration, reminder and update settings and the setup ownership record.
+- There are no backup copies of `state.json` or of identity files any more, and no size budget for `state.json` (ended sessions are still removed beyond 200 or 30 days). Leftover `inbox/`, `*-ingress-revision.json` and `.bak` files are deleted once when the tray starts.
+- The `bell-tower event` command and the `inbox/` folder are removed. Hooks write capture envelopes through the ingress, as before. A development executable that is not an installed package installs no hooks.
+- The doctor `confirmationCoverage` section no longer reports `ingressImage`, the legacy-image notice or the always-zero `unverified` wait count.

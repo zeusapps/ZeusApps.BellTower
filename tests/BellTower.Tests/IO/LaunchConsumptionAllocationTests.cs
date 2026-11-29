@@ -2,7 +2,6 @@ using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Protocol;
-using BellTower.Providers;
 using BellTower.Tests.Testing;
 using Xunit;
 
@@ -51,24 +50,8 @@ public sealed class LaunchConsumptionAllocationTests
         Assert.True(Consumed(workspace, "fixture-attachment"));
     }
 
-    private static HookIngestor Ingestor(TestWorkspace workspace, string provider) => new(workspace.Paths, (_, _, _) =>
-        new NativeAdoption.Outcome(new("hook-launch", provider, null, new("unknown", Self), workspace.Root, DateTimeOffset.UtcNow), true));
-
     private static string Payload(TestWorkspace workspace) =>
         "{\"session_id\":\"hooked\",\"cwd\":" + JsonSerializer.Serialize(workspace.Root) + ",\"hook_event_name\":\"Stop\"}";
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void AHookConsumesTheLaunchUnderTheIdentityLockSoNoOtherSessionTakesItsColor(string provider)
-    {
-        using var workspace = new TestWorkspace();
-        var launch = new LaunchPresentationStore(workspace.Paths).Prepare("hook-launch", Self);
-        var second = AllocateWhileConsuming(workspace, "hook-launch", () => Ingestor(workspace, provider).Ingest(provider, new StringReader(Payload(workspace))));
-        Assert.Equal(launch.Palette, new IdentityStore(workspace.Paths).Get(provider + ":hooked", workspace.Root).Palette);
-        Assert.NotEqual(launch.Palette.Accent, second.Accent);
-        Assert.True(Consumed(workspace, "hook-launch"));
-    }
 
     [Theory]
     [InlineData("claude")]
@@ -78,7 +61,8 @@ public sealed class LaunchConsumptionAllocationTests
         using var workspace = new TestWorkspace();
         var saved = new IdentityStore(workspace.Paths).Get(provider + ":hooked", workspace.Root, initialPalette: Palette.Series[7]).Palette;
         new LaunchPresentationStore(workspace.Paths).Prepare("hook-launch", Self);
-        Ingestor(workspace, provider).Ingest(provider, new StringReader(Payload(workspace)));
+        HookCapture.Deliver(workspace, provider, Payload(workspace),
+            attachment: new("hook-launch", provider, null, new("unknown", Self), workspace.Root, DateTimeOffset.UtcNow));
         Assert.Equal(saved, new IdentityStore(workspace.Paths).Get(provider + ":hooked", workspace.Root).Palette);
         // A resumed conversation does not adopt the launch palette, so it does not consume it; the launch keeps reserving its color.
         Assert.False(Consumed(workspace, "hook-launch"));

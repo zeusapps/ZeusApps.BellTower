@@ -8,41 +8,56 @@ namespace BellTower.Tests.IO;
 public sealed class StorageTests
 {
     [Fact]
-    public void InboxSurvivesMissingTrayAndRestoresState()
+    public void ARecordedObservationRestoresStateAndIsReducedOnce()
     {
         using var w = new TestWorkspace();
         var e = TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddMinutes(-1));
-        new EventStore(w.Paths).Publish(e);
-        Assert.Single(Directory.GetFiles(w.Paths.Inbox));
-        var state = new StateStore(w.Paths).Drain();
-        Assert.Equal(AttentionReason.Permission, state.Sessions[e.Key].Reason);
-        Assert.Empty(Directory.GetFiles(w.Paths.Inbox));
-        Assert.Equal(e.Id, new StateStore(w.Paths).Read().Sessions[e.Key].Episode);
-        new EventStore(w.Paths).Publish(e);
+        new StateStore(w.Paths).Record(e);
+        Assert.Equal(AttentionReason.Permission, new StateStore(w.Paths).Read().Sessions[e.Key].Reason);
+        new StateStore(w.Paths).Record(e);
         Assert.Single(new StateStore(w.Paths).Drain().Sessions[e.Key].Waits);
     }
 
-    [Fact]
-    public void BadSnapshotFallsBackToLastGoodBackup()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void CorruptStateStartsEmptyConsumesQueuedCapturesAndKeepsIdentities(string provider)
     {
         using var w = new TestWorkspace();
-        var store = new StateStore(w.Paths);
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission());
-        store.Drain();
-        new EventStore(w.Paths).Publish(TestWorkspace.Event(EventKind.Prompt));
-        store.Drain();
+        var key = provider + ":one";
+        new IdentityStore(w.Paths).Get(key, w.Root, "kept name", "kept-change");
+        new StateStore(w.Paths).Record(TestWorkspace.ConfirmedPermission() with { Provider = provider, SessionId = "earlier" });
         File.WriteAllText(w.Paths.State, "not json");
-        Assert.Single(store.Read().Sessions);
+        HookCapture.Deliver(w, provider, "{\"session_id\":\"one\",\"cwd\":" + System.Text.Json.JsonSerializer.Serialize(w.Root) + ",\"hook_event_name\":\"SessionStart\"}");
+        var state = new StateStore(w.Paths).Read();
+        Assert.Equal([key], state.Sessions.Keys);
+        Assert.Empty(Directory.GetFiles(Path.Combine(w.Paths.Root, BellTower.Protocol.CaptureProtocol.SpoolName), "*.json"));
+        var identity = new IdentityStore(w.Paths).Get(key, w.Root);
+        Assert.Equal("kept name", identity.ManualName);
+        Assert.Equal("kept-change", identity.Change);
     }
 
     [Fact]
-    public void MalformedInboxDoesNotBreakOtherSessions()
+    public void LeftoversOfEarlierVersionsAreRemovedAtStartup()
     {
         using var w = new TestWorkspace();
-        File.WriteAllText(Path.Combine(w.Paths.Inbox, "bad.json"), "{invalid");
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission());
-        Assert.Single(new StateStore(w.Paths).Drain().Sessions);
-        Assert.Empty(Directory.GetFiles(w.Paths.Inbox));
+        Directory.CreateDirectory(Path.Combine(w.Paths.Root, "inbox"));
+        var leftovers = new[]
+        {
+            Path.Combine(w.Paths.Root, "inbox", "event.json"),
+            Path.Combine(w.Paths.Root, "claude-ingress-revision.json"),
+            w.Paths.State + ".bak",
+            Path.Combine(w.Paths.Identities, "identity.json.bak")
+        };
+        foreach (var path in leftovers)
+        {
+            File.WriteAllText(path, "{}");
+        }
+        File.WriteAllText(w.Paths.Config, "{}");
+        LeftoverFiles.Remove(w.Paths);
+        Assert.All(leftovers, path => Assert.False(File.Exists(path)));
+        Assert.False(Directory.Exists(Path.Combine(w.Paths.Root, "inbox")));
+        Assert.True(File.Exists(w.Paths.Config));
     }
 
     [Fact]
@@ -51,7 +66,7 @@ public sealed class StorageTests
         using var w = new TestWorkspace();
         var store = new StateStore(w.Paths);
         new AttachmentStore(w.Paths).Save(new("attachment-1", "claude", new(int.MaxValue, 1), new(), w.Root, DateTimeOffset.UtcNow));
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission());
+        new StateStore(w.Paths).Record(TestWorkspace.ConfirmedPermission());
         Assert.True(store.Drain().Sessions["claude:session-1"].Ended);
     }
 
@@ -61,7 +76,7 @@ public sealed class StorageTests
         using var w = new TestWorkspace();
         var store = new StateStore(w.Paths);
         new AttachmentStore(w.Paths).Save(new("attachment-1", "claude", ProcessProbe.Identify(Environment.ProcessId), new(), w.Root, DateTimeOffset.UtcNow));
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddDays(-2)));
+        new StateStore(w.Paths).Record(TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddDays(-2)));
         Assert.False(store.Drain().Sessions["claude:session-1"].Ended);
     }
 
@@ -90,6 +105,18 @@ public sealed class StorageTests
         identity.ManualName = "My task";
         store.Save(identity);
         Assert.Equal("My task", store.Get("codex:x", w.Root).Name);
+    }
+
+    [Fact]
+    public void UnknownFieldsOfTheUsersIdentitySurviveAReadAndWrite()
+    {
+        using var w = new TestWorkspace();
+        var identities = new IdentityStore(w.Paths);
+        var path = Path.Combine(w.Paths.Identities, ContentHash.Compute("claude:x") + ".json");
+        identities.Get("claude:x", w.Root);
+        File.WriteAllText(path, File.ReadAllText(path).TrimEnd().TrimEnd('}') + ",\"futureIdentityField\":7}");
+        identities.Update("claude:x", w.Root, identity => { identity.ManualName = "named"; return true; });
+        Assert.Contains("futureIdentityField", File.ReadAllText(path));
     }
 
     [Fact]

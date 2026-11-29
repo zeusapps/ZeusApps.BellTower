@@ -7,7 +7,8 @@ namespace BellTower.Tests.Setup;
 
 public sealed class SetupTests
 {
-    private static IntegrationSetup Setup(TestWorkspace w) => new(w.Paths, "C:/Programs/Bell Tower/bell-tower.exe", Path.Combine(w.Root, "home"));
+    private static IntegrationSetup Setup(TestWorkspace w) =>
+        new(w.Paths, "C:/Programs/Bell Tower/bell-tower.exe", Path.Combine(w.Root, "home")) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
     [Fact]
     public void DryRunWritesNeitherClientConfigurationNorManifest()
     {

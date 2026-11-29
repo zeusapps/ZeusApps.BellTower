@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Protocol;
@@ -23,22 +22,9 @@ public sealed class OpenSpecSelectionObserver(DataPaths paths)
             envelope.SelectionPre, envelope.Observation.At, envelope.Id);
     }
 
-    public void Observe(string key, string directory, JsonElement input)
-    {
-        var selection = OpenSpecSelectionReader.Read(input);
-        if (selection is null)
-        {
-            return;
-        }
-        var pre = HookInput.Text(input, "hook_event_name") == "PreToolUse";
-        Apply(key, directory, selection, pre ? null : OpenSpecSelectionReader.SuccessfulRoot(input, selection),
-            pre, DateTimeOffset.UtcNow, Guid.NewGuid().ToString("N"));
-    }
-
     private void Apply(string key, string directory, OpenSpecSelection selection, string? root, bool pre, DateTimeOffset at, string id)
     {
-        // Older capture helpers may still publish inspection candidates. They remain readable,
-        // but never establish work under the shared identity policy.
+        // An inspection candidate never establishes work under the shared identity policy.
         if (selection.Verb is "status" or "instructions")
         { return; }
         if (!pre && (root is null || !Directory.Exists(Path.Combine(root, "openspec", "changes", selection.Change))))

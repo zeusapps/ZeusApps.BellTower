@@ -206,22 +206,39 @@ public sealed class PermissionNotificationTests
         Assert.Single(policy.Collect([session], start.AddSeconds(67), false));
     }
 
-    [Fact]
-    public void AutoApprovedNewRequestCannotReannounceAnOlderWait()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void AutoApprovedNewRequestCannotReannounceAnOlderWait(string provider)
     {
         var start = DateTimeOffset.UtcNow;
         var state = new AppState();
         var policy = new AlertPolicy(start);
-        var first = TestWorkspace.ConfirmedPermission(start.AddMinutes(-1), "old");
+        var first = Request(provider, start.AddMinutes(-1), "old", "old-print");
         SessionReducer.Apply(state, first);
         var session = state.Sessions[first.Key];
+        Confirm(state, provider, start.AddSeconds(-55), session);
+        if (provider == "codex")
+        {
+            // The pump also stores the runtime confirmation for the pending request, which is what keeps the older wait's episode.
+            SessionReducer.Apply(state, TestWorkspace.Event(EventKind.Permission, start.AddSeconds(-55)) with
+            {
+                Provider = provider,
+                HumanPrompt = true,
+                RuntimeApproval = true,
+                RuntimeApprovalScope = [session.Waits.Single().ConfirmationScopeId],
+                RuntimeApprovalRevision = 1
+            });
+        }
+        var episode = session.Episode;
         Assert.Empty(policy.Collect([session], start, false));
-        SessionReducer.Apply(state, TestWorkspace.Event(EventKind.Permission, start.AddSeconds(1), "new"));
+        SessionReducer.Apply(state, Request(provider, start.AddSeconds(1), "new", "new-print"));
+        Assert.Equal(episode, session.Episode);
         Assert.Empty(policy.Collect([session], start.AddSeconds(30), false));
-        SessionReducer.Apply(state, TestWorkspace.Event(EventKind.ToolEnd, start.AddSeconds(31), "new"));
+        SessionReducer.Apply(state, Resolve(provider, start.AddSeconds(31), "new", "new-print"));
         Assert.True(session.RequiresAttention(start.AddSeconds(32)));
         Assert.Single(session.Waits);
-        Assert.Equal(first.Id, session.Episode);
+        Assert.Equal(episode, session.Episode);
         Assert.Empty(policy.Collect([session], start.AddSeconds(32), false));
     }
 
@@ -244,7 +261,7 @@ public sealed class PermissionNotificationTests
     }
 
     [Fact]
-    public void RestartRestoresConfirmedAttentionSilentlyAndLegacyTimingOnlyWaitsAsUnverified()
+    public void RestartRestoresConfirmedAttentionSilently()
     {
         var start = DateTimeOffset.UtcNow;
         var state = new AppState();
@@ -255,30 +272,6 @@ public sealed class PermissionNotificationTests
         Assert.True(restored.RequiresAttention(start));
         Assert.Empty(new AlertPolicy(start).Collect([restored], start, false));
         Assert.Equal(first.Id, restored.Episode);
-
-        // A pre-change snapshot has no confirmation field: it is unverified, never newly confirmed or announced.
-        var legacy = JsonSerializer.Deserialize<AppState>(JsonSerializer.Serialize(state))!;
-        var session = legacy.Sessions[first.Key];
-        session.Waits[0] = session.Waits[0] with { Confirmation = null, ConfirmedAt = null, ConfirmationCredit = null };
-        var reloaded = JsonSerializer.Deserialize<AppState>(JsonSerializer.Serialize(legacy))!.Sessions[first.Key];
-        Assert.Null(reloaded.Waits[0].Confirmation);
-        Assert.False(reloaded.RequiresAttention(start));
-        Assert.Null(reloaded.Reason);
-        Assert.Empty(new AlertPolicy(start.AddMinutes(-3)).Collect([reloaded], start, false));
-        Assert.Single(reloaded.Waits);
-    }
-
-    [Fact]
-    public void WaitStateRoundTripPreservesUnknownFieldsAndOldSnapshotsReadAsUnverified()
-    {
-        var current = JsonSerializer.Serialize(new WaitState(AttentionReason.Permission, DateTimeOffset.UtcNow, "op", null,
-            Confirmation: HumanConfirmation.Confirmed), BellTower.IO.Json.Options);
-        var future = current.TrimEnd('}') + ",\"futureField\":{\"nested\":[1,2]}}";
-        var read = JsonSerializer.Deserialize<WaitState>(future, BellTower.IO.Json.Options)!;
-        Assert.Equal(HumanConfirmation.Confirmed, read.Confirmation);
-        Assert.Contains("futureField", JsonSerializer.Serialize(read, BellTower.IO.Json.Options));
-        var old = JsonSerializer.Deserialize<WaitState>("{\"reason\":\"Permission\",\"since\":\"2026-10-26T00:00:00+00:00\",\"operationId\":\"op\"}", BellTower.IO.Json.Options)!;
-        Assert.Null(old.Confirmation);
     }
 
     [Theory]

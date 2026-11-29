@@ -25,8 +25,8 @@ public sealed class ClickReasonTests
     }
 
     private static Attachment Captured(string provider, string id, ProcessIdentity? agent, string hostKind = "windows-terminal") =>
-        new(id, provider, agent, new(hostKind, Self, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, "D:/example", DateTimeOffset.UtcNow)
-        { Ownership = "observed" };
+        new Attachment(id, provider, agent, new(hostKind, Self, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, "D:/example", DateTimeOffset.UtcNow)
+            .Owned("observed");
 
     [Theory]
     [InlineData("windows-terminal")]
@@ -141,7 +141,7 @@ public sealed class ClickReasonTests
         using var workspace = new TestWorkspace();
         new ConfigStore(workspace.Paths).Update(config => config.NativePresentation = false);
         // A managed launch keeps its own explicit control; the tray setting is not what stops its tab selection.
-        var managed = Captured("codex", "a", Self) with { Ownership = "managed", ManagedTitle = false };
+        var managed = (Captured("codex", "a", Self) with { ManagedTitle = false }).Owned("managed");
         new AttachmentStore(workspace.Paths).Save(managed);
         var result = new WindowsTerminalFocusService(workspace.Paths, new(new NoTabs()), new(new Windows()), (_, _) => new Console(), _ => true).Focus("a");
         Assert.Equal("window only", result.Precision);

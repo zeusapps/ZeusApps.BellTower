@@ -8,7 +8,7 @@ public static class CaptureProtocol
     public const int Version = 1;
     public const int MaximumInputBytes = 1024 * 1024;
     public const int MaximumEnvelopeBytes = 128 * 1024;
-    public const string InboxName = "captures-v1";
+    public const string SpoolName = "captures-v1";
 
     public static byte[] ReadBounded(Stream stream, int maximum = MaximumInputBytes)
     {

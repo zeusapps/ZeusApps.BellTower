@@ -22,7 +22,7 @@ public sealed class ProfileMigrationTests
         Directory.CreateDirectory(Path.GetDirectoryName(terminal)!);
         File.WriteAllText(code, "{}");
         File.WriteAllText(terminal, "{}");
-        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/BellTower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         var manifest = Path.Combine(workspace.Paths.Root, "integration.json");
         var ownership = AtomicFile.Read<IntegrationOwnership>(manifest)!;

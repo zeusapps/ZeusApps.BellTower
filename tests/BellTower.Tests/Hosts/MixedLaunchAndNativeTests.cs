@@ -24,7 +24,7 @@ public sealed class MixedLaunchAndNativeTests
 
     private static SessionState Publish(TestWorkspace workspace, string provider, string session, string attachment, DateTimeOffset at)
     {
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission(at) with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission(at) with
         {
             Provider = provider,
             SessionId = session,
@@ -48,16 +48,16 @@ public sealed class MixedLaunchAndNativeTests
         {
             var managedId = provider + "-managed";
             var launch = launches.Prepare(managedId, Self);
-            attachments.Save(new(managedId, provider, Self, new("windows-terminal", Self, Self, 1234, "terminal-session") { ShellSource = "launch-env" },
+            attachments.Save(new Attachment(managedId, provider, Self, new("windows-terminal", Self, Self, 1234, "terminal-session") { ShellSource = "launch-env" },
                 workspace.Root, now, ManagedTitle: true, ManagedBackground: true)
-            { Ownership = "managed", Evidence = AttachmentEvidence.ForManagedLaunch(Self) });
+            { Evidence = AttachmentEvidence.ForManagedLaunch(Self) });
             sessions.Add(Publish(workspace, provider, "managed", managedId, now.AddMinutes(-1)));
             managedIds.Add(managedId);
 
             var mode = provider == "codex" ? AgentModes.EmbeddedRuntime : AgentModes.InteractiveClient;
-            var native = NativeAdoption.Apply(new(provider + "-native", provider, Self,
+            var native = NativeAdoption.Apply(new Attachment(provider + "-native", provider, Self,
                 new("windows-terminal", Self, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, workspace.Root, now)
-            { Ownership = "observed" }, "native", mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
+                .Owned("observed"), "native", mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
             attachments.Save(native);
             sessions.Add(Publish(workspace, provider, "native", native.Id, now.AddMinutes(-1)));
             nativeIds.Add(native.Id);

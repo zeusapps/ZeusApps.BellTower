@@ -82,7 +82,7 @@ public sealed class ConsoleTitleProcessTests
             var identity = ProcessProbe.Identify(report.RootElement.GetProperty("pid").GetInt32())!;
             var attachment = new Attachment("attachment-1", provider, identity, new("windows-terminal", identity), workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: background);
             new AttachmentStore(workspace.Paths).Save(attachment);
-            new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Register) with { Provider = provider, Directory = workspace.Root });
+            new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Register) with { Provider = provider, Directory = workspace.Root });
             var session = new StateStore(workspace.Paths).Drain().Sessions[provider + ":session-1"];
             var sessionIdentity = new IdentityStore(workspace.Paths).Get(provider + ":session-1", workspace.Root, "shared-session-name");
             var desired = new DesiredTerminalPresentation(attachment.Id, provider, attachment.RegisteredAt, identity, identity,

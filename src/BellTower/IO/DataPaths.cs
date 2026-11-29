@@ -3,7 +3,6 @@ namespace BellTower.IO;
 public sealed class DataPaths
 {
     public string Root { get; }
-    public string Inbox => Path.Combine(Root, "inbox");
     public string Attachments => Path.Combine(Root, "attachments");
     public string Identities => Path.Combine(Root, "identities");
     public string Hosts => Path.Combine(Root, "hosts");
@@ -24,7 +23,6 @@ public sealed class DataPaths
         foreach (var path in new[]
         {
             Root,
-            Inbox,
             Attachments,
             Identities,
             Hosts,

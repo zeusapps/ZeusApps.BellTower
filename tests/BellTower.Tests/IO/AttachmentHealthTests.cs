@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using BellTower.Core;
 using BellTower.Diagnostics;
 using BellTower.Hosts;
@@ -18,7 +17,7 @@ public sealed class AttachmentHealthTests
     [InlineData("claude", true)]
     [InlineData("codex", false)]
     [InlineData("codex", true)]
-    public void ExplicitReplacementUsesOnlyNewGenerationDestinationsAndRetainsOptInsAndExtensions(string provider, bool capturedDestination)
+    public void ExplicitReplacementUsesOnlyNewGenerationDestinationsAndRetainsOptIns(string provider, bool capturedDestination)
     {
         using var workspace = new TestWorkspace();
         var start = new ProcessStartInfo("powershell.exe")
@@ -37,21 +36,13 @@ public sealed class AttachmentHealthTests
             var former = ProcessProbe.Identify(Environment.ProcessId)!;
             var current = ProcessProbe.Identify(child.Id)!;
             var at = DateTimeOffset.UtcNow.AddSeconds(-10);
-            using var extra = JsonDocument.Parse("{\"old\":1,\"new\":2}");
-            var previousHost = new HostTarget("windows-terminal", former, former, 111, "old-terminal")
-            {
-                AdditionalData = new() { ["futureOldHost"] = extra.RootElement.GetProperty("old").Clone() }
-            };
+            var previousHost = new HostTarget("windows-terminal", former, former, 111, "old-terminal");
             var previous = new Attachment("same-id", provider, former, previousHost, workspace.Root, at,
-                EndedAt: at.AddSeconds(1), ManagedTitle: true, ManagedBackground: true)
-            {
-                AdditionalData = new() { ["futureAttachment"] = extra.RootElement.Clone() }
-            };
+                EndedAt: at.AddSeconds(1), ManagedTitle: true, ManagedBackground: true);
             var attachments = new AttachmentStore(workspace.Paths);
             attachments.Save(previous);
             new LaunchPresentationStore(workspace.Paths).Prepare(previous.Id, former);
             var capturedHost = capturedDestination ? new HostTarget("vscode", current, current, 222, "new-terminal") : new HostTarget();
-            capturedHost.AdditionalData = new() { ["futureNewHost"] = extra.RootElement.GetProperty("new").Clone() };
             var captured = new Attachment(previous.Id, provider, current, capturedHost, workspace.Root, at.AddSeconds(2));
             var resumed = attachments.Adopt(captured, at.AddSeconds(3), resume: true);
             Assert.Equal(current, resumed.Process);
@@ -65,9 +56,6 @@ public sealed class AttachmentHealthTests
             Assert.True(resumed.ManagedTitle);
             Assert.True(resumed.ManagedBackground);
             var encoded = Json.Encode(resumed);
-            Assert.Contains("futureAttachment", encoded);
-            Assert.Contains("futureOldHost", encoded);
-            Assert.Contains("futureNewHost", encoded);
             Assert.Equal(encoded, Json.Encode(attachments.Adopt(captured with { Process = former, Host = previousHost }, at.AddSeconds(4))));
             Assert.Equal(encoded, Json.Encode(attachments.Adopt(captured, at.AddSeconds(2), resume: true)));
         }
@@ -137,7 +125,7 @@ public sealed class AttachmentHealthTests
         attachments.Adopt(new("attachment-1", provider, null, new(), workspace.Root, DateTimeOffset.UtcNow), DateTimeOffset.UtcNow);
         Assert.Equal(shell, attachments.Get("attachment-1")!.Host.Shell);
         new IdentityStore(workspace.Paths).Get(provider + ":session-1", workspace.Root, initialPalette: prepared.Palette);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with { Provider = provider, Directory = workspace.Root });
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with { Provider = provider, Directory = workspace.Root });
         var original = new StateStore(workspace.Paths).Drain().Sessions[provider + ":session-1"];
         attachments.Adopt(attachments.Get("attachment-1")! with { Process = shell }, DateTimeOffset.UtcNow);
         var repaired = new StateStore(workspace.Paths).Drain().Sessions[original.Key];
@@ -156,7 +144,7 @@ public sealed class AttachmentHealthTests
         var at = DateTimeOffset.UtcNow.AddHours(-1);
         var attachments = new AttachmentStore(workspace.Paths);
         attachments.Save(new("attachment-1", provider, null, new("future-host"), workspace.Root, at));
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission(at) with { Provider = provider });
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission(at) with { Provider = provider });
         var first = new StateStore(workspace.Paths).Drain().Sessions[provider + ":session-1"];
         Assert.False(first.Ended);
         Assert.Equal("unavailable", first.AttachmentHealth);
@@ -194,7 +182,7 @@ public sealed class AttachmentHealthTests
         Assert.Equal("unavailable", liveShell.Evaluate(attachment, at.AddMinutes(11), TimeSpan.FromMinutes(10)).Health);
         Assert.Equal("confirmed-ended", new AttachmentHealth(_ => ProcessLiveness.Ended).Evaluate(attachment, at, TimeSpan.FromMinutes(10)).Health);
         var unknown = new AttachmentHealth(_ => ProcessLiveness.Unverified);
-        Assert.Equal("unverified", unknown.Evaluate(attachment with { Process = agent, Health = "verified-live" }, at, TimeSpan.FromMinutes(10)).Health);
+        Assert.Equal("unverified", unknown.Evaluate(attachment with { Process = agent }, at, TimeSpan.FromMinutes(10), previousHealth: "verified-live").Health);
         var live = new AttachmentHealth(_ => ProcessLiveness.Live);
         Assert.Equal("verified-live", live.Evaluate(attachment with { Process = agent }, at.AddDays(7), TimeSpan.FromMinutes(1)).Health);
         var actual = ProcessProbe.Identify(Environment.ProcessId)!;
@@ -228,22 +216,17 @@ public sealed class AttachmentHealthTests
     }
 
     [Fact]
-    public void MixedProvidersHealthControlsAndUnknownFieldsRemainIndependent()
+    public void MixedProvidersHealthControlsRemainIndependent()
     {
         using var workspace = new TestWorkspace();
         var at = DateTimeOffset.UtcNow.AddMinutes(-5);
         new ConfigStore(workspace.Paths).Update(config => config.AttachmentEvidenceGraceMinutes = 1);
         foreach (var provider in new[] { "claude", "codex" })
         {
-            using var extra = JsonDocument.Parse("{\"retained\":true}");
             var attachment = new Attachment(provider, provider, provider == "claude" ? ProcessProbe.Identify(Environment.ProcessId) : null,
-                new("future-host") { AdditionalData = new() { ["futureHost"] = extra.RootElement.Clone() } }, workspace.Root, at)
-            {
-                Ownership = "shared-runtime",
-                AdditionalData = new() { ["futureAttachment"] = extra.RootElement.Clone() }
-            };
+                new("future-host"), workspace.Root, at).Owned("shared-runtime");
             new AttachmentStore(workspace.Paths).Save(attachment);
-            new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission(at) with { Provider = provider, AttachmentId = provider });
+            new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission(at) with { Provider = provider, AttachmentId = provider });
         }
         var state = new StateStore(workspace.Paths).Drain();
         Assert.Equal("verified-live", state.Sessions["claude:session-1"].AttachmentHealth);
@@ -251,8 +234,6 @@ public sealed class AttachmentHealthTests
         foreach (var provider in new[] { "claude", "codex" })
         {
             var encoded = Json.Encode(new AttachmentStore(workspace.Paths).Get(provider));
-            Assert.Contains("futureHost", encoded);
-            Assert.Contains("futureAttachment", encoded);
             Assert.Contains("future-host", encoded);
         }
         var report = Json.Encode(new DiagnosticsReporter(workspace.Paths).Report());

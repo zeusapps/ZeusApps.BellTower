@@ -7,6 +7,9 @@ public sealed class IntegrationSetup(DataPaths paths, string executable, string?
     /// <summary>A seam for a test to replace the task removal with one that fails; null uses the real Task Scheduler.</summary>
     internal Func<string, SetupAction>? RemoveTaskAction { get; init; }
 
+    /// <summary>A seam for a test to name the ingress its hooks run without a package; nothing is provisioned or verified.</summary>
+    internal string? HookIngress { get; init; }
+
     private string ManifestPath => Path.Combine(paths.Root, "integration.json");
 
     public SetupPlan Plan(string clients, bool remove = false, bool statusLine = false, bool desktop = false, string? project = null,
@@ -57,7 +60,10 @@ public sealed class IntegrationSetup(DataPaths paths, string executable, string?
         {
             ownership = ownership with { SelectedCodexHookShell = null };
         }
-        var editor = new ProviderSettingsEditor(new HookCommandBuilder(executable, paths, ingress?.Target, ingress?.CodexShell));
+        // Removal needs no hook command. A development executable without a package has no ingress to name, so it installs no hooks.
+        var hookIngress = ingress?.Target ?? HookIngress;
+        var editor = new ProviderSettingsEditor(new HookCommandBuilder(executable, paths, hookIngress, ingress?.CodexShell));
+        var hooks = remove || hookIngress is not null;
         var changes = new List<FileChange>();
         var actions = new List<SetupAction>();
         var notes = new List<string>();
@@ -74,9 +80,13 @@ public sealed class IntegrationSetup(DataPaths paths, string executable, string?
                 notes.Add("Codex hook shell selected by isolated native probe: " + codexShell + ". Apply re-verifies this exact shell and target before writing settings.");
             }
         }
+        if (!hooks)
+        {
+            notes.Add("This executable has no installed package, so it has no fast ingress and no provider hooks are installed. Run setup from an installed version.");
+        }
         foreach (var provider in selected)
         {
-            if (removeProject)
+            if (removeProject || !hooks)
             {
                 continue;
             }

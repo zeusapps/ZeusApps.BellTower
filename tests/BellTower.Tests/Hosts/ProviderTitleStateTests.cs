@@ -124,8 +124,7 @@ public sealed class ProviderTitleStateTests
     private static Attachment Adopt(TestWorkspace workspace, string provider, string mode)
     {
         var captured = new Attachment("a", provider, Self, new("windows-terminal", Self, Self, 1234, "terminal-session") { ShellSource = "ancestry" },
-            workspace.Root, DateTimeOffset.UtcNow)
-        { Ownership = "observed" };
+            workspace.Root, DateTimeOffset.UtcNow).Owned("observed");
         var adopted = NativeAdoption.Apply(captured, "session-a", mode, AgentModeClassifier.MayShareBackend(provider)).Attachment;
         new AttachmentStore(workspace.Paths).Save(adopted);
         return adopted;
@@ -160,7 +159,7 @@ public sealed class ProviderTitleStateTests
         ProviderTitleFixture.Use(name => Path.Combine(ProviderTitleFixture.Home(workspace.Paths), name));
         new ConfigStore(workspace.Paths).Update(config => config.NativePresentation = true);
         var attachment = Adopt(workspace, provider, mode);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = provider,
             SessionId = "session-a",

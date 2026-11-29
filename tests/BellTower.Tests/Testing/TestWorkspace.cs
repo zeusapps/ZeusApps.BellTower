@@ -49,8 +49,7 @@ public sealed class TestWorkspace : IDisposable
         Kind = kind,
         At = at ?? DateTimeOffset.UtcNow,
         OperationId = operation,
-        TurnId = turn,
-        AdapterRevision = Observation.HumanWaitRevision
+        TurnId = turn
     };
 
     // A human-confirmed permission wait (a provider human-prompt signal with no earlier approval start), eligible on arrival.

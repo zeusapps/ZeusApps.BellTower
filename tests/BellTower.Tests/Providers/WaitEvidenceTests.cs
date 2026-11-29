@@ -97,14 +97,14 @@ public sealed class WaitEvidenceTests
         var attachment = new Attachment(provider + "-" + id, provider, ProcessProbe.Identify(Environment.ProcessId), new("unknown"), workspace.Root, DateTimeOffset.UtcNow);
         new AttachmentStore(workspace.Paths).Save(attachment);
         // The turn the transcript record is matched against comes from the prompt that started it.
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Prompt, at.AddSeconds(-1), null, turn) with
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Prompt, at.AddSeconds(-1), null, turn) with
         {
             Provider = provider,
             SessionId = id,
             AttachmentId = attachment.Id,
             Directory = workspace.Root
         });
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Permission, at, null, turn) with
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Permission, at, null, turn) with
         {
             Provider = provider,
             SessionId = id,
@@ -248,7 +248,7 @@ public sealed class WaitEvidenceTests
     {
         var attachment = new Attachment("claude-" + id, "claude", ProcessProbe.Identify(Environment.ProcessId), new("unknown"), workspace.Root, DateTimeOffset.UtcNow);
         new AttachmentStore(workspace.Paths).Save(attachment);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Permission, since, operation) with
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Permission, since, operation) with
         {
             Provider = "claude",
             SessionId = id,
@@ -309,7 +309,7 @@ public sealed class WaitEvidenceTests
         File.WriteAllLines(transcript, [Rejection(since.AddSeconds(2), "toolu_x")]);
         // An observation the store refuses (an empty attachment identifier) is an expected failure, not an unhandled fault.
         var bad = new SessionState { Key = "claude:bad", Provider = "claude", SessionId = "bad", AttachmentId = "", Directory = workspace.Root };
-        bad.Waits.Add(new WaitState(AttentionReason.Permission, since, null, null));
+        bad.Waits.Add(new WaitState(AttentionReason.Permission, since, null, null, "episode"));
         new IdentityStore(workspace.Paths).Update(bad.Key, workspace.Root, identity => BellTower.Core.HistoryState.Bind(identity, transcript));
         using var watcher = new ClaudeDeclineWatcher(workspace.Paths);
         Assert.Equal(0, watcher.Check([bad]));

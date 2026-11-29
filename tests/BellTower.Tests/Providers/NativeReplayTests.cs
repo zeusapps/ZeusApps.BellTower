@@ -46,7 +46,7 @@ public sealed class NativeReplayTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void AFixtureClassifiesAndEstablishesTheConversationThroughBothIngestionPaths(string name)
+    public void AFixtureClassifiesAndEstablishesTheConversation(string name)
     {
         var fixture = NativeFixture.Load(name);
         var mode = AgentModeClassifier.Classify(fixture.Provider, fixture.AgentArguments is not null, fixture.AgentArguments);
@@ -60,16 +60,12 @@ public sealed class NativeReplayTests
             NativeAdoption.Apply(NativeAdoptionTests.Captured(fixture.Provider, agent, "saved-" + fixture.Provider, "observed"), session, mode, AgentModeClassifier.MayShareBackend(fixture.Provider));
         Assert.Equal(fixture.ExpectedDedicated, Classify(fixture.SessionId).Dedicated);
 
-        using var viaIngestor = new TestWorkspace();
-        new HookIngestor(viaIngestor.Paths, (_, _, session) => Classify(session!)).Ingest(fixture.Provider, new StringReader(fixture.PayloadText));
-        Verify(viaIngestor, fixture, agent);
-
         using var viaCapture = new TestWorkspace();
         NativeAdoptionTests.Capture(viaCapture, fixture.Provider, fixture.PayloadText, Classify(fixture.SessionId));
         Verify(viaCapture, fixture, agent);
     }
 
-    // The same facts for both paths: a live conversation, no invented wait or attention, and the expected ownership.
+    // A live conversation, no invented wait or attention, and the expected ownership.
     private static void Verify(TestWorkspace workspace, NativeFixture fixture, ProcessIdentity? agent)
     {
         var session = new StateStore(workspace.Paths).Drain().Sessions[fixture.Provider + ":" + fixture.SessionId];

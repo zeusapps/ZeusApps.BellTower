@@ -250,7 +250,7 @@ public sealed class NativeAdoptionReconcileTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void EvidenceStampedForAnotherGenerationOrRevisionIsTreatedAsAbsent(string provider)
+    public void EvidenceStampedForAnotherGenerationIsTreatedAsAbsent(string provider)
     {
         var agent = new ProcessIdentity(10, 20);
         var attachment = Captured(provider, agent, "stamp", "observed");
@@ -258,69 +258,25 @@ public sealed class NativeAdoptionReconcileTests
         Assert.Equal(AgentModes.EmbeddedRuntime, AttachmentEvidence.Of(good).Mode);
         var otherGeneration = good with { Process = new ProcessIdentity(10, 21) };
         Assert.Equal(AgentModes.Unknown, AttachmentEvidence.Of(otherGeneration).Mode);
-        Assert.Equal(LifecycleOwners.AgentProcess, AttachmentEvidence.Of(otherGeneration).LifecycleOwner);
-        var futureRevision = good with { Evidence = good.Evidence! with { Revision = AttachmentEvidence.CurrentRevision + 1 } };
-        Assert.Equal(AgentModes.Unknown, AttachmentEvidence.Of(futureRevision).Mode);
-    }
-
-    // The record an older tray round-trips has no evidence property; every evidence field must come back unchanged.
-    private sealed record OlderAttachment(string Id, string Provider, string Ownership)
-    {
-        public string Health { get; init; } = "unverified";
-        [System.Text.Json.Serialization.JsonExtensionData]
-        public Dictionary<string, JsonElement>? AdditionalData { get; set; }
+        Assert.Equal(LifecycleOwners.Unknown, AttachmentEvidence.Of(otherGeneration).LifecycleOwner);
     }
 
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void AnOlderTrayRoundTripKeepsEvidenceIncludingReservedBinderFields(string provider)
-    {
-        var agent = new ProcessIdentity(10, 20);
-        var evidence = new AttachmentEvidence
-        {
-            Mode = AgentModes.EmbeddedRuntime,
-            Generation = agent,
-            LifecycleOwner = LifecycleOwners.AgentProcess,
-            Terminal = new() { Binding = "verified", Client = agent, Shell = new(11, 21), OrderingKey = "01a1", ObservedAt = DateTimeOffset.UnixEpoch }
-        };
-        var text = Json.Encode(Captured(provider, agent, "round-trip", "observed") with { Evidence = evidence });
-        var older = Json.Decode<OlderAttachment>(text);
-        Assert.True(older.AdditionalData!.ContainsKey("evidence"));
-        var restored = Json.Decode<Attachment>(Json.Encode(older with { Health = "unavailable" }));
-        Assert.Equal("unavailable", restored.Health);
-        Assert.Equal(evidence.Mode, restored.Evidence!.Mode);
-        Assert.Equal(agent, restored.Evidence.Generation);
-        Assert.Equal(evidence.Terminal.Shell, restored.Evidence.TerminalBinding.Shell);
-        Assert.Equal("01a1", restored.Evidence.TerminalBinding.OrderingKey);
-        Assert.Equal(DateTimeOffset.UnixEpoch, restored.Evidence.TerminalBinding.ObservedAt);
-        Assert.Equal(restored.Host, Captured(provider, agent, "round-trip", "observed").Host);
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void ReplacementKeepsUnknownFieldsNestedInsideStoredEvidenceAndLearnsAnUnknownOwner(string provider)
+    public void AnUnknownStoredOwnerIsLearnedFromTheCaptureLikeTheMode(string provider)
     {
         using var workspace = new TestWorkspace();
-        var stored = Json.Decode<Attachment>("""
-            {"id":"nested","provider":"PROVIDER","host":{"kind":"vscode"},"directory":"D:/example","registeredAt":"2026-10-01T00:00:00+00:00","ownership":"observed",
-             "endedAt":"2026-10-01T01:00:00+00:00",
-             "evidence":{"mode":"embedded-runtime","lifecycleOwner":"unknown","runtime":{"access":"none","runtimeFuture":1},"terminal":{"binding":"unverified","terminalFuture":2}}}
-            """.Replace("PROVIDER", provider));
+        var stored = new Attachment("learn", provider, null, new("vscode"), "D:/example", DateTimeOffset.Parse("2026-10-01T00:00:00+00:00"))
+        {
+            Evidence = new() { Mode = AgentModes.EmbeddedRuntime, LifecycleOwner = LifecycleOwners.Unknown }
+        };
         var store = new AttachmentStore(workspace.Paths);
         store.Save(stored);
-        var captured = Captured(provider, null, "nested", "observed") with { Evidence = new() { Mode = AgentModes.Headless, LifecycleOwner = LifecycleOwners.AgentProcess } };
-        var adopted = store.Adopt(captured, DateTimeOffset.UtcNow, resume: true);
-        var text = File.ReadAllText(Path.Combine(workspace.Paths.Attachments, ContentHash.Compute("nested") + ".json"));
-        Assert.Contains("runtimeFuture", text);
-        Assert.Contains("terminalFuture", text);
-        Assert.Equal(AgentModes.Headless, adopted.Evidence!.Mode);
-
-        // Without replacement an unknown stored owner is learned from the capture, like the mode.
-        store.Save(stored with { Id = "learn", EndedAt = null });
-        var learned = store.Adopt(captured with { Id = "learn" }, DateTimeOffset.UtcNow);
+        var captured = Captured(provider, null, "learn", "observed") with { Evidence = new() { Mode = AgentModes.Headless, LifecycleOwner = LifecycleOwners.AgentProcess } };
+        var learned = store.Adopt(captured, DateTimeOffset.UtcNow);
         Assert.Equal(LifecycleOwners.AgentProcess, learned.Evidence!.LifecycleOwner);
+        Assert.Equal(AgentModes.EmbeddedRuntime, learned.Evidence.Mode);
     }
 
     // A pre-change capture-v1 consumer reads the wire fields only: a provisional Codex capture must look like a shared runtime.
@@ -346,7 +302,7 @@ public sealed class NativeAdoptionReconcileTests
             Assert.Equal("unknown", attachment.GetProperty("host").GetProperty("kind").GetString());
             Assert.False(attachment.GetProperty("managedTitle").GetBoolean());
             Assert.False(attachment.GetProperty("managedBackground").GetBoolean());
-            Assert.Equal("shared-runtime", attachment.GetProperty("ownership").GetString());
+            Assert.Equal(LifecycleOwners.SharedBackend, attachment.GetProperty("evidence").GetProperty("lifecycleOwner").GetString());
             Assert.StartsWith(provider + "-session-", attachment.GetProperty("id").GetString());
             Assert.Equal(JsonValueKind.Null, root.GetProperty("name").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("change").ValueKind);
