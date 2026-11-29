@@ -60,6 +60,7 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 - Smoke teardown race: `tools/BellTower.Smoke/Program.cs:210` (`RequestExit` right after `start --silent`) failed once and also leaves hook-started acceptance trays running.
 - The field harness should prune its old runs under `artifacts/field-acceptance/runs`; dev builds accumulate in `artifacts/dev-builds`.
 - Installed-harness scenarios descoped from 0.1.11 (tasks 2.5 to 2.7, 3.1, 3.2) and the known harness limitations in `openspec/changes/validate-next-release-field-acceptance/evidence/implementation-012.md`.
+- Known load-sensitive test candidates now that CI has no retry (ANALYSIS-009 of `fix-test-tray-leaks-and-timing`): the wall-clock budget in `HookTrayStartTests.cs` (`watch.Elapsed < 1500 ms`, about line 774), the one in `LiveSessionColorAllocationTests.cs` (`watch.Elapsed < 2 s`, about line 270), and an intermittent layout failure of `StripRenderingTests.IncreasingTheInheritedFontRefitsTheChipAndItsStrip` (seen once in a full run, passed alone). Make them deterministic if they fail in CI.
 
 ## Null-process hook identity (`fix-null-process-hook-identity`)
 

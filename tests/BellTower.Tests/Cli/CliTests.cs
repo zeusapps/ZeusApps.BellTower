@@ -223,6 +223,10 @@ public sealed class CliTests
         }
         finally
         {
+            if (Directory.Exists(stopped.Paths.Root))
+            {
+                stopped.Dispose();
+            }
             if (survivor is { HasExited: false })
             {
                 survivor.Kill(entireProcessTree: true);
