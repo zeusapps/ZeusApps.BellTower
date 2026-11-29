@@ -51,41 +51,19 @@ public sealed class CliTests
             @{ arguments = @($args); name = $env:BELLTOWER_NAME; role = $env:BELLTOWER_ROLE; dedicated = $env:BELLTOWER_DEDICATED } | ConvertTo-Json -Compress
             """);
         string[] forwarded = ["two words", "--name", "agent name", "--no-daemon", "--help", "@literal.rsp", "--", "last"];
-        try
-        {
-            string[] provider = namedProvider ? ["--provider", "codex"] : ["codex"];
-            var result = Run(workspace, null, ["launch", .. provider, "--executable", "powershell.exe", "--name", "Bell Tower name", "--role", "PM", "--silent", "--",
-                "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, .. forwarded]);
-            Assert.True(result.Code == 0, result.Error + result.Output);
-            Assert.Empty(result.Error);
-            using var report = JsonDocument.Parse(result.Output);
-            Assert.Equal(forwarded, report.RootElement.GetProperty("arguments").EnumerateArray().Select(value => value.GetString()));
-            Assert.Equal("Bell Tower name", report.RootElement.GetProperty("name").GetString());
-            // --role is deprecated: accepted for existing scripts, ignored, and never exported to the agent.
-            Assert.True(string.IsNullOrEmpty(report.RootElement.GetProperty("role").GetString()));
-            Assert.Equal("1", report.RootElement.GetProperty("dedicated").GetString());
-            var attachment = Directory.GetFiles(workspace.Paths.Attachments).Single();
-            Assert.NotNull(AtomicFile.Read<Attachment>(attachment)!.EndedAt);
-        }
-        finally
-        {
-            var controller = new BellTower.Tray.TrayController(workspace.Paths);
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!controller.IsRunning() && DateTime.UtcNow < deadline)
-            {
-                Thread.Sleep(50);
-            }
-
-            if (controller.IsRunning())
-            {
-                controller.RequestExit();
-            }
-
-            while (controller.IsRunning() && DateTime.UtcNow < deadline)
-            {
-                Thread.Sleep(50);
-            }
-        }
+        string[] provider = namedProvider ? ["--provider", "codex"] : ["codex"];
+        var result = Run(workspace, null, ["launch", .. provider, "--executable", "powershell.exe", "--name", "Bell Tower name", "--role", "PM", "--silent", "--",
+            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, .. forwarded]);
+        Assert.True(result.Code == 0, result.Error + result.Output);
+        Assert.Empty(result.Error);
+        using var report = JsonDocument.Parse(result.Output);
+        Assert.Equal(forwarded, report.RootElement.GetProperty("arguments").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal("Bell Tower name", report.RootElement.GetProperty("name").GetString());
+        // --role is deprecated: accepted for existing scripts, ignored, and never exported to the agent.
+        Assert.True(string.IsNullOrEmpty(report.RootElement.GetProperty("role").GetString()));
+        Assert.Equal("1", report.RootElement.GetProperty("dedicated").GetString());
+        var attachment = Directory.GetFiles(workspace.Paths.Attachments).Single();
+        Assert.NotNull(AtomicFile.Read<Attachment>(attachment)!.EndedAt);
     }
 
     private static string Executable
@@ -121,6 +99,7 @@ public sealed class CliTests
         }
 
         info.Environment.Remove("BELLTOWER_ATTACHMENT");
+        StandIns.ScrubEnvironment(info, workspace);
         using var process = Process.Start(info)!;
         if (input is not null)
         {
@@ -211,40 +190,81 @@ public sealed class CliTests
     {
         using var w = new TestWorkspace();
         Assert.Equal(0, Run(w, null, "start", "--silent").Code);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        bool running = false;
+        Assert.True(WaitForTray(w, running: true), "The detached tray did not start.");
+        Assert.Equal(0, Run(w, null, "toggle-voice").Code);
+        Assert.False(new ConfigStore(w.Paths).Read().Voice);
+        Run(w, null, "exit");
+        Assert.True(WaitForTray(w, running: false), "The tray did not stop after exit.");
+    }
+
+    [Fact]
+    public void DisposingAWorkspaceStopsItsDetachedTrayAndSparesASiblingDataDirectory()
+    {
+        using var sibling = new TestWorkspace();
+        var stopped = new TestWorkspace();
+        Process? survivor = null;
+        try
+        {
+            Assert.Equal(0, Run(stopped, null, "start", "--silent").Code);
+            Assert.True(WaitForTray(stopped, running: true), "The detached tray did not start.");
+            // A stand-in bell-tower image whose data dir shares the stopped workspace's data dir as a path prefix; cmd /k stays alive on stdin.
+            var image = StandIns.CopyImage(sibling, "bell-tower");
+            var start = new ProcessStartInfo(image) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
+            foreach (var argument in new[] { "/k", "--data-dir", stopped.Paths.Root + "-sibling" })
+            {
+                start.ArgumentList.Add(argument);
+            }
+            StandIns.ScrubEnvironment(start, sibling);
+            survivor = Process.Start(start)!;
+            var stoppedRoot = stopped.Paths.Root;
+            stopped.Dispose();
+            Assert.DoesNotContain(Process.GetProcessesByName("bell-tower"), process => Names(process, stoppedRoot));
+            Assert.False(survivor.HasExited);
+        }
+        finally
+        {
+            if (Directory.Exists(stopped.Paths.Root))
+            {
+                stopped.Dispose();
+            }
+            if (survivor is { HasExited: false })
+            {
+                survivor.Kill(entireProcessTree: true);
+                survivor.WaitForExit();
+            }
+            survivor?.Dispose();
+        }
+    }
+
+    private static bool Names(Process process, string dataDirectory)
+    {
+        using (process)
+        {
+            try
+            {
+                return ProcessProbe.CommandLine(process.Id) is { } line && WindowsCommandLine.Parse(line).Contains(dataDirectory, StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static bool WaitForTray(TestWorkspace workspace, bool running)
+    {
+        var deadline = DateTime.UtcNow + StandIns.Deadline;
         while (DateTime.UtcNow < deadline)
         {
-            using var report = JsonDocument.Parse(Run(w, null, "doctor").Output);
-            if (report.RootElement.GetProperty("trayRunning").GetBoolean())
+            using var report = JsonDocument.Parse(Run(workspace, null, "doctor").Output);
+            if (report.RootElement.GetProperty("trayRunning").GetBoolean() == running)
             {
-                running = true;
-                break;
+                return true;
             }
 
             Thread.Sleep(50);
         }
-
-        try
-        {
-            Assert.True(running);
-            Assert.Equal(0, Run(w, null, "toggle-voice").Code);
-            Assert.False(new ConfigStore(w.Paths).Read().Voice);
-        }
-        finally
-        {
-            Run(w, null, "exit");
-            while (DateTime.UtcNow < deadline)
-            {
-                using var report = JsonDocument.Parse(Run(w, null, "doctor").Output);
-                if (!report.RootElement.GetProperty("trayRunning").GetBoolean())
-                {
-                    break;
-                }
-
-                Thread.Sleep(50);
-            }
-        }
+        return false;
     }
 
     [Fact]

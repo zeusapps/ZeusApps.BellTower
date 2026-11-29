@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Providers;
+using BellTower.Tests.Testing;
 using Xunit;
 
 namespace BellTower.Tests.Providers;
@@ -12,7 +13,11 @@ namespace BellTower.Tests.Providers;
 /// </summary>
 public sealed class CodexSharedAccessTests : IDisposable
 {
+    // Success and non-timeout failures get the full deadline. Quick is for tests that end in a Timeout; Bounded for a Timeout
+    // followed by a success in the same test, so the success keeps a few seconds.
+    private static readonly CodexTransportBudget Patient = new(StandIns.Deadline, StandIns.Deadline, StandIns.Deadline);
     private static readonly CodexTransportBudget Quick = new(TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(400));
+    private static readonly CodexTransportBudget Bounded = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
     private const string BackendLine = "codex app-server --listen unix:// --managed-daemon";
     private readonly List<string> roots = [];
     private readonly List<CodexStandInServer> servers = [];
@@ -84,7 +89,7 @@ public sealed class CodexSharedAccessTests : IDisposable
     {
         var home = Home();
         var server = Serve(home);
-        var access = new CodexSharedAccess(null, Quick, Check(elevated: true), _ => Environment.ProcessId);
+        var access = new CodexSharedAccess(null, Patient, Check(elevated: true), _ => Environment.ProcessId);
         var exception = await Assert.ThrowsAsync<CodexTransportException>(() => access.OpenAsync(home, CancellationToken.None));
         Assert.Equal(CodexTransportFailure.ElevatedPeer, exception.Failure);
         Assert.Empty(server.RecordedMethods());
@@ -96,7 +101,7 @@ public sealed class CodexSharedAccessTests : IDisposable
     {
         var home = Home();
         Serve(home);
-        var (connection, _, backend) = await new CodexSharedAccess(null, Quick, Check(), _ => Environment.ProcessId).OpenAsync(home, CancellationToken.None);
+        var (connection, _, backend) = await new CodexSharedAccess(null, Patient, Check(), _ => Environment.ProcessId).OpenAsync(home, CancellationToken.None);
         connection.Dispose();
         Assert.Equal(Environment.ProcessId, backend.Pid);
     }
@@ -148,7 +153,9 @@ public sealed class CodexSharedAccessTests : IDisposable
     {
         var home = Home();
         Serve(home, behavior);
-        var (connection, _, _) = await new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
+        // Only the row that ends in a Timeout needs a short read budget.
+        var read = expected == CodexTransportFailure.Timeout ? Quick.Read : Patient.Read;
+        var (connection, _, _) = await new CodexSharedAccess(null, new(Patient.Connect, Patient.Handshake, read), CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
         using (connection)
         {
             var exception = await Assert.ThrowsAsync<CodexTransportException>(() => connection.ReadNameAsync("one", CancellationToken.None));
@@ -178,7 +185,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         var variants = new[] { home, home.ToUpperInvariant(), home + Path.DirectorySeparatorChar, home.ToUpperInvariant() + Path.DirectorySeparatorChar };
         Assert.Single(variants.Select(CodexSharedEndpoint.HomeKey).Distinct());
         var now = DateTimeOffset.UtcNow;
-        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Quick, CodexBackendCheck.Accepting());
+        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Patient, CodexBackendCheck.Accepting());
         await Assert.ThrowsAsync<CodexTransportException>(() => access.OpenAsync(variants[0], CancellationToken.None));
         foreach (var variant in variants.Skip(1))
         {
@@ -195,7 +202,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         Serve(home);
         using var other = ChildListener.Start(Path.Combine(Home(), "app-server-control", "app-server-control.sock"));
         var peer = Environment.ProcessId;
-        var access = new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting(), _ => peer);
+        var access = new CodexSharedAccess(null, Patient, CodexBackendCheck.Accepting(), _ => peer);
         var (one, first, _) = await access.OpenAsync(home, CancellationToken.None);
         one.Dispose();
         Assert.False(first);
@@ -221,7 +228,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         var home = Home();
         var server = Serve(home);
         server.Threads["one"] = Root;
-        var (connection, _, _) = await new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
+        var (connection, _, _) = await new CodexSharedAccess(null, Patient, CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
         using (connection)
         {
             Assert.Equal("Title", await connection.ReadNameAsync("one", CancellationToken.None));
@@ -245,7 +252,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         var home = Home();
         var server = Serve(home);
         server.Threads["one"] = thread;
-        var (connection, _, _) = await new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
+        var (connection, _, _) = await new CodexSharedAccess(null, Patient, CodexBackendCheck.Accepting()).OpenAsync(home, CancellationToken.None);
         using (connection)
         {
             var exception = await Assert.ThrowsAsync<CodexTransportException>(() => connection.ReadNameAsync("one", CancellationToken.None));
@@ -259,7 +266,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         var home = Home();
         var server = Serve(home, CodexStandInServer.Behavior.Silent);
         var now = DateTimeOffset.UtcNow;
-        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Quick, CodexBackendCheck.Accepting());
+        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Bounded, CodexBackendCheck.Accepting());
         var opens = Enumerable.Range(0, 4).Select(_ => Task.Run(() => access.OpenAsync(home, CancellationToken.None))).ToArray();
         foreach (var open in opens)
         {
@@ -309,7 +316,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         now = now.AddSeconds(3);
         // A starts in the expired window and stays silent while the others run.
         var a = Task.Run(() => access.OpenAsync(home, CancellationToken.None));
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow + StandIns.Deadline;
         while (server.Received < 2 && DateTime.UtcNow < deadline)
         {
             await Task.Delay(10);
@@ -338,7 +345,7 @@ public sealed class CodexSharedAccessTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1)), CodexBackendCheck.Accepting());
         var slow = Task.Run(() => access.OpenAsync(home, CancellationToken.None));
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow + StandIns.Deadline;
         while (server.Received < 1 && DateTime.UtcNow < deadline)
         {
             await Task.Delay(10);

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using BellTower.Core;
 using BellTower.IO;
 using BellTower.Setup;
 using BellTower.Tests.Testing;
@@ -38,7 +39,7 @@ public sealed class PowerShellModuleTests
             $details = @{ pid = $PID; shell = $env:BELLTOWER_SHELL_PID; name = $env:BELLTOWER_NAME; role = $env:BELLTOWER_ROLE; dedicated = $env:BELLTOWER_DEDICATED; arguments = $savedArguments; cwd = (Get-Location).Path }
             [IO.File]::WriteAllText($SnapshotPath + '.tmp', ($details | ConvertTo-Json -Compress))
             Move-Item -LiteralPath ($SnapshotPath + '.tmp') -Destination $SnapshotPath
-            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            $deadline = [DateTime]::UtcNow.AddSeconds({{StandIns.Deadline.TotalSeconds}})
             while (!(Test-Path -LiteralPath $ReleasePath) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
             exit 7
             """;
@@ -77,15 +78,14 @@ public sealed class PowerShellModuleTests
         {
             start.ArgumentList.Add(argument);
         }
+        StandIns.ScrubEnvironment(start, workspace);
         start.Environment["BELLTOWER_NAME"] = "outer value";
-        start.Environment.Remove("TERM_PROGRAM");
-        start.Environment.Remove("WT_SESSION");
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(10);
+            var deadline = DateTime.UtcNow + StandIns.Deadline;
             string? snapshotText = null;
             while (snapshotText is null && !process.HasExited && DateTime.UtcNow < deadline)
             {
@@ -120,14 +120,33 @@ public sealed class PowerShellModuleTests
             string[] expectedArguments = provider == "codex" ? ["--no-daemon", "two words", "--flag"] : ["two words", "--flag"];
             Assert.Equal(expectedArguments, agent.RootElement.GetProperty("arguments").EnumerateArray().Select(value => value.GetString()));
             File.WriteAllText(release, "exit");
-            Assert.True(process.WaitForExit(10000));
+            Assert.True(process.WaitForExit((int)StandIns.Deadline.TotalMilliseconds));
             var errors = await error;
             Assert.True(string.IsNullOrEmpty(errors), errors);
             using var result = JsonDocument.Parse(await output);
             Assert.Equal(7, result.RootElement.GetProperty("code").GetInt32());
             Assert.Equal("outer value", result.RootElement.GetProperty("restored").GetString());
             Assert.True(result.RootElement.GetProperty("directoryRestored").GetBoolean());
-            var finalState = new StateStore(workspace.Paths).Drain();
+            // The tray this launch started holds the state lock while it starts up, so wait for it and retry a busy lock.
+            var tray = new TrayController(workspace.Paths);
+            var stateDeadline = DateTime.UtcNow + StandIns.Deadline;
+            while (!tray.IsRunning() && DateTime.UtcNow < stateDeadline)
+            {
+                await Task.Delay(50);
+            }
+            AppState finalState;
+            while (true)
+            {
+                try
+                {
+                    finalState = new StateStore(workspace.Paths).Drain();
+                    break;
+                }
+                catch (IOException) when (DateTime.UtcNow < stateDeadline)
+                {
+                    await Task.Delay(50);
+                }
+            }
             Assert.True(finalState.Sessions.ContainsKey(provider + ":native-test"),
                 (File.Exists(Path.Combine(workspace.Paths.Root, "bell-tower.log")) ? File.ReadAllText(Path.Combine(workspace.Paths.Root, "bell-tower.log")) : "no log"));
             Assert.True(finalState.Sessions[provider + ":native-test"].Ended);
@@ -136,19 +155,9 @@ public sealed class PowerShellModuleTests
         finally
         {
             File.WriteAllText(release, "exit");
-            if (!process.HasExited && !process.WaitForExit(12000))
+            if (!process.HasExited && !process.WaitForExit((int)StandIns.Deadline.TotalMilliseconds))
             {
                 process.Kill(entireProcessTree: true);
-            }
-            var tray = new TrayController(workspace.Paths);
-            if (tray.IsRunning())
-            {
-                tray.RequestExit();
-            }
-            var deadline = DateTime.UtcNow.AddSeconds(3);
-            while (tray.IsRunning() && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(50);
             }
         }
     }

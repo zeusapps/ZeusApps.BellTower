@@ -92,11 +92,11 @@ public sealed class CodexNameTests
         var session = Prepare(workspace, "one", "First");
         var names = new Names();
         var service = new CodexNameService(workspace.Paths, Connect(names));
-        service.Sync(session);
-        service.Sync(session);
+        service.Sync(session, new GitContext());
+        service.Sync(session, new GitContext());
         Assert.Equal(1, names.Writes);
         new IdentityStore(workspace.Paths).Update(session.Key, workspace.Root, value => { value.ManualName = "Second"; return true; });
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal(2, names.Writes);
         var identity = new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root);
         Assert.Equal("Second", identity.NativeLastName);
@@ -109,14 +109,14 @@ public sealed class CodexNameTests
         using var workspace = new TestWorkspace();
         var session = Prepare(workspace, "one", "Saved title");
         var names = new Names();
-        new CodexNameService(workspace.Paths, Connect(names)).Sync(session);
+        new CodexNameService(workspace.Paths, Connect(names)).Sync(session, new GitContext());
         var palette = new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root).Palette;
         new CodexRuntimeStore(workspace.Paths).Stop(session.AttachmentId);
         var resumed = Prepare(workspace, "one", "Stale launch title", 12346, "resumed-attachment-one");
         // The replacement server reads the same durable native thread name.
         names.Values[("ws://127.0.0.1:12346", "one")] = "Saved title";
         var restartedService = new CodexNameService(workspace.Paths, Connect(names));
-        restartedService.Sync(resumed);
+        restartedService.Sync(resumed, new GitContext());
         Assert.Equal(1, names.Writes);
         var restored = new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root);
         Assert.True(restored.NativeSyncEnabled);
@@ -129,7 +129,7 @@ public sealed class CodexNameTests
             ChangeOrigin.Pin(value, "next-change");
             return true;
         });
-        restartedService.Sync(resumed);
+        restartedService.Sync(resumed, new GitContext());
         Assert.Equal("next-change", names.Values[("ws://127.0.0.1:12346", "one")]);
         Assert.Equal(2, names.Writes);
     }
@@ -141,16 +141,16 @@ public sealed class CodexNameTests
         var session = Prepare(workspace, "one", "Managed");
         var names = new Names();
         var service = new CodexNameService(workspace.Paths, Connect(names));
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         names.Values[("ws://127.0.0.1:12345", "one")] = "Native manual";
-        service.Sync(session);
-        service.Sync(session);
+        service.Sync(session, new GitContext());
+        service.Sync(session, new GitContext());
         Assert.Equal(1, names.Writes);
         var identity = new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root);
         Assert.False(identity.NativeSyncEnabled);
         Assert.StartsWith("paused:", identity.NativeSyncStatus);
         service.SetEnabled(session, true);
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal(2, names.Writes);
         Assert.Equal("Managed", names.Values[("ws://127.0.0.1:12345", "one")]);
     }
@@ -163,10 +163,10 @@ public sealed class CodexNameTests
         var names = new Names();
         names.Values[("ws://127.0.0.1:12345", "one")] = "Saved name";
         var service = new CodexNameService(workspace.Paths, Connect(names));
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal(0, names.Writes);
         service.SetEnabled(session, false);
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal("disabled", new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root).NativeSyncStatus);
     }
 
@@ -178,8 +178,8 @@ public sealed class CodexNameTests
         var two = Prepare(workspace, "two", "Second", 12346);
         var names = new Names();
         var service = new CodexNameService(workspace.Paths, Connect(names));
-        service.Sync(one);
-        service.Sync(two);
+        service.Sync(one, new GitContext());
+        service.Sync(two, new GitContext());
         Assert.Equal("First", names.Values[("ws://127.0.0.1:12345", "one")]);
         Assert.Equal("Second", names.Values[("ws://127.0.0.1:12346", "two")]);
         Assert.Equal(2, names.Values.Count);
@@ -201,10 +201,10 @@ public sealed class CodexNameTests
         var before = Json.Encode(states.Drain());
         var names = new Names { Fail = true };
         var service = new CodexNameService(workspace.Paths, Connect(names));
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal("unavailable: native metadata connection failed", new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root).NativeSyncStatus);
         new CodexRuntimeStore(workspace.Paths).Stop(session.AttachmentId);
-        service.Sync(session);
+        service.Sync(session, new GitContext());
         Assert.Equal("unavailable: no verified dedicated runtime", new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root).NativeSyncStatus);
         Assert.Equal(before, Json.Encode(states.Read()));
         Assert.Equal(0, names.Writes);

@@ -26,12 +26,25 @@ internal static class StandIns
     // cmd.exe strips the outer quotes of a /s /c command, so the whole command is wrapped in one more pair.
     public static string Under(string arguments, string command) => $"{arguments} /s /c \"{command}\"";
 
-    // Removes the Bell Tower and terminal variables a stand-in must not inherit from the test host.
-    public static void ScrubEnvironment(ProcessStartInfo start)
+    // Removes the Bell Tower and terminal variables a stand-in must not inherit from the test host, and points both provider
+    // homes (Claude Code and Codex) into the workspace unless the caller already set them.
+    public static void ScrubEnvironment(ProcessStartInfo start, TestWorkspace workspace)
     {
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("BELLTOWER_", StringComparison.Ordinal) || key is "WT_SESSION" or "TERM_PROGRAM").ToArray())
         {
             start.Environment.Remove(key);
+        }
+
+        IsolateHome(start, "CLAUDE_CONFIG_DIR", Path.Combine(workspace.Root, "home", ".claude"));
+        IsolateHome(start, "CODEX_HOME", Path.Combine(workspace.Root, "home", ".codex"));
+    }
+
+    // A value that differs from the one inherited from the test host was set by the caller and stays.
+    private static void IsolateHome(ProcessStartInfo start, string name, string path)
+    {
+        if (!start.Environment.TryGetValue(name, out var current) || current == Environment.GetEnvironmentVariable(name))
+        {
+            start.Environment[name] = path;
         }
     }
 

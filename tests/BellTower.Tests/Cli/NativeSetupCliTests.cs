@@ -68,6 +68,7 @@ public sealed class NativeSetupCliTests
             start.ArgumentList.Add(argument);
         }
 
+        StandIns.ScrubEnvironment(start, workspace);
         using var process = Process.Start(start)!;
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync();

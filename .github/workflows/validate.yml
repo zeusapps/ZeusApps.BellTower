@@ -32,8 +32,7 @@ jobs:
       - name: Build
         run: dotnet build -c Release --no-restore
       - name: .NET tests
-        shell: pwsh
-        run: ./scripts/test-with-retry.ps1
+        run: dotnet test -c Release --no-build --no-restore
       - name: VS Code bridge tests
         run: node --test vscode/service.test.js vscode/focus.test.js
       - name: Formatting

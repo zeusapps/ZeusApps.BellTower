@@ -23,7 +23,7 @@ public sealed class IdentityControlCliTests
         info.ArgumentList.Add(workspace.Paths.Root);
         foreach (var argument in args)
         { info.ArgumentList.Add(argument); }
-        info.Environment.Remove("BELLTOWER_ATTACHMENT");
+        StandIns.ScrubEnvironment(info, workspace);
         using var process = Process.Start(info)!;
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync();

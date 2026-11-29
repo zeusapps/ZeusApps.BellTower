@@ -372,7 +372,8 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         service.Sync(session, new GitContext());
         Assert.Equal("unavailable: shared backend did not answer in time", Identity(session).NativeSyncStatus);
         Assert.Equal(1, access.Failures(home));
-        Assert.Equal(1, server.Accepted);
+        // The stand-in counts an accept on its own thread, which can lag the client's timeout under load.
+        Assert.True(SpinWait.SpinUntil(() => server.Accepted == 1, StandIns.Deadline));
         service.Sync(session, new GitContext());
         Assert.Equal(1, server.Accepted);
         Assert.Equal("unavailable: shared backend did not answer in time", Identity(session).NativeSyncStatus);

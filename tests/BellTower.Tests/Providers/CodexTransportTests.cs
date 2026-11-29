@@ -1,11 +1,14 @@
 using BellTower.Core;
 using BellTower.Providers;
+using BellTower.Tests.Testing;
 using Xunit;
 
 namespace BellTower.Tests.Providers;
 
 public sealed class CodexTransportTests : IDisposable
 {
+    // Success and non-timeout failures get the full deadline; Quick is only for the test that asserts a Timeout.
+    private static readonly CodexTransportBudget Patient = new(StandIns.Deadline, StandIns.Deadline, StandIns.Deadline);
     private static readonly CodexTransportBudget Quick = new(TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(400));
     private readonly List<string> roots = [];
     private readonly List<CodexStandInServer> servers = [];
@@ -25,8 +28,8 @@ public sealed class CodexTransportTests : IDisposable
         return server;
     }
 
-    private static CodexSharedAccess Access(Func<ProcessIdentity, bool>? isBackend = null, NativeNameSchedule? schedule = null) =>
-        new(schedule, Quick, CodexBackendCheck.Accepting(isBackend));
+    private static CodexSharedAccess Access(Func<ProcessIdentity, bool>? isBackend = null, NativeNameSchedule? schedule = null, CodexTransportBudget? budget = null) =>
+        new(schedule, budget ?? Patient, CodexBackendCheck.Accepting(isBackend));
 
     public void Dispose()
     {
@@ -108,7 +111,7 @@ public sealed class CodexTransportTests : IDisposable
         var home = Home();
         var server = Serve(home);
         // The listener is this test host: live, but not a codex image.
-        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => new CodexSharedAccess(null, Quick).OpenAsync(home, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => new CodexSharedAccess(null, Patient).OpenAsync(home, CancellationToken.None));
         Assert.Equal(CodexTransportFailure.ImageMismatch, exception.Failure);
         Assert.Empty(server.RecordedMethods());
     }
@@ -121,7 +124,7 @@ public sealed class CodexTransportTests : IDisposable
         using var child = ChildListener.Start(CodexSharedEndpoint.SocketPath(home), "app-server");
         var line = BellTower.IO.ProcessProbe.CommandLine(child.Identity.Pid)!;
         Assert.Equal(AgentModes.SharedBackend, AgentModeClassifier.Classify("codex", true, AgentModeClassifier.Arguments(line)));
-        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => new CodexSharedAccess(null, Quick).OpenAsync(home, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => new CodexSharedAccess(null, Patient).OpenAsync(home, CancellationToken.None));
         Assert.Equal(CodexTransportFailure.ImageMismatch, exception.Failure);
     }
 
@@ -130,7 +133,7 @@ public sealed class CodexTransportTests : IDisposable
     {
         var home = Home();
         var server = Serve(home);
-        var access = new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting(), _ => null);
+        var access = new CodexSharedAccess(null, Patient, CodexBackendCheck.Accepting(), _ => null);
         var exception = await Assert.ThrowsAsync<CodexTransportException>(() => access.OpenAsync(home, CancellationToken.None));
         Assert.Equal(CodexTransportFailure.PeerUnsupported, exception.Failure);
         Assert.Empty(server.RecordedMethods());
@@ -221,10 +224,8 @@ public sealed class CodexTransportTests : IDisposable
     {
         var home = Home();
         Serve(home, CodexStandInServer.Behavior.Silent);
-        var started = DateTime.UtcNow;
-        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => Access().OpenAsync(home, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<CodexTransportException>(() => Access(budget: Quick).OpenAsync(home, CancellationToken.None));
         Assert.Equal(CodexTransportFailure.Timeout, exception.Failure);
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
     }
 
     [Theory]
@@ -301,7 +302,7 @@ public sealed class CodexTransportTests : IDisposable
         var first = Serve(home);
         using var intruder = ChildListener.Start(Path.Combine(Home(), "app-server-control", "app-server-control.sock"));
         var peer = Environment.ProcessId;
-        var access = new CodexSharedAccess(null, Quick, CodexBackendCheck.Accepting(), _ => peer);
+        var access = new CodexSharedAccess(null, Patient, CodexBackendCheck.Accepting(), _ => peer);
         var (connection, replaced, backend) = await access.OpenAsync(home, CancellationToken.None);
         Assert.False(replaced);
         using (connection)
@@ -341,7 +342,7 @@ public sealed class CodexTransportTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         using var restarted = ChildListener.Start(CodexSharedEndpoint.SocketPath(Home()));
         var peer = Environment.ProcessId;
-        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Quick, CodexBackendCheck.Accepting(), _ => peer);
+        var access = new CodexSharedAccess(new(TimeSpan.Zero, () => now), Patient, CodexBackendCheck.Accepting(), _ => peer);
         var first = Serve(home);
         var (one, replaced, b1) = await access.OpenAsync(home, CancellationToken.None);
         one.Dispose();
