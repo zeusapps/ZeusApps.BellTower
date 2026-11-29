@@ -16,7 +16,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
 
         var preview = setup.Plan(clients, hostBridge: true);
 
@@ -72,7 +72,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         setup.Plan("both", hostBridge: true).Apply(workspace.Paths);
 
@@ -95,7 +95,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", hostBridge: true).Apply(workspace.Paths);
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
 
@@ -119,7 +119,7 @@ public sealed class NativeHostSetupTests
         var fixture = CreateHome(workspace);
         var manifest = Path.Combine(workspace.Paths.Root, "integration.json");
         File.WriteAllText(manifest, """{"commands":{},"statusLines":{},"desktop":{"providers":["claude"],"bridgeInstalled":true}}""");
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
 
         setup.Plan("both", remove: true, hostBridge: true).Apply(workspace.Paths);
 
@@ -134,7 +134,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", hostBridge: true).Apply(workspace.Paths);
         var codeSettings = Path.Combine(fixture, "AppData", "Roaming", "Code", "User", "settings.json");
 
@@ -159,7 +159,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", hostBridge: true).Apply(workspace.Paths);
 
         setup.Plan("claude", remove: true).Apply(workspace.Paths);
@@ -179,7 +179,7 @@ public sealed class NativeHostSetupTests
         var fixture = CreateHome(workspace);
         var codeSettings = Path.Combine(fixture, "AppData", "Roaming", "Code", "User", "settings.json");
         File.WriteAllText(codeSettings, """{"bellTower.executablePath":"C:/Personal/bell-tower.exe","bellTower.dataDirectory":"C:/Personal/data","editor.fontSize":15}""");
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", hostBridge: true).Apply(workspace.Paths);
         var configured = JsonNode.Parse(File.ReadAllText(codeSettings))!;
         Assert.Equal("C:/Programs/Bell Tower/bell-tower.exe", configured["bellTower.executablePath"]!.GetValue<string>());
@@ -259,7 +259,7 @@ public sealed class NativeHostSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = CreateHome(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
 
         var error = Assert.Throws<ArgumentException>(() => setup.Plan("both", desktop: desktop, statusLine: statusLine, hostBridge: true));
 

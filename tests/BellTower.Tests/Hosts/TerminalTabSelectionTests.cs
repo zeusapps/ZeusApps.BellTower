@@ -109,9 +109,9 @@ public sealed class TerminalTabSelectionTests
     private static void SaveNative(TestWorkspace workspace, string provider, string mode)
     {
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
-        var outcome = BellTower.Core.NativeAdoption.Apply(new("attachment", provider, process,
+        var outcome = BellTower.Core.NativeAdoption.Apply(new BellTower.Core.Attachment("attachment", provider, process,
             new("windows-terminal", process, process, 1234, "terminal-session") { ShellSource = "ancestry" }, workspace.Root, DateTimeOffset.UtcNow)
-        { Ownership = "observed" }, "session", mode, BellTower.Providers.AgentModeClassifier.MayShareBackend(provider));
+            .Owned("observed"), "session", mode, BellTower.Providers.AgentModeClassifier.MayShareBackend(provider));
         new AttachmentStore(workspace.Paths).Save(outcome.Attachment);
         ProviderTitleFixture.Apply(workspace.Paths, "claude", "codex");
     }
@@ -153,13 +153,12 @@ public sealed class TerminalTabSelectionTests
         // The record is what the reconcile rule produces for a nested client in a live launch's shell, not a hand-built marker.
         var launcher = new BellTower.Core.ProcessIdentity(process.Pid + 1, process.StartedUtcTicks);
         var launch = new BellTower.Core.Attachment("attachment", provider, launcher, new("windows-terminal", process, process, 1234, "terminal-session") { ShellSource = "launch-env" },
-            workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: true)
-        { Ownership = "managed" };
-        var nested = BellTower.Core.NativeAdoption.Apply(launch with
+            workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: true).Owned("managed");
+        var nested = BellTower.Core.NativeAdoption.Apply((launch with
         {
             Process = process,
             Host = launch.Host with { ShellSource = "ancestry" }
-        }, "session", mode, BellTower.Providers.AgentModeClassifier.MayShareBackend(provider)).Attachment;
+        }).Owned("managed"), "session", mode, BellTower.Providers.AgentModeClassifier.MayShareBackend(provider)).Attachment;
         var reconciled = BellTower.Core.NativeAdoption.Reconcile(nested, launch, "session", _ => true);
         Assert.Equal(BellTower.Core.HostTarget.LaunchShared, reconciled.Host.ShellSource);
         new AttachmentStore(workspace.Paths).Save(reconciled with { Id = "attachment" });

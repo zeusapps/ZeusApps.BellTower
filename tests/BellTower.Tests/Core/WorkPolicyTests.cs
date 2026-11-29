@@ -152,18 +152,17 @@ public sealed class IdentityWriteTests
             source = "startup",
             transcript_path = transcript
         });
-        var ingestor = new HookIngestor(workspace.Paths);
         // Codex documents transcript_path as nullable; null must be tolerated without binding anything.
-        ingestor.Ingest(provider, new StringReader(Start(null)));
+        HookCapture.Deliver(workspace, provider, Start(null));
         var store = new IdentityStore(workspace.Paths);
         Assert.Null(store.Get(provider + ":one", workspace.Root).TranscriptPath);
-        ingestor.Ingest(provider, new StringReader(Start(first)));
+        HookCapture.Deliver(workspace, provider, Start(first));
         var bound = store.Get(provider + ":one", workspace.Root);
         Assert.Equal(first, bound.TranscriptPath);
         store.Update(provider + ":one", workspace.Root, identity => { identity.HistoryOffset = 7; identity.HistoryLength = 9; identity.HistoryFingerprint = "x"; return true; });
-        ingestor.Ingest(provider, new StringReader(Start(first)));
+        HookCapture.Deliver(workspace, provider, Start(first));
         Assert.Equal(9, store.Get(provider + ":one", workspace.Root).HistoryLength);
-        ingestor.Ingest(provider, new StringReader(Start(second)));
+        HookCapture.Deliver(workspace, provider, Start(second));
         var rebound = store.Get(provider + ":one", workspace.Root);
         Assert.Equal(second, rebound.TranscriptPath);
         Assert.Equal(0, rebound.HistoryLength);

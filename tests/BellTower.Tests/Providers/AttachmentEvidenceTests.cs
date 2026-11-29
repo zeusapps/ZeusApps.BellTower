@@ -15,8 +15,7 @@ public sealed class AttachmentEvidenceTests
     private static Attachment Capture(string provider, string id, ProcessIdentity? process = null, AttachmentEvidence? evidence = null, string ownership = "observed") =>
         new(id, provider, process, new("windows-terminal", null, null, 0, "session"), "D:/example", DateTimeOffset.UtcNow.AddMinutes(-1))
         {
-            Ownership = ownership,
-            Evidence = evidence?.Stamped(process)
+            Evidence = (evidence ?? new AttachmentEvidence { LifecycleOwner = AttachmentEvidence.LifecycleFor(ownership, process is not null) }).Stamped(process)
         };
 
     private static string FilePath(TestWorkspace workspace, string id) => Path.Combine(workspace.Paths.Attachments, ContentHash.Compute(id) + ".json");
@@ -24,51 +23,26 @@ public sealed class AttachmentEvidenceTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void RecordsWrittenBeforeEvidenceExistedReadWithConservativeDerivedFacets(string provider)
-    {
-        using var workspace = new TestWorkspace();
-        const string legacy = """
-            {"id":"legacy","provider":"PROVIDER","process":{"pid":12,"startedUtcTicks":34},"host":{"kind":"vscode"},"directory":"D:/example",
-             "registeredAt":"2026-10-01T00:00:00+00:00","health":"verified-live","ownership":"OWNER","futureField":{"kept":true}}
-            """;
-        foreach (var (owner, expected) in new[] { ("managed", LifecycleOwners.BellTower), ("shared-runtime", LifecycleOwners.SharedBackend),
-            ("observed", LifecycleOwners.AgentProcess), ("unverified", LifecycleOwners.Unknown) })
-        {
-            var attachment = Json.Decode<Attachment>(legacy.Replace("PROVIDER", provider).Replace("OWNER", owner));
-            Assert.Null(attachment.Evidence);
-            var evidence = AttachmentEvidence.Of(attachment);
-            Assert.Equal(expected, evidence.LifecycleOwner);
-            Assert.Equal(AgentModes.Unknown, evidence.Mode);
-            Assert.Equal(EvidenceStatus.Unverified, evidence.ConversationHealth);
-            Assert.Equal(EvidenceStatus.None, evidence.RuntimeAccess.Access);
-            Assert.Equal(EvidenceStatus.Unverified, evidence.TerminalBinding.Binding);
-            Assert.True(attachment.AdditionalData!.ContainsKey("futureField"));
-        }
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void UnknownFieldsAtEveryLevelSurviveAdoptionAndTheEvidenceRoundTrips(string provider)
+    public void AnEstablishedModeBindingAccessAndOwnerSurviveAdoption(string provider)
     {
         using var workspace = new TestWorkspace();
         var at = DateTimeOffset.UtcNow;
         var store = new AttachmentStore(workspace.Paths);
-        var stored = Json.Decode<Attachment>("""
-            {"id":"kept","provider":"PROVIDER","host":{"kind":"vscode","hostFuture":1},"directory":"D:/example","registeredAt":"REGISTERED",
-             "ownership":"observed","topFuture":"x",
-             "evidence":{"mode":"future-mode","conversationHealth":"hook-observed","runtime":{"access":"observer","source":"future","runtimeFuture":true},
-             "terminal":{"binding":"verified","source":"host-bridge","terminalFuture":2},"lifecycleOwner":"agent-process","evidenceFuture":[1]}}
-            """.Replace("PROVIDER", provider).Replace("REGISTERED", at.AddMinutes(-5).ToString("O")));
+        var stored = new Attachment("kept", provider, null, new("vscode"), "D:/example", at.AddMinutes(-5))
+        {
+            Evidence = new()
+            {
+                Mode = "future-mode",
+                ConversationHealth = EvidenceStatus.HookObserved,
+                Runtime = new() { Access = "observer", Source = "future" },
+                Terminal = new() { Binding = "verified", Source = "host-bridge" },
+                LifecycleOwner = LifecycleOwners.AgentProcess
+            }
+        };
         store.Save(stored);
 
         var adopted = store.Adopt(Capture(provider, "kept", evidence: new() { Mode = AgentModes.EmbeddedRuntime, LifecycleOwner = LifecycleOwners.SharedBackend }), at);
 
-        var text = File.ReadAllText(FilePath(workspace, "kept"));
-        foreach (var future in new[] { "topFuture", "hostFuture", "runtimeFuture", "terminalFuture", "evidenceFuture" })
-        {
-            Assert.Contains(future, text);
-        }
         var evidence = adopted.Evidence!;
         // An established mode, binding, access and owner are not rewritten by a later hook.
         Assert.Equal("future-mode", evidence.Mode);
@@ -82,7 +56,7 @@ public sealed class AttachmentEvidenceTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void ALegacyManagedRecordKeepsItsOwnerAndLearnsTheModeFromTheFirstHook(string provider)
+    public void AManagedRecordKeepsItsOwnerAndLearnsTheModeFromTheFirstHook(string provider)
     {
         using var workspace = new TestWorkspace();
         var store = new AttachmentStore(workspace.Paths);
@@ -154,7 +128,7 @@ public sealed class AttachmentEvidenceTests
         var store = new AttachmentStore(workspace.Paths);
         store.Adopt(attachment, DateTimeOffset.UtcNow.AddMinutes(-2));
         var at = DateTimeOffset.UtcNow.AddMinutes(-1);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission(at) with { Provider = provider, AttachmentId = "steady", SessionId = "steady-session" });
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission(at) with { Provider = provider, AttachmentId = "steady", SessionId = "steady-session" });
         var key = provider + ":steady-session";
         var identity = new IdentityStore(workspace.Paths).Get(key, "D:/example");
         var palette = identity.Palette;

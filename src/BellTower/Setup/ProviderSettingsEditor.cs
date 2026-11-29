@@ -21,7 +21,7 @@ public sealed class ProviderSettingsEditor(HookCommandBuilder commands)
 
         hooks ??= new JsonObject();
         document["hooks"] = hooks;
-        var command = commands.Build("event", provider);
+        var command = remove ? "" : commands.Hook(provider);
         var previousCommands = previous.Commands.GetValueOrDefault(path) ?? [];
         var retained = new List<OwnedHook>();
         var blocked = RemoveOwnedHooks(hooks, previousCommands.ToHashSet(StringComparer.Ordinal),
@@ -129,11 +129,11 @@ public sealed class ProviderSettingsEditor(HookCommandBuilder commands)
             }
 
             var handler = new JsonObject { ["type"] = "command", ["command"] = command, ["timeout"] = 3 };
-            if (commands.Fast && eventName != "SessionEnd")
+            if (eventName != "SessionEnd")
             {
                 handler["async"] = true;
             }
-            if (commands.Fast && provider == "claude")
+            if (provider == "claude")
             {
                 handler["shell"] = "bash";
             }

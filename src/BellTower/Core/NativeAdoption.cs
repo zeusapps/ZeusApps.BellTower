@@ -170,7 +170,6 @@ public static class NativeAdoption
             Host = candidate.Host,
             ManagedTitle = candidate.ManagedTitle,
             ManagedBackground = candidate.ManagedBackground,
-            Ownership = "managed",
             Evidence = evidence with
             {
                 Candidate = null,
@@ -188,7 +187,6 @@ public static class NativeAdoption
         Host = new("unknown"),
         ManagedTitle = false,
         ManagedBackground = false,
-        Ownership = "shared-runtime",
         Evidence = new() { Mode = mode, LifecycleOwner = LifecycleOwners.SharedBackend }
     };
 
@@ -241,7 +239,6 @@ public static class NativeAdoption
             return captured with
             {
                 Id = OwnId(captured.Provider, agent),
-                Ownership = "observed",
                 Host = host,
                 ManagedTitle = false,
                 ManagedBackground = false,

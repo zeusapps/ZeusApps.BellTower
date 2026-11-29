@@ -21,7 +21,7 @@ public sealed class DesktopSetupTests
         code.AddTo(initialSettings);
         new SetupPlan(initialSettings).Apply(workspace.Paths);
 
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         Assert.Equal("${sequence}", Read(fixture.Code)["terminal.integrated.tabs.title"]!.GetValue<string>());
 
@@ -37,7 +37,7 @@ public sealed class DesktopSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
 
         var code = new JsonSettingsFile(fixture.Code);
@@ -58,7 +58,7 @@ public sealed class DesktopSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("codex", desktop: true).Apply(workspace.Paths);
         var settings = new JsonSettingsFile(fixture.Code);
         var profiles = settings.Root["terminal.integrated.profiles.windows"]!.DeepClone().AsObject();
@@ -126,7 +126,7 @@ public sealed class DesktopSetupTests
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
         var original = File.ReadAllText(fixture.Code);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         var plan = setup.Plan("both", desktop: true);
         Assert.Equal(original, File.ReadAllText(fixture.Code));
         Assert.False(File.Exists(Path.Combine(fixture.Home, "Documents", "PowerShell", "profile.ps1")));
@@ -161,7 +161,7 @@ public sealed class DesktopSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         var profile = Path.Combine(fixture.Home, "Documents", "PowerShell", "profile.ps1");
@@ -190,7 +190,7 @@ public sealed class DesktopSetupTests
     {
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         setup.Plan("both", desktop: true).Apply(workspace.Paths);
         setup.Plan("claude", remove: true).Apply(workspace.Paths);
         var module = File.ReadAllText(Path.Combine(workspace.Paths.Root, "shell", "BellTower.psm1"));
@@ -206,7 +206,7 @@ public sealed class DesktopSetupTests
         using var workspace = new TestWorkspace();
         var fixture = Prepare(workspace);
         File.WriteAllText(fixture.Code, """{"terminal.integrated.profiles.windows":{"Codex":{"path":"unrelated.exe"}}}""");
-        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home);
+        var setup = new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", fixture.Home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" };
         Assert.Throws<InvalidOperationException>(() => setup.Plan("both", desktop: true));
         Assert.False(File.Exists(Path.Combine(fixture.Home, ".claude", "settings.json")));
     }

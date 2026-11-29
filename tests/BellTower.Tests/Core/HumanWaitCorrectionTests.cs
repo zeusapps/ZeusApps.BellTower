@@ -44,7 +44,7 @@ public sealed class HumanWaitCorrectionTests
     public void RuntimeApprovalScopeIncludesCanonicalCandidateMembership()
     {
         var since = DateTimeOffset.UtcNow;
-        var both = new WaitState(AttentionReason.Permission, since, null, "private-fingerprint", ["candidate-secret-alpha", "candidate-secret-beta"], Id(1));
+        var both = new WaitState(AttentionReason.Permission, since, null, "private-fingerprint", Id(1), ["candidate-secret-alpha", "candidate-secret-beta"]);
         var reversed = both with { Candidates = ["candidate-secret-beta", "candidate-secret-alpha"] };
         var narrowed = both with { Candidates = ["candidate-secret-beta"] };
 
@@ -57,35 +57,23 @@ public sealed class HumanWaitCorrectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CodexAutoApprovedNewRequestCannotReannounceAnOlderWait(bool causal)
+    public void CodexContinuingPositiveRuntimeStatusIsNotCreditedToANewerRequest(bool causal)
     {
         var start = DateTimeOffset.UtcNow;
         var state = new AppState();
-        var policy = new AlertPolicy(start);
         SessionReducer.Apply(state, Observe("codex", EventKind.Permission, start.AddMinutes(-1), 1, causal, "old", "old-print"));
         SessionReducer.Apply(state, RuntimeConfirmation(start.AddSeconds(-55), 2, causal, Id(1)));
         var session = Session(state, "codex");
         session.NativePermissionPending = true;
         session.NativePermissionSince = start.AddSeconds(-55);
-        Assert.Equal(HumanConfirmation.Confirmed, Assert.Single(session.Waits).Confirmation);
-        Assert.Empty(policy.Collect([session], start, false));
         var episode = session.Episode;
         SessionReducer.Apply(state, Observe("codex", EventKind.Permission, start.AddSeconds(1), 3, causal, "new", "new-print"));
-        session = Session(state, "codex");
-        Assert.Equal(episode, session.Episode);
         // The pump's next publication (the oldest provisional request is now the new one) while the runtime still reports pending:
         // a continuing positive status is the older wait's evidence and is not credited to the newer request.
         SessionReducer.Apply(state, RuntimeConfirmation(start.AddSeconds(2), 9, causal, Id(1), Id(3)));
         session = Session(state, "codex");
         Assert.Equal(episode, session.Episode);
         Assert.Equal(HumanConfirmation.Provisional, session.Waits.Single(wait => wait.OperationId == "new").Confirmation);
-        Assert.Empty(policy.Collect([session], start.AddSeconds(30), false));
-        SessionReducer.Apply(state, Observe("codex", EventKind.ToolEnd, start.AddSeconds(31), 4, causal, "new", "new-print"));
-        session = Session(state, "codex");
-        Assert.Equal(episode, session.Episode);
-        Assert.True(session.RequiresAttention(start.AddSeconds(32)));
-        Assert.Single(session.Waits);
-        Assert.Empty(policy.Collect([session], start.AddSeconds(32), false));
     }
 
     [Theory]
@@ -329,7 +317,7 @@ public sealed class HumanWaitCorrectionTests
         Assert.False(session.RequiresAttention(start.AddMinutes(10)));
         Assert.Null(session.Reason);
         Assert.Empty(policy.Collect([session], start.AddMinutes(10), false));
-        Assert.NotEqual(HumanConfirmation.Confirmed, session.EffectiveConfirmation(Assert.Single(session.Waits)));
+        Assert.NotEqual(HumanConfirmation.Confirmed, Assert.Single(session.Waits).Confirmation);
     }
 
     [Theory]
@@ -497,7 +485,7 @@ public sealed class HumanWaitCorrectionTests
         Assert.True(session.PossiblyWaiting(start.AddSeconds(15)));
         Assert.False(session.RequiresAttention(start.AddMinutes(10)));
         Assert.Empty(policy.Collect([session], start.AddMinutes(10), false));
-        Assert.NotEqual(HumanConfirmation.Confirmed, session.EffectiveConfirmation(Assert.Single(session.Waits)));
+        Assert.NotEqual(HumanConfirmation.Confirmed, Assert.Single(session.Waits).Confirmation);
 
         // A prompt observed in the session shows the signal works: the next request gets no unverified chip.
         var other = new AppState();

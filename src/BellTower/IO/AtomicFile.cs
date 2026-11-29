@@ -4,7 +4,7 @@ namespace BellTower.IO;
 
 public static class AtomicFile
 {
-    public static void Write(string path, string content, bool backup = false)
+    public static void Write(string path, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -17,14 +17,7 @@ public static class AtomicFile
                 stream.Flush(true);
             }
 
-            if (backup && File.Exists(path))
-            {
-                File.Replace(temporary, path, path + ".bak", true);
-            }
-            else
-            {
-                File.Move(temporary, path, true);
-            }
+            File.Move(temporary, path, true);
         }
         finally
         {

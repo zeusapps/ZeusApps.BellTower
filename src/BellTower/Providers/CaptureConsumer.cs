@@ -9,7 +9,7 @@ public sealed class CaptureConsumer(DataPaths paths)
     public const int BatchSize = 128;
 
     // Diagnostics evidence is best effort and never affects ingestion.
-    private void RecordEvidence(Observation observation, bool legacyProducer)
+    private void RecordEvidence(Observation observation)
     {
         try
         {
@@ -17,7 +17,6 @@ public sealed class CaptureConsumer(DataPaths paths)
             {
                 ConfirmationEvidence.Record(paths, observation.Provider, ConfirmationEvidence.ClaudeSignal, observation.PermissionMode, DateTimeOffset.UtcNow);
             }
-            ConfirmationEvidence.RecordProducer(paths, observation.Provider, legacyProducer, DateTimeOffset.UtcNow);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -27,7 +26,7 @@ public sealed class CaptureConsumer(DataPaths paths)
     public List<string> Prepare(AppState state)
     {
         var accepted = new List<string>();
-        var inbox = Path.Combine(paths.Root, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(paths.Root, CaptureProtocol.SpoolName);
         if (!Directory.Exists(inbox))
         {
             return accepted;
@@ -54,11 +53,8 @@ public sealed class CaptureConsumer(DataPaths paths)
             state.CaptureReceipts[envelope.Id] = Path.GetFileName(path);
             if (!state.AppliedEvents.Contains(envelope.Id))
             {
-                // A producer older than the human-wait fields is re-derived (permission_prompt shape) and reported by doctor.
-                var legacyProducer = envelope.Observation.AdapterRevision is null;
-                var observation = SessionReducer.Normalize(envelope.Observation with { ProcessedAt = DateTimeOffset.UtcNow });
+                var observation = envelope.Observation with { ProcessedAt = DateTimeOffset.UtcNow };
                 var attachments = new AttachmentStore(paths);
-                // Promotion, the placeholder rule and adoption are shared with the `bell-tower event` path.
                 var adopted = CaptureAdoption.Adopt(attachments, envelope.Attachment, envelope.Dedicated, envelope.Name, envelope.Change,
                     observation.SessionId, observation.At, observation.Kind == EventKind.Register && observation.RegistrationSource == "resume");
                 // An inherited managed identifier that belongs to another live generation, or a process-less capture, is replaced by this client's own.
@@ -74,7 +70,7 @@ public sealed class CaptureConsumer(DataPaths paths)
                 });
                 new OpenSpecSelectionObserver(paths).Observe(envelope);
                 SessionReducer.Apply(state, observation);
-                RecordEvidence(observation, legacyProducer);
+                RecordEvidence(observation);
                 AtomicFile.Write(Path.Combine(paths.Root, observation.Provider + "-observed.json"), IO.Json.Encode(new
                 {
                     At = envelope.IngressAt,

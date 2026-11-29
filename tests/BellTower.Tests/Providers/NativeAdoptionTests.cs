@@ -76,12 +76,9 @@ public sealed class NativeAdoptionTests
     }
 
     internal static Attachment Captured(string provider, ProcessIdentity? agent, string id = "launch-attachment", string ownership = "observed",
-        ProcessIdentity? shell = null, string? shellSource = null) => new(id, provider, agent,
+        ProcessIdentity? shell = null, string? shellSource = null) => new Attachment(id, provider, agent,
         new("windows-terminal", shell, null, 0, "terminal-session") { ShellSource = shellSource }, "D:/example", DateTimeOffset.UtcNow,
-        ManagedTitle: true, ManagedBackground: true)
-        {
-            Ownership = ownership
-        };
+        ManagedTitle: true, ManagedBackground: true).Owned(ownership);
 
     [Theory]
     [InlineData("claude", AgentModes.InteractiveClient)]
@@ -158,7 +155,7 @@ public sealed class NativeAdoptionTests
         var launcher = ProcessProbe.Identify(launcherAgent.Id)!;
         var shell = ProcessProbe.Identify(Environment.ProcessId)!;
         var attachments = new AttachmentStore(workspace.Paths);
-        attachments.Save(Captured(provider, launcher, "launch-attachment", "managed", shell) with { Evidence = AttachmentEvidence.ForManagedLaunch() });
+        attachments.Save(Captured(provider, launcher, "launch-attachment", "managed", shell) with { Evidence = AttachmentEvidence.ForManagedLaunch(launcher) });
         var launchFile = Path.Combine(workspace.Paths.Attachments, BellTower.IO.ContentHash.Compute("launch-attachment") + ".json");
         var before = File.ReadAllBytes(launchFile);
 
@@ -177,30 +174,6 @@ public sealed class NativeAdoptionTests
         Assert.Equal(EvidenceStatus.HookObserved, shared.Evidence.ConversationHealth);
         Assert.Equal(before, File.ReadAllBytes(launchFile));
         Assert.Equal(launcher, attachments.Get("launch-attachment")!.Process);
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void TheLegacyIngestionPathAppliesTheSamePolicyWithoutAWrapperFlag(string provider)
-    {
-        using var workspace = new TestWorkspace();
-        using var agent = DisposableSleeper.Start();
-        var identity = ProcessProbe.Identify(agent.Id)!;
-        var direct = $"{provider}-{identity.Pid}-{identity.StartedUtcTicks}";
-        new HookIngestor(workspace.Paths, (name, directory, session) =>
-            NativeAdoption.Apply(Captured(name, identity, direct), session, AgentModes.EmbeddedRuntime, AgentModeClassifier.MayShareBackend(provider))).Ingest(provider, new StringReader(Start));
-        var attached = new AttachmentStore(workspace.Paths).Get(direct)!;
-        Assert.Equal(identity, attached.Process);
-        Assert.Equal(AgentModes.EmbeddedRuntime, attached.Evidence!.Mode);
-        Assert.Equal(EvidenceStatus.HookObserved, attached.Evidence.ConversationHealth);
-
-        new HookIngestor(workspace.Paths, (name, directory, session) =>
-            NativeAdoption.Apply(Captured(name, identity, "ignored-managed-id", "managed"), session, AgentModes.SharedBackend, AgentModeClassifier.MayShareBackend(provider))).Ingest(provider, new StringReader(Prompt));
-        var shared = new AttachmentStore(workspace.Paths).Get(NativeAdoption.SharedId(provider, "nested-session"))!;
-        Assert.Null(shared.Process);
-        Assert.Null(shared.Host.Shell);
-        Assert.Equal("shared-runtime", shared.Ownership);
     }
 
     [Theory]

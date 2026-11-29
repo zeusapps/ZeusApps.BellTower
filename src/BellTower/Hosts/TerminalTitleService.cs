@@ -26,7 +26,6 @@ public sealed class TerminalTitleService(DataPaths paths, IConsoleTitleWriter wr
         var native = NativePresentation.GrantsPresentation(stored, NativeEnabled());
         var attachment = NativePresentation.Effective(stored, native, new ProviderTitleState(paths).DisabledFor(stored.Provider, stored.Process?.StartedUtcTicks));
         if (attachment is not { EndedAt: null } || !(attachment.ManagedTitle || attachment.ManagedBackground) || desired.Title.Length != 0 && !attachment.ManagedTitle ||
-            attachment.Health == "unavailable" ||
             attachment.Provider != desired.Provider || attachment.RegisteredAt != desired.RegisteredAt ||
             attachment.Process != desired.Agent || attachment.Host.Shell != desired.Shell ||
             attachment.Host.Kind is not ("vscode" or "windows-terminal") ||
@@ -101,7 +100,6 @@ public sealed class TerminalTitleService(DataPaths paths, IConsoleTitleWriter wr
         var native = stored is not null && NativePresentation.GrantsPresentation(stored, NativeEnabled());
         var attachment = stored is null ? null : NativePresentation.Effective(stored, native, new ProviderTitleState(paths).DisabledFor(stored.Provider, stored.Process?.StartedUtcTicks));
         if (attachment is not { EndedAt: null, Process: { } agent, Host.Shell: { } shell } || !(attachment.ManagedTitle || attachment.ManagedBackground) ||
-            attachment.Health == "unavailable" ||
             attachment.Host.Kind is not ("vscode" or "windows-terminal") ||
             ProcessProbe.Identify(agent.Pid) != agent || ProcessProbe.Identify(shell.Pid) != shell)
         {

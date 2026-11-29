@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BellTower.Core;
 using BellTower.Protocol;
 using BellTower.Providers;
@@ -17,19 +16,16 @@ public sealed class StateStore
     /// <summary>An ended session untouched for this long is compacted: it keeps what it displays and its ordering floor, not its replay history.</summary>
     public static readonly TimeSpan SettleInterval = TimeSpan.FromMinutes(10);
     public const int MaxEndedSessions = 200;
-    private const int InboxBatchSize = 2000;
     public static readonly TimeSpan EndedRetention = TimeSpan.FromDays(30);
 
     /// <param name="inspect">Process liveness check (PID plus creation time); injectable for deterministic tests.</param>
     /// <param name="time">Clock for attachment reconciliation; injectable for deterministic tests.</param>
-    /// <param name="budgetBytes">Snapshot budget; production keeps the default, tests inject a reduced one.</param>
-    public StateStore(DataPaths paths, Func<ProcessIdentity, ProcessLiveness>? inspect = null, TimeProvider? time = null,
-        long budgetBytes = StateSnapshotStore.DefaultBudgetBytes)
+    public StateStore(DataPaths paths, Func<ProcessIdentity, ProcessLiveness>? inspect = null, TimeProvider? time = null)
     {
         this.time = time ?? TimeProvider.System;
         this.inspect = inspect ?? ProcessProbe.Inspect;
         this.paths = paths;
-        snapshots = new StateSnapshotStore(paths, budgetBytes);
+        snapshots = new StateSnapshotStore(paths);
         attachments = new AttachmentStore(paths);
         configuration = new ConfigStore(paths);
     }
@@ -81,7 +77,7 @@ public sealed class StateStore
         session.AttachmentHealth == "verified-live" && session.RequiresAttention(now) && session.Episode is not null && session.Reason is not null &&
         state.Sessions.TryGetValue(session.Key, out var persisted) && !persisted.Ended && persisted.AttachmentHealth == "verified-live" &&
         persisted.AttachmentId == session.AttachmentId && persisted.Episode == session.Episode && persisted.AcknowledgedEpisode != persisted.Episode &&
-        persisted.Waits.Any(wait => (wait.Episode == persisted.Episode || wait.Episode is null && wait.Since == persisted.EpisodeStarted) && wait.Reason == session.Reason &&
+        persisted.Waits.Any(wait => wait.Episode == persisted.Episode && wait.Reason == session.Reason &&
             (wait.Reason != AttentionReason.Permission || wait.Confirmation == HumanConfirmation.Confirmed || session.NativePermissionPending == true));
 
     /// <param name="facts">Read-only observations for shared conversations, gathered by the caller before the locks are taken; none until the binder and runtime transport exist.</param>
@@ -89,23 +85,17 @@ public sealed class StateStore
     {
         using var gate = new DataLock(paths, "state");
         var state = snapshots.Read();
-        // A backlog is applied over several drains; compaction waits until it is consumed so a late resume is not dropped, unless the save would exceed the budget.
-        var backlog = HasBacklog();
         var accepted = new CaptureConsumer(paths).Prepare(state);
-        accepted.AddRange(ReplayInbox(state));
         var changed = ReconcileAttachments(state, facts ?? ConversationEvidenceSnapshot.Empty);
         // Retention runs before the gate so a quiet state is also bounded; accepted captures were applied first.
-        var retained = !backlog && CompactSettledSessions(state, time.GetUtcNow());
+        var retained = CompactSettledSessions(state, time.GetUtcNow());
         retained |= PruneEndedSessions(state, time.GetUtcNow());
-        if (accepted.Count != 0 || changed || retained || !File.Exists(paths.State))
+        // Ids of observations recorded inside Bell Tower are kept only until the next save.
+        var recorded = state.AppliedEvents.Any(id => !state.CaptureReceipts.ContainsKey(id));
+        if (accepted.Count != 0 || changed || retained || recorded || !File.Exists(paths.State))
         {
-            if (state.Sessions.Count > 0)
-            {
-                state.AttachmentHealthVersion = 1;
-            }
             RetainPendingReceipts(state);
-            // A backlog skips compaction above, but a save over the budget compacts settled sessions before it removes any.
-            snapshots.Save(state, backlog ? s => CompactSettledSessions(s, time.GetUtcNow()) : null);
+            snapshots.Save(state);
         }
         // Commit before deletion so accepted observations survive a crash and replay idempotently.
         foreach (var path in accepted)
@@ -114,6 +104,35 @@ public sealed class StateStore
         }
 
         return state;
+    }
+
+    /// <summary>
+    /// Reduces an observation produced inside Bell Tower (a runtime approval, a decline, the end of a launch) into the state under the
+    /// state lock. Hook captures never come this way: they enter through the capture spool and <see cref="Drain"/>.
+    /// </summary>
+    public void Record(Observation observation)
+    {
+        Validate(observation);
+        using var gate = new DataLock(paths, "state");
+        var state = snapshots.Read();
+        SessionReducer.Apply(state, observation);
+        snapshots.Save(state);
+    }
+
+    private static void Validate(Observation observation)
+    {
+        if (observation.Provider is not ("claude" or "codex") ||
+            string.IsNullOrWhiteSpace(observation.SessionId) || observation.SessionId.Length > 200 ||
+            !Guid.TryParseExact(observation.Id, "N", out _) ||
+            string.IsNullOrWhiteSpace(observation.AttachmentId) || observation.AttachmentId.Length > 200 ||
+            observation.Directory is null || observation.Directory.Length > 32768 ||
+            !Enum.IsDefined(observation.Kind) || observation.At > DateTimeOffset.UtcNow.AddMinutes(5) ||
+            observation.BackgroundSnapshot is not null && observation.BackgroundSnapshot.Any(task =>
+                task is null || string.IsNullOrWhiteSpace(task.Id) || task.Id.Length > 256 ||
+                string.IsNullOrWhiteSpace(task.Type) || task.Type.Length > 100))
+        {
+            throw new InvalidDataException("Invalid observation.");
+        }
     }
 
     public void Acknowledge(string key)
@@ -140,45 +159,6 @@ public sealed class StateStore
         snapshots.Save(state);
     }
 
-    /// <summary>Whether this drain cannot take every pending capture or inbox file, so later drains still apply older events.</summary>
-    private bool HasBacklog()
-    {
-        var captures = Path.Combine(paths.Root, CaptureProtocol.InboxName);
-        return Directory.Exists(captures) && Directory.EnumerateFiles(captures, "*.json").Take(CaptureConsumer.BatchSize + 1).Count() > CaptureConsumer.BatchSize ||
-            Directory.Exists(paths.Inbox) && Directory.EnumerateFiles(paths.Inbox, "*.json").Take(InboxBatchSize + 1).Count() > InboxBatchSize;
-    }
-
-    private List<string> ReplayInbox(AppState state)
-    {
-        var accepted = new List<string>();
-        foreach (var path in Directory.EnumerateFiles(paths.Inbox, "*.json").Order(StringComparer.Ordinal).Take(InboxBatchSize))
-        {
-            try
-            {
-                var observation = AtomicFile.Read<Observation>(path) ?? throw new InvalidDataException();
-                EventStore.Validate(observation);
-                if (!Path.GetFileNameWithoutExtension(path).EndsWith("-" + observation.Id, StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException("Invalid event filename.");
-                }
-
-                SessionReducer.Apply(state, observation);
-                accepted.Add(path);
-            }
-            catch (Exception exception) when (exception is IOException or JsonException or InvalidDataException or ArgumentException)
-            {
-                new LocalLog(paths).Write("event-rejected");
-                // Never retain raw invalid input; only normalized records enter this directory.
-                try
-                {
-                    File.Delete(path);
-                }
-                catch (IOException) { }
-            }
-        }
-        return accepted;
-    }
-
     private bool ReconcileAttachments(AppState state, ConversationEvidenceSnapshot facts)
     {
         var changed = false;
@@ -198,10 +178,10 @@ public sealed class StateStore
             using var presentation = new DataLock(paths, "presentation");
             var attachment = attachments.Get(session.AttachmentId);
             var evaluated = attachment is null ? null
-                : new AttachmentHealth(inspect).Evaluate(attachment, now, grace, facts.Find(session.Key));
-            if (evaluated is not null && evaluated != attachment)
+                : new AttachmentHealth(inspect).Evaluate(attachment, now, grace, facts.Find(session.Key), session.AttachmentHealth, session.AttachmentUnverifiedSince);
+            if (evaluated is not null && evaluated.Attachment != attachment)
             {
-                attachments.Save(evaluated);
+                attachments.Save(evaluated.Attachment);
             }
             var since = evaluated?.UnverifiedSince ?? session.AttachmentUnverifiedSince ?? now;
             var health = evaluated?.Health ?? (now - since >= grace ? "unavailable" : "unverified");
@@ -229,7 +209,7 @@ public sealed class StateStore
     private void RetainPendingReceipts(AppState state)
     {
         // Include committed batches awaiting deletion after a crash.
-        var captures = Path.Combine(paths.Root, CaptureProtocol.InboxName);
+        var captures = Path.Combine(paths.Root, CaptureProtocol.SpoolName);
         foreach (var receipt in state.CaptureReceipts.ToArray())
         {
             if (Path.GetFileName(receipt.Value) != receipt.Value || !File.Exists(Path.Combine(captures, receipt.Value)))
@@ -237,11 +217,7 @@ public sealed class StateStore
                 state.CaptureReceipts.Remove(receipt.Key);
             }
         }
-        var inboxIds = Directory.EnumerateFiles(paths.Inbox, "*.json")
-            .Select(path => Path.GetFileNameWithoutExtension(path) ?? "")
-            .Select(name => name[(name.LastIndexOf('-') + 1)..]).ToHashSet(StringComparer.Ordinal);
-        inboxIds.UnionWith(state.CaptureReceipts.Keys);
-        state.AppliedEvents.IntersectWith(inboxIds);
+        state.AppliedEvents.IntersectWith(state.CaptureReceipts.Keys);
     }
 
     private static bool CompactSettledSessions(AppState state, DateTimeOffset now)

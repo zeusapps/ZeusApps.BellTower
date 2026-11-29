@@ -27,20 +27,6 @@ public sealed class CliTests
         Assert.Empty(Directory.GetFiles(workspace.Paths.Attachments));
     }
 
-    [Theory]
-    [InlineData("event")]
-    [InlineData("event", "--provider", "unknown")]
-    [InlineData("event", "--provider", "codex", "--unexpected")]
-    public void HookParserErrorsRemainNeutralAndSilent(params string[] arguments)
-    {
-        using var workspace = new TestWorkspace();
-        var result = Run(workspace, "private payload", arguments);
-        Assert.Equal(0, result.Code);
-        Assert.Equal("{}", result.Output.Trim());
-        Assert.Empty(result.Error);
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
-    }
-
     [Fact]
     public void CommandHelpDescribesOnlyThatCommandsOptions()
     {
@@ -166,35 +152,11 @@ public sealed class CliTests
     }
 
     [Fact]
-    public void HooksPersistOnlyNormalizedDataAndNeverSteerTheAgent()
-    {
-        using var w = new TestWorkspace();
-        var result = Run(w, """{"session_id":"cli","hook_event_name":"Stop","cwd":"D:/test","last_assistant_message":"private prompt content"}""", "event", "--provider", "codex");
-        Assert.Equal(0, result.Code);
-        Assert.Equal("{}", result.Output.Trim());
-        var files = Directory.GetFiles(w.Paths.Inbox);
-        Assert.Single(files);
-        Assert.DoesNotContain("private prompt content", File.ReadAllText(files[0]));
-        Assert.Single(new StateStore(w.Paths).Drain().Sessions);
-    }
-
-    [Fact]
-    public void MalformedHookStillExitsSuccessfullyWithoutPayloadLogging()
-    {
-        using var w = new TestWorkspace();
-        var result = Run(w, "malformed secret payload", "event", "--provider", "codex");
-        Assert.Equal(0, result.Code);
-        Assert.Equal("{}", result.Output.Trim());
-        Assert.Empty(Directory.GetFiles(w.Paths.Inbox));
-        Assert.DoesNotContain("secret", File.ReadAllText(Path.Combine(w.Paths.Root, "bell-tower.log")));
-    }
-
-    [Fact]
     public void MetadataEditingDoesNotChangeWaitEpisode()
     {
         using var w = new TestWorkspace();
         var store = new StateStore(w.Paths);
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission());
+        new StateStore(w.Paths).Record(TestWorkspace.ConfirmedPermission());
         var episode = store.Drain().Sessions["claude:session-1"].Episode;
         var result = Run(w, null, "rename", "--session", "claude:session-1", "--name", "New task", "--change", "change-one");
         Assert.Equal(0, result.Code);
@@ -208,10 +170,10 @@ public sealed class CliTests
     }
 
     [Fact]
-    public void TrayProcessesInboxWithoutSoundAndStopsCleanly()
+    public void TrayProcessesStateWithoutSoundAndStopsCleanly()
     {
         using var w = new TestWorkspace();
-        new EventStore(w.Paths).Publish(TestWorkspace.ConfirmedPermission());
+        new StateStore(w.Paths).Record(TestWorkspace.ConfirmedPermission());
         var result = Run(w, null, "tray", "--silent", "--duration-ms", "700");
         Assert.Equal(0, result.Code);
         Assert.Equal("", result.Error);
@@ -221,24 +183,22 @@ public sealed class CliTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void ActualConsumerStartsAndRestartsWithCommittedHealthCapability(string provider)
+    public void ActualConsumerStartsAndRestartsWithCommittedHealth(string provider)
     {
         using var workspace = new TestWorkspace();
         new ConfigStore(workspace.Paths).Update(config => { config.Muted = true; config.Voice = false; config.Updates.Enabled = false; });
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
         new AttachmentStore(workspace.Paths).Save(new("attachment-1", provider, process, new("unknown", process), workspace.Root, DateTimeOffset.UtcNow));
         var observation = TestWorkspace.ConfirmedPermission() with { Provider = provider, Directory = workspace.Root };
-        new EventStore(workspace.Paths).Publish(observation);
+        new StateStore(workspace.Paths).Record(observation);
         var before = new StateStore(workspace.Paths).Drain().Sessions[observation.Key];
         var palette = new IdentityStore(workspace.Paths).Get(observation.Key, workspace.Root).Palette;
-        Assert.Equal(1, new StateStore(workspace.Paths).Read().AttachmentHealthVersion);
         for (var restart = 0; restart < 2; restart++)
         {
             var result = Run(workspace, null, "tray", "--silent", "--duration-ms", "700");
             Assert.Equal(0, result.Code);
             Assert.Empty(result.Error);
             var state = new StateStore(workspace.Paths).Read();
-            Assert.Equal(1, state.AttachmentHealthVersion);
             Assert.Equal("verified-live", state.Sessions[observation.Key].AttachmentHealth);
             Assert.Equal(before.Episode, state.Sessions[observation.Key].Episode);
             Assert.Equal(before.Since, state.Sessions[observation.Key].Since);
@@ -295,52 +255,5 @@ public sealed class CliTests
         Assert.Equal(0, result.Code);
         Assert.Contains("[ project ]", result.Output);
         Assert.False(Directory.Exists(Path.Combine(w.Root, "home", ".claude")));
-    }
-
-    [Fact]
-    public async Task GeneratedPowerShellHookCommandPreservesUnicodeAndFinishesWithinItsTimeout()
-    {
-        using var w = new TestWorkspace();
-        var setup = new BellTower.Setup.IntegrationSetup(w.Paths, Executable, Path.Combine(w.Root, "home"));
-        setup.Plan("codex").Apply(w.Paths);
-        var settings = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(w.Root, "home", ".codex", "hooks.json")))!;
-        var command = settings["hooks"]!["Stop"]![0]!["hooks"]![0]!["command"]!.GetValue<string>();
-        var encoded = command.Split(' ').Last();
-        var start = new ProcessStartInfo("powershell.exe")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        foreach (var arg in new[]
-        {
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            encoded
-        })
-        {
-            start.ArgumentList.Add(arg);
-        }
-
-        var clock = Stopwatch.StartNew();
-        using var process = Process.Start(start)!;
-        process.StandardInput.Write(JsonSerializer.Serialize(new
-        {
-            session_id = "pipeline",
-            hook_event_name = "Stop",
-            cwd = "D:/unicode-Δ"
-        }));
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var errors = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit(3000));
-        Assert.Equal(0, process.ExitCode);
-        Assert.Equal("{}", (await output).Trim());
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), await errors);
-        var state = new StateStore(w.Paths).Drain();
-        Assert.Equal("D:/unicode-Δ", state.Sessions["codex:pipeline"].Directory);
     }
 }

@@ -4,9 +4,8 @@ using BellTower.IO;
 namespace BellTower.Providers;
 
 /// <summary>
-/// The adoption step both ingestion paths share (the tray's capture consumer and <c>bell-tower event</c>): promotion of a provisional
-/// capture, the placeholder rule for a capture with no agent process, adoption under the attachment lock, and the identity step. Neither
-/// path carries its own binding or classification logic; the session reducer applies the result.
+/// The adoption step of the tray's capture consumer: promotion of a provisional capture, the placeholder rule for a capture with no
+/// agent process, adoption under the attachment lock, and the identity step. The session reducer applies the result.
 /// </summary>
 internal static class CaptureAdoption
 {
@@ -31,7 +30,7 @@ internal static class CaptureAdoption
             captured = NativeAdoption.AsPlaceholder(captured, sessionId);
             direct = false;
         }
-        var attachment = attachments.Adopt(captured with { Ownership = direct ? captured.Ownership : "shared-runtime" }, observedAt, resume, sessionId);
+        var attachment = attachments.Adopt(direct ? captured : captured with { Evidence = AttachmentEvidence.Of(captured) with { LifecycleOwner = LifecycleOwners.SharedBackend } }, observedAt, resume, sessionId);
         // A client re-identified from inherited launch metadata (or failed closed to the shared runtime) keeps none of the launch's identity.
         var launch = direct && attachment.Id == captured.Id && !NativeAdoption.IsPlaceholder(attachment);
         var placeholder = NativeAdoption.IsPlaceholder(attachment);

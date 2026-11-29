@@ -20,7 +20,7 @@ public sealed class CaptureHealthReporter(DataPaths paths)
 
     private object ReadCore()
     {
-        var inbox = Path.Combine(paths.Root, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(paths.Root, CaptureProtocol.SpoolName);
         var files = Directory.Exists(inbox) ? Directory.EnumerateFiles(inbox, "*.json").Take(4097).ToArray() : [];
         DateTimeOffset? oldest = null;
         foreach (var file in files.Take(4096))

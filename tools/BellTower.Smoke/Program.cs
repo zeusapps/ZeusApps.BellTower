@@ -76,12 +76,12 @@ internal static class Program
             AtomicFile.Write(Path.Combine(paths.Hosts, "fixture.json"), Json.Encode(new HostRegistration("fixture", shellIdentity, DateTimeOffset.UtcNow, [shellIdentity.Pid])));
             var identities = new IdentityStore(paths);
             var identity = identities.Get("codex:fixture-session", root, "fixture original");
-            var events = new EventStore(paths);
-            events.Publish(new Observation { Provider = "codex", SessionId = "fixture-session", AttachmentId = "fixture", Kind = EventKind.Register, Directory = root });
-            events.Publish(new Observation { Provider = "codex", SessionId = "fixture-session", AttachmentId = "fixture", Kind = EventKind.Permission, Directory = root, At = DateTimeOffset.UtcNow, OperationId = "permission" });
+            var events = new StateStore(paths);
+            events.Record(new Observation { Provider = "codex", SessionId = "fixture-session", AttachmentId = "fixture", Kind = EventKind.Register, Directory = root });
+            events.Record(new Observation { Provider = "codex", SessionId = "fixture-session", AttachmentId = "fixture", Kind = EventKind.Permission, Directory = root, At = DateTimeOffset.UtcNow, OperationId = "permission" });
             var initial = new StateStore(paths).Drain().Sessions["codex:fixture-session"];
             new StateStore(paths).MarkViewed(initial.Key, initial.Episode!);
-            events.Publish(new Observation { Provider = "claude", SessionId = "dismissed", AttachmentId = "fixture", Kind = EventKind.Question, Directory = root });
+            events.Record(new Observation { Provider = "claude", SessionId = "dismissed", AttachmentId = "fixture", Kind = EventKind.Question, Directory = root });
             var dismissed = new StateStore(paths).Drain().Sessions["claude:dismissed"];
             new StateStore(paths).Acknowledge(dismissed.Key);
             RunCommand(installation.Launcher, ["rename", "--session", initial.Key, "--name", "literal $() Ω's \"quoted\" path\\", "--data-dir", paths.Root]);
@@ -106,14 +106,14 @@ internal static class Program
             var fastDelivery = Task.Run(() => CaptureBurst(fastIngress.Target, [], paths, "update-capture", 32));
             UpdateTransaction.Start(plan);
             Wait(() => File.Exists(UpdateTransaction.Marker(paths)) && !new BellTower.Tray.TrayController(paths).IsRunning());
-            events.Publish(new Observation { Provider = "claude", SessionId = "during-gap", AttachmentId = "fixture", Kind = EventKind.Question, Directory = root });
+            events.Record(new Observation { Provider = "claude", SessionId = "during-gap", AttachmentId = "fixture", Kind = EventKind.Question, Directory = root });
             using var racingStart = Start(installation.Launcher, ["start", "--silent", "--data-dir", paths.Root]);
             var statusStart = Info(installation.Launcher, ["update", "--status"]);
             statusStart.RedirectStandardOutput = true;
             statusStart.RedirectStandardError = true;
             using var statusReader = Process.Start(statusStart)!;
             // Real new-version hooks run through the stable entry point while activation is in progress.
-            var hookStart = AgentInfo("codex", installation.Launcher, ["event", "--provider", "codex", "--data-dir", paths.Root]);
+            var hookStart = AgentInfo("codex", fastIngress.Target, ["--provider", "codex", "--data-dir", paths.Root]);
             hookStart.RedirectStandardInput = true;
             hookStart.RedirectStandardOutput = true;
             hookStart.RedirectStandardError = true;

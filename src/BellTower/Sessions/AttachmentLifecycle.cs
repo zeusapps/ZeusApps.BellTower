@@ -17,10 +17,10 @@ public sealed class AttachmentLifecycle(DataPaths paths)
             return;
         }
         attachments.Save(attachment with { EndedAt = DateTimeOffset.UtcNow });
-        var events = new EventStore(paths);
-        foreach (var session in new StateStore(paths).Read().Sessions.Values.Where(session => session.AttachmentId == id && !session.Ended))
+        var state = new StateStore(paths);
+        foreach (var session in state.Read().Sessions.Values.Where(session => session.AttachmentId == id && !session.Ended))
         {
-            events.Publish(new Observation { Provider = session.Provider, SessionId = session.SessionId, AttachmentId = id, Kind = EventKind.End });
+            state.Record(new Observation { Provider = session.Provider, SessionId = session.SessionId, AttachmentId = id, Kind = EventKind.End });
         }
     }
 }

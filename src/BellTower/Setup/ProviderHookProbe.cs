@@ -59,7 +59,7 @@ internal static class ProviderHookProbe
         {
             Directory.CreateDirectory(Path.Combine(temporaryRoot, "project"));
             var data = new DataPaths(Path.Combine(temporaryRoot, "data"));
-            var hook = new HookCommandBuilder(executable, data, ingress, codexShell).Build("event", provider);
+            var hook = new HookCommandBuilder(executable, data, ingress, codexShell).Hook(provider);
             if (provider == "codex")
             {
                 VerifyCodex(data, hook, temporaryRoot, timeout ?? Timeout);
@@ -261,7 +261,7 @@ internal static class ProviderHookProbe
 
     private static bool HasCapture(DataPaths data, string provider)
     {
-        var inbox = Path.Combine(data.Root, CaptureProtocol.InboxName);
+        var inbox = Path.Combine(data.Root, CaptureProtocol.SpoolName);
         if (!Directory.Exists(inbox))
         {
             return false;

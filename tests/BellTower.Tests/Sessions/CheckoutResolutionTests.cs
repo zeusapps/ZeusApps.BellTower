@@ -1,7 +1,6 @@
 using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
-using BellTower.Providers;
 using BellTower.Sessions;
 using BellTower.Tests.Testing;
 using Xunit;
@@ -27,7 +26,7 @@ public sealed class CheckoutResolutionTests
         var ticket = family.Add("DEP-7070", "login", "dep-7070-fix");
         family.Add("DEP-8080", "docs", "dep-8080-docs");
         var session = IdentityFixtures.Session(provider, "one", family.Main);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         { Provider = provider, SessionId = "one", AttachmentId = session.AttachmentId, Directory = family.Main });
         var state = new StateStore(workspace.Paths);
         var before = state.Drain().Sessions[session.Key];
@@ -99,7 +98,7 @@ public sealed class CheckoutResolutionTests
         var sessions = new[] { "claude", "codex" }.Select(provider => IdentityFixtures.Session(provider, "one", family.Main)).ToArray();
         foreach (var session in sessions)
         {
-            new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+            new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
             { Provider = session.Provider, SessionId = "one", AttachmentId = session.AttachmentId, Directory = family.Main });
         }
         new StateStore(workspace.Paths).Drain();
@@ -208,14 +207,13 @@ public sealed class CheckoutResolutionTests
             ["source"] = "startup",
             ["agent_id"] = agent
         }.Where(pair => pair.Value is not null).ToDictionary());
-        var ingestor = new HookIngestor(workspace.Paths);
-        ingestor.Ingest(provider, new StringReader(Start(family.Main)));
+        HookCapture.Deliver(workspace, provider, Start(family.Main));
         var store = new IdentityStore(workspace.Paths);
         var key = provider + ":one";
         Assert.True(WorktreeFamily.Same(family.Main, store.Get(key, family.Main).LaunchDirectory));
-        ingestor.Ingest(provider, new StringReader(Start(eight, agent: "sub-1")));
+        HookCapture.Deliver(workspace, provider, Start(eight, agent: "sub-1"));
         Assert.True(WorktreeFamily.Same(family.Main, store.Get(key, family.Main).ProviderCwd));
-        ingestor.Ingest(provider, new StringReader(Start(eight)));
+        HookCapture.Deliver(workspace, provider, Start(eight));
         var identity = store.Get(key, family.Main);
         Assert.True(WorktreeFamily.Same(eight, identity.ProviderCwd));
         Assert.True(WorktreeFamily.Same(family.Main, identity.LaunchDirectory));
@@ -299,7 +297,7 @@ public sealed class CheckoutResolutionTests
         Assert.Equal(store, identity.SelectionRoot);
 
         // An explicit attach cannot target a non-Git directory either.
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         { Provider = provider, SessionId = "one", AttachmentId = session.AttachmentId, Directory = family.Main });
         new StateStore(workspace.Paths).Drain();
         var catalog = new SessionCatalog(workspace.Paths);
@@ -317,7 +315,7 @@ public sealed class CheckoutResolutionTests
         Directory.CreateDirectory(Path.Combine(seven, "src"));
         foreach (var provider in new[] { "claude", "codex" })
         {
-            new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+            new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
             { Provider = provider, SessionId = "one", AttachmentId = "attachment-" + provider, Directory = family.Main });
         }
         new StateStore(workspace.Paths).Drain();
@@ -536,7 +534,7 @@ public sealed class CheckoutResolutionTests
 
     private static SessionCatalog Register(TestWorkspace workspace, WorktreeFamily family, string provider, SessionState session)
     {
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         { Provider = provider, SessionId = "one", AttachmentId = session.AttachmentId, Directory = family.Main });
         new StateStore(workspace.Paths).Drain();
         return new SessionCatalog(workspace.Paths);

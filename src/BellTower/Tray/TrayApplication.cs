@@ -57,6 +57,7 @@ public sealed class TrayApplication : ApplicationContext
     public TrayApplication(DataPaths paths, bool silent, IUserIdleSource? userIdle = null)
     {
         this.paths = paths;
+        LeftoverFiles.Remove(paths);
         refreshHealth = new(paths);
         this.userIdle = userIdle ?? new WindowsUserIdleSource();
         store = new(paths);

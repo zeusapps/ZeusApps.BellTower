@@ -8,27 +8,20 @@ using Xunit;
 namespace BellTower.Tests.Providers;
 
 // fix-null-process-hook-identity: a hook capture with no agent process is a stable per-session placeholder for both providers, and a later
-// verified direct capture upgrades the session while it keeps its state. Every scenario runs for Claude Code and Codex through both
-// ingestion paths (the tray's capture consumer over spooled envelopes, and `bell-tower event`). The Bell Tower launch values travel in
-// the process environment on the second path, so these tests run alone.
+// verified direct capture upgrades the session while it keeps its state. Every scenario runs for Claude Code and Codex through the
+// tray's capture consumer over spooled envelopes.
 public sealed class PlaceholderAdoptionTests
 {
-    public static TheoryData<string, bool> Matrix => new()
-    {
-        { "claude", false }, { "claude", true }, { "codex", false }, { "codex", true }
-    };
+    public static TheoryData<string> Matrix => new() { "claude", "codex" };
 
     // A Bell Tower launch with no process is a placeholder only where the shared policy fails it closed (Codex). Claude Code keeps it direct.
-    public static TheoryData<string, bool> CodexMatrix => new()
-    {
-        { "codex", false }, { "codex", true }
-    };
+    public static TheoryData<string> CodexMatrix => new() { "codex" };
 
     private const string LaunchId = "att-launch";
 
     private static ProcessIdentity Self => ProcessProbe.Identify(Environment.ProcessId)!;
 
-    private sealed class Rig(string provider, bool viaIngestor, string session = "conversation", TestWorkspace? shared = null) : IDisposable
+    private sealed class Rig(string provider, string session = "conversation", TestWorkspace? shared = null) : IDisposable
     {
         public TestWorkspace Workspace { get; } = shared ?? new();
         public string Provider => provider;
@@ -68,27 +61,8 @@ public sealed class PlaceholderAdoptionTests
                 : outcome;
         }
 
-        public void Hook(string hook, NativeAdoption.Outcome outcome, string extra = "", string? name = null, string? change = null)
-        {
-            var json = Payload(hook, extra);
-            if (!viaIngestor)
-            {
-                NativeAdoptionTests.Capture(Workspace, provider, json, outcome, name, change);
-                return;
-            }
-            var (oldName, oldChange) = (Environment.GetEnvironmentVariable("BELLTOWER_NAME"), Environment.GetEnvironmentVariable("BELLTOWER_CHANGE"));
-            try
-            {
-                Environment.SetEnvironmentVariable("BELLTOWER_NAME", name);
-                Environment.SetEnvironmentVariable("BELLTOWER_CHANGE", change);
-                new HookIngestor(Paths, (_, _, _) => outcome).Ingest(provider, new StringReader(json));
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable("BELLTOWER_NAME", oldName);
-                Environment.SetEnvironmentVariable("BELLTOWER_CHANGE", oldChange);
-            }
-        }
+        public void Hook(string hook, NativeAdoption.Outcome outcome, string extra = "", string? name = null, string? change = null) =>
+            NativeAdoptionTests.Capture(Workspace, provider, Payload(hook, extra), outcome, name, change);
 
         public void Permission(NativeAdoption.Outcome outcome, string command, string? name = null, string? change = null) =>
             Hook("PermissionRequest", outcome, ",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":" + JsonSerializer.Serialize(command) + "}", name, change);
@@ -122,17 +96,16 @@ public sealed class PlaceholderAdoptionTests
 
     // 0.1.11-shaped and current captures: a random per-hook identifier (plain Claude), an inherited launch identifier with no process (Bell
     // Tower Claude and Codex) and the fail-closed shared form (Codex unknown mode).
-    public static TheoryData<string, bool, bool> ProcessLess => new()
+    public static TheoryData<string, bool> ProcessLess => new()
     {
-        { "claude", false, false }, { "claude", true, false },
-        { "codex", false, false }, { "codex", true, false }, { "codex", false, true }, { "codex", true, true }
+        { "claude", false }, { "codex", false }, { "codex", true }
     };
 
     [Theory]
     [MemberData(nameof(ProcessLess))]
-    public void EveryHookOfAConversationThatNeverFindsItsProcessSharesOnePlaceholderAndOneAttachmentFile(string provider, bool viaIngestor, bool launchIdentifier)
+    public void EveryHookOfAConversationThatNeverFindsItsProcessSharesOnePlaceholderAndOneAttachmentFile(string provider, bool launchIdentifier)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         NativeAdoption.Outcome Hook() => launchIdentifier ? rig.Missing(LaunchId, "managed") : rig.Missing(Guid.NewGuid().ToString("N"));
         rig.Hook("SessionStart", Hook(), ",\"source\":\"startup\"", "Launch name", "launch-change");
         rig.Hook("UserPromptSubmit", Hook(), ",\"prompt\":\"private\"");
@@ -160,13 +133,13 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(Matrix))]
-    public void ProcessLessConversationsKeepTheirOwnPlaceholdersEvenInOneDirectory(string provider, bool viaIngestor)
+    public void ProcessLessConversationsKeepTheirOwnPlaceholdersEvenInOneDirectory(string provider)
     {
         using var workspace = new TestWorkspace();
         var other = provider == "claude" ? "codex" : "claude";
-        using var first = new Rig(provider, viaIngestor, "first", workspace);
-        using var second = new Rig(other, viaIngestor, "first", workspace);
-        using var third = new Rig(provider, viaIngestor, "second", workspace);
+        using var first = new Rig(provider, "first", workspace);
+        using var second = new Rig(other, "first", workspace);
+        using var third = new Rig(provider, "second", workspace);
         first.Hook("SessionStart", first.Missing(Guid.NewGuid().ToString("N")), ",\"source\":\"startup\"");
         first.Permission(first.Missing(Guid.NewGuid().ToString("N")), Commands[0]);
         third.Hook("SessionStart", third.Missing(Guid.NewGuid().ToString("N")), ",\"source\":\"startup\"");
@@ -182,9 +155,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(Matrix))]
-    public void APlainLaunchWhoseFirstHookMissesTheProcessIsUpgradedToItsOwnAttachment(string provider, bool viaIngestor)
+    public void APlainLaunchWhoseFirstHookMissesTheProcessIsUpgradedToItsOwnAttachment(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         rig.Hook("SessionStart", rig.Missing(Guid.NewGuid().ToString("N")), ",\"source\":\"startup\"");
         rig.Permission(rig.Missing(Guid.NewGuid().ToString("N")), Commands[0]);
@@ -212,9 +185,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(Matrix))]
-    public void AProcessLessHookAfterIdentificationIsAppliedToTheExistingAttachment(string provider, bool viaIngestor)
+    public void AProcessLessHookAfterIdentificationIsAppliedToTheExistingAttachment(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         var own = NativeAdoption.OwnId(provider, agent);
         rig.Hook("SessionStart", rig.Found(agent), ",\"source\":\"startup\"");
@@ -236,9 +209,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(CodexMatrix))]
-    public void ABellTowerLaunchWhoseFirstHookMissesTheProcessIsUpgradedAndShowsItsPresentation(string provider, bool viaIngestor)
+    public void ABellTowerLaunchWhoseFirstHookMissesTheProcessIsUpgradedAndShowsItsPresentation(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         var launch = new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"", "Launch task", "launch-change");
@@ -274,9 +247,9 @@ public sealed class PlaceholderAdoptionTests
     // ANALYSIS-001: a resumed conversation whose resume hook misses the process is not stuck on its ended attachment.
     [Theory]
     [MemberData(nameof(Matrix))]
-    public void AResumeHookThatMissesTheProcessLetsTheResumedRunUpgradeAndShowItsWait(string provider, bool viaIngestor)
+    public void AResumeHookThatMissesTheProcessLetsTheResumedRunUpgradeAndShowItsWait(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var first = rig.Agent();
         var second = rig.Agent();
         rig.Hook("SessionStart", rig.Found(first), ",\"source\":\"startup\"");
@@ -292,12 +265,10 @@ public sealed class PlaceholderAdoptionTests
         Assert.Single(session.Waits);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AClaudeBellTowerLaunchWithNoProcessIsNotAPlaceholderAndKeepsItsLaunchIdentity(bool viaIngestor)
+    [Fact]
+    public void AClaudeBellTowerLaunchWithNoProcessIsNotAPlaceholderAndKeepsItsLaunchIdentity()
     {
-        using var rig = new Rig("claude", viaIngestor);
+        using var rig = new Rig("claude");
         var agent = rig.Agent();
         var launch = new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"", "Launch task", "launch-change");
@@ -325,9 +296,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(CodexMatrix))]
-    public void ALaterIdentifiedHookDoesNotApplyTheLaunchValuesAgain(string provider, bool viaIngestor)
+    public void ALaterIdentifiedHookDoesNotApplyTheLaunchValuesAgain(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"");
@@ -349,9 +320,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(CodexMatrix))]
-    public void ValuesTheUserSetBeforeTheUpgradeAreKept(string provider, bool viaIngestor)
+    public void ValuesTheUserSetBeforeTheUpgradeAreKept(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"");
@@ -377,9 +348,9 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(CodexMatrix))]
-    public void AnIdentityWithoutAPaletteOriginKeepsItsPaletteAtTheUpgrade(string provider, bool viaIngestor)
+    public void AnIdentityWithoutAPaletteOriginKeepsItsPaletteAtTheUpgrade(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var agent = rig.Agent();
         new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"");
@@ -400,14 +371,14 @@ public sealed class PlaceholderAdoptionTests
 
     [Theory]
     [MemberData(nameof(CodexMatrix))]
-    public void ANestedAgentInheritingTheLaunchIdentifierUpgradesOnlyToItsOwnAttachment(string provider, bool viaIngestor)
+    public void ANestedAgentInheritingTheLaunchIdentifierUpgradesOnlyToItsOwnAttachment(string provider)
     {
-        using var rig = new Rig(provider, viaIngestor);
+        using var rig = new Rig(provider);
         var launchAgent = rig.Agent();
         var nested = rig.Agent();
         var presentation = new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
         // The launch's own record: a managed attachment whose agent is a different live process.
-        new AttachmentStore(rig.Paths).Save(rig.Captured(launchAgent, LaunchId, "managed", Self) with { Evidence = AttachmentEvidence.ForManagedLaunch() });
+        new AttachmentStore(rig.Paths).Save(rig.Captured(launchAgent, LaunchId, "managed", Self) with { Evidence = AttachmentEvidence.ForManagedLaunch(launchAgent) });
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"");
         rig.Permission(rig.Missing(LaunchId, "managed"), Commands[0]);
         var recordBefore = File.ReadAllBytes(Path.Combine(rig.Paths.Attachments, ContentHash.Compute(LaunchId) + ".json"));
@@ -431,16 +402,14 @@ public sealed class PlaceholderAdoptionTests
         Assert.NotNull(new LaunchPresentationStore(rig.Paths).Read(LaunchId, Self));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnUnprovenProvisionalCodexCaptureLeavesTheConversationOnItsPlaceholder(bool viaIngestor)
+    [Fact]
+    public void AnUnprovenProvisionalCodexCaptureLeavesTheConversationOnItsPlaceholder()
     {
-        using var rig = new Rig("codex", viaIngestor);
+        using var rig = new Rig("codex");
         var launchAgent = rig.Agent();
         var nested = rig.Agent();
         new LaunchPresentationStore(rig.Paths).Prepare(LaunchId, Self);
-        new AttachmentStore(rig.Paths).Save(rig.Captured(launchAgent, LaunchId, "managed", Self) with { Evidence = AttachmentEvidence.ForManagedLaunch() });
+        new AttachmentStore(rig.Paths).Save(rig.Captured(launchAgent, LaunchId, "managed", Self) with { Evidence = AttachmentEvidence.ForManagedLaunch(launchAgent) });
         rig.Hook("SessionStart", rig.Missing(LaunchId, "managed"), ",\"source\":\"startup\"");
         rig.Permission(rig.Missing(LaunchId, "managed"), Commands[0]);
 
@@ -455,14 +424,12 @@ public sealed class PlaceholderAdoptionTests
         Assert.Null(rig.Identity().ManualName);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AProvenSharedCodexBackendIsNotUpgradedByADirectProcessOfTheSameConversation(bool viaIngestor)
+    [Fact]
+    public void AProvenSharedCodexBackendIsNotUpgradedByADirectProcessOfTheSameConversation()
     {
         // Claude Code has no shared backend, so this scenario is not applicable to it; the reducer rule itself is provider-neutral
         // and covered for both providers in PlaceholderBindingTests.
-        using var rig = new Rig("codex", viaIngestor);
+        using var rig = new Rig("codex");
         var agent = rig.Agent();
         NativeAdoption.Outcome Backend() => NativeAdoption.Apply(rig.Captured(null, "inherited", "observed"), rig.Session, AgentModes.SharedBackend, true);
         rig.Hook("SessionStart", Backend(), ",\"source\":\"startup\"");
@@ -479,16 +446,14 @@ public sealed class PlaceholderAdoptionTests
         Assert.Equal(NativeAdoption.OwnId("codex", agent), rig.State().AttachmentId);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MixedClaudeAndCodexLaunchesWithProcessLessFirstHooksAreUpgradedIndependently(bool viaIngestor)
+    [Fact]
+    public void MixedClaudeAndCodexLaunchesWithProcessLessFirstHooksAreUpgradedIndependently()
     {
         using var workspace = new TestWorkspace();
-        using var claudeLaunch = new Rig("claude", viaIngestor, "claude-launch", workspace);
-        using var claudePlain = new Rig("claude", viaIngestor, "claude-plain", workspace);
-        using var codexLaunch = new Rig("codex", viaIngestor, "codex-launch", workspace);
-        using var codexPlain = new Rig("codex", viaIngestor, "codex-plain", workspace);
+        using var claudeLaunch = new Rig("claude", "claude-launch", workspace);
+        using var claudePlain = new Rig("claude", "claude-plain", workspace);
+        using var codexLaunch = new Rig("codex", "codex-launch", workspace);
+        using var codexPlain = new Rig("codex", "codex-plain", workspace);
         var all = new[] { claudeLaunch, claudePlain, codexLaunch, codexPlain };
         var launches = new Dictionary<Rig, string> { [claudeLaunch] = "att-claude-launch", [codexLaunch] = "att-codex-launch" };
         var presentations = launches.ToDictionary(pair => pair.Key, pair => new LaunchPresentationStore(workspace.Paths).Prepare(pair.Value, Self).Palette);

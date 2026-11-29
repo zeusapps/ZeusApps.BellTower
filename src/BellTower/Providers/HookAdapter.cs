@@ -88,7 +88,6 @@ public static class HookAdapter
             IsMainThread = agent is null || hook is "SubagentStart" or "SubagentStop",
             HumanPrompt = hook == "Notification" && notification == "permission_prompt",
             QuestionTool = question,
-            AdapterRevision = Observation.HumanWaitRevision,
             PermissionMode = HookInput.Text(input, "permission_mode") is { Length: <= 64 } mode ? mode : null,
             ProviderDelay = provider == "claude" && hook == "Notification" && notification == "permission_prompt" ? ClaudePermissionPromptDelay : null
         };

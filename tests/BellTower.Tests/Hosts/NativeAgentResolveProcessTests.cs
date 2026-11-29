@@ -9,13 +9,10 @@ namespace BellTower.Tests.Hosts;
 // QA-1304: AttachmentCapture.Resolve runs in the real hook paths as a child of a real process whose image is named like
 // the provider client. The image is a copy of cmd.exe, so the command line is real and readable; no provider is launched.
 // The provider arguments come first and `/s /c` follows (cmd.exe tolerates leading tokens; each row's `{}` output and
-// stored attachment double as the self-check that it still does). Rows run through both entry points: the legacy `event`
-// command and the production fast-hook `bell-tower-ingress.exe`, whose envelope is drained with StateStore.
+// stored attachment double as the self-check that it still does). Rows run through the production fast-hook
+// `bell-tower-ingress.exe`, whose envelope is drained with StateStore.
 public sealed class NativeAgentResolveProcessTests
 {
-    public const string Event = "event";
-    public const string Ingress = "ingress";
-
     // Provider arguments and the classification they must produce. Each token is read by the classifier.
     private static readonly (string Provider, string Arguments, string Mode)[] Rows =
     [
@@ -33,15 +30,12 @@ public sealed class NativeAgentResolveProcessTests
         ("codex", "--future-option value", AgentModes.Unknown)
     ];
 
-    public static TheoryData<string, string, string, string> Shapes()
+    public static TheoryData<string, string, string> Shapes()
     {
-        var data = new TheoryData<string, string, string, string>();
-        foreach (var entry in new[] { Event, Ingress })
+        var data = new TheoryData<string, string, string>();
+        foreach (var (provider, arguments, mode) in Rows)
         {
-            foreach (var (provider, arguments, mode) in Rows)
-            {
-                data.Add(entry, provider, arguments, mode);
-            }
+            data.Add(provider, arguments, mode);
         }
         return data;
     }
@@ -103,17 +97,14 @@ public sealed class NativeAgentResolveProcessTests
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public async Task ResolveClassifiesTheLiveAncestorCommandLine(string entry, string provider, string arguments, string expectedMode)
+    public async Task ResolveClassifiesTheLiveAncestorCommandLine(string provider, string arguments, string expectedMode)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart(provider);
         var image = StandIns.CopyImage(workspace, provider);
-        var run = await Launch(image, StandIns.Under(arguments, StandIns.Hook(entry, provider, workspace)), fixture.PayloadText);
+        var run = await Launch(image, StandIns.Under(arguments, StandIns.Hook(provider, workspace)), fixture.PayloadText);
         AssertRan(run);
-        if (entry == Ingress)
-        {
-            new StateStore(workspace.Paths).Drain();
-        }
+        new StateStore(workspace.Paths).Drain();
 
         var attachments = new AttachmentStore(workspace.Paths);
         if (expectedMode is AgentModes.SharedBackend or AgentModes.Unknown)
@@ -145,24 +136,19 @@ public sealed class NativeAgentResolveProcessTests
     // of its own provider, and a client nested under another client never claims the outer one. The inner image is started
     // through a batch file so each level keeps simple quoting.
     [Theory]
-    [InlineData(Event, "app-server")]
-    [InlineData(Ingress, "app-server")]
-    [InlineData(Event, "")]
-    [InlineData(Ingress, "")]
-    public async Task AClaudeUnderCodexClaimsOnlyItsOwnProcess(string entry, string outerArguments)
+    [InlineData("app-server")]
+    [InlineData("")]
+    public async Task AClaudeUnderCodexClaimsOnlyItsOwnProcess(string outerArguments)
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart("claude");
         var outer = StandIns.CopyImage(workspace, "codex", "outer");
         var inner = StandIns.CopyImage(workspace, "claude", "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
-        File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under("-p", StandIns.Hook(entry, "claude", workspace))}\r\n");
+        File.WriteAllText(script, $"@echo off\r\n\"{inner}\" {StandIns.Under("-p", StandIns.Hook("claude", workspace))}\r\n");
         var run = await Launch(outer, StandIns.Under(outerArguments, $"\"{script}\""), fixture.PayloadText);
         AssertRan(run);
-        if (entry == Ingress)
-        {
-            new StateStore(workspace.Paths).Drain();
-        }
+        new StateStore(workspace.Paths).Drain();
 
         var attachments = new AttachmentStore(workspace.Paths);
         Assert.Null(attachments.Get(NativeAdoption.OwnId("codex", run.Agent)));
@@ -175,23 +161,18 @@ public sealed class NativeAgentResolveProcessTests
     }
 
     // A Codex hook above a nested claude.exe image resolves the nearest codex.exe, not the closer image of another provider.
-    [Theory]
-    [InlineData(Event)]
-    [InlineData(Ingress)]
-    public async Task ACodexHookAboveANestedClaudeImageClaimsTheNearestCodexProcess(string entry)
+    [Fact]
+    public async Task ACodexHookAboveANestedClaudeImageClaimsTheNearestCodexProcess()
     {
         using var workspace = new TestWorkspace();
         var fixture = NativeFixture.SessionStart("codex");
         var outer = StandIns.CopyImage(workspace, "codex", "outer");
         var middle = StandIns.CopyImage(workspace, "claude", "inner");
         var script = Path.Combine(workspace.Root, "inner.cmd");
-        File.WriteAllText(script, $"@echo off\r\n\"{middle}\" {StandIns.Under("-p", StandIns.Hook(entry, "codex", workspace))}\r\n");
+        File.WriteAllText(script, $"@echo off\r\n\"{middle}\" {StandIns.Under("-p", StandIns.Hook("codex", workspace))}\r\n");
         var run = await Launch(outer, StandIns.Under("", $"\"{script}\""), fixture.PayloadText);
         AssertRan(run);
-        if (entry == Ingress)
-        {
-            new StateStore(workspace.Paths).Drain();
-        }
+        new StateStore(workspace.Paths).Drain();
 
         var attachments = new AttachmentStore(workspace.Paths);
         var own = attachments.Get(NativeAdoption.OwnId("codex", run.Agent));

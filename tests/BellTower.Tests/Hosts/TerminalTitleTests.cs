@@ -30,7 +30,7 @@ public sealed class TerminalTitleTests
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
         new AttachmentStore(workspace.Paths).Save(new("attachment-1", "claude", process, new("vscode", process), workspace.Root,
             DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: enabled));
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Register));
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Register));
         new StateStore(workspace.Paths).Drain();
         var identity = new IdentityStore(workspace.Paths).Get("claude:session-1", workspace.Root);
         var writer = new RecordingWriter();
@@ -54,7 +54,7 @@ public sealed class TerminalTitleTests
         using var workspace = new TestWorkspace();
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
         new AttachmentStore(workspace.Paths).Save(new("attachment-1", "claude", process, new("vscode", process), workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: true));
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with { Directory = workspace.Root });
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with { Directory = workspace.Root });
         var state = new StateStore(workspace.Paths).Drain();
         var episode = state.Sessions["claude:session-1"].Episode;
         var identity = new IdentityStore(workspace.Paths).Get("claude:session-1", workspace.Root, "First name");
@@ -84,7 +84,7 @@ public sealed class TerminalTitleTests
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
         var shell = reused ? process with { StartedUtcTicks = 1 } : process;
         new AttachmentStore(workspace.Paths).Save(new("attachment-1", "claude", process, new(host, shell), workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: managed));
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Register));
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Register));
         new StateStore(workspace.Paths).Drain();
         var writer = new RecordingWriter();
         Assert.False(new TerminalTitleService(workspace.Paths, writer).Apply("claude:session-1"));

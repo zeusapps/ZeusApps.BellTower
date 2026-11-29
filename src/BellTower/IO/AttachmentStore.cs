@@ -52,12 +52,7 @@ public sealed class AttachmentStore(DataPaths paths)
             var launchShell = new LaunchPresentationStore(paths).Shell(captured.Id);
             var first = launchShell is not null
                 ? captured with { Host = captured.Host with { Shell = launchShell } } : captured;
-            Save(first with
-            {
-                Health = "unverified",
-                UnverifiedSince = first.RegisteredAt,
-                Evidence = AttachmentEvidence.Observe(AttachmentEvidence.Of(first), observedAt).Stamped(first.Process)
-            });
+            Save(first with { Evidence = AttachmentEvidence.Observe(AttachmentEvidence.Of(first), observedAt).Stamped(first.Process) });
             return Get(first.Id)!;
         }
         if (previous.Provider != captured.Provider || observedAt < previous.RegisteredAt ||
@@ -79,18 +74,14 @@ public sealed class AttachmentStore(DataPaths paths)
         {
             return previous;
         }
-        var host = replacement ? captured.Host with
-        {
-            Shell = freshShell,
-            AdditionalData = MergeHostExtensions(previous.Host, captured.Host)
-        } : previous.Host with
+        var host = replacement ? captured.Host with { Shell = freshShell } : previous.Host with
         {
             Shell = previous.Host.Shell ?? freshShell,
             WindowProcess = previous.Host.WindowProcess ?? captured.Host.WindowProcess,
             WindowHandle = previous.Host.WindowHandle != 0 ? previous.Host.WindowHandle : captured.Host.WindowHandle,
             TerminalSession = previous.Host.TerminalSession ?? captured.Host.TerminalSession
         };
-        // Preserve unknown host modes and extension data rather than treating them as a known host.
+        // Preserve an unknown host kind rather than treating it as a known host.
         if (host.Kind == "unknown" && captured.Host.Kind is "vscode" or "windows-terminal")
         {
             host = host with { Kind = captured.Host.Kind };
@@ -100,23 +91,11 @@ public sealed class AttachmentStore(DataPaths paths)
             Process = replacement ? (freshAgent ? captured.Process : null) : previous.Process ?? (freshAgent ? captured.Process : null),
             Host = host,
             EndedAt = replacement ? null : previous.EndedAt,
-            RegisteredAt = replacement ? observedAt : previous.RegisteredAt,
-            UnverifiedSince = replacement ? observedAt : previous.UnverifiedSince,
-            Health = replacement ? "unverified" : previous.Health,
+            RegisteredAt = replacement ? observedAt : previous.RegisteredAt
         };
-        updated = updated with { Evidence = AttachmentEvidence.IsUnusableRevision(previous) ? previous.Evidence : AttachmentEvidence.Merge(previous, captured, replacement, observedAt).Stamped(updated.Process) };
+        updated = updated with { Evidence = AttachmentEvidence.Merge(previous, captured, replacement, observedAt).Stamped(updated.Process) };
         Save(updated);
         return updated;
-    }
-
-    private static Dictionary<string, System.Text.Json.JsonElement> MergeHostExtensions(HostTarget previous, HostTarget captured)
-    {
-        var extensions = previous.AdditionalData is null ? new Dictionary<string, System.Text.Json.JsonElement>() : new(previous.AdditionalData);
-        foreach (var field in captured.AdditionalData ?? [])
-        {
-            extensions[field.Key] = field.Value;
-        }
-        return extensions;
     }
 
     private string FilePath(string id) => Path.Combine(paths.Attachments, ContentHash.Compute(id) + ".json");

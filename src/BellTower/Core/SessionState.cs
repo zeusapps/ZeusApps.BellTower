@@ -2,8 +2,6 @@ namespace BellTower.Core;
 
 public sealed class SessionState
 {
-    [System.Text.Json.Serialization.JsonExtensionData]
-    public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
     public required string Key { get; init; }
     public required string Provider { get; init; }
     public required string SessionId { get; init; }
@@ -36,16 +34,6 @@ public sealed class SessionState
     public DateTimeOffset? NativePermissionSince { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool? NativeUserInputPending { get; set; }
-    // The effective confirmation of a wait for reminders and diagnostics: provider hook evidence or fresh owning-runtime status.
-    // Question waits are actionable regardless; permission waits are attention only when Confirmed.
-    public HumanConfirmation EffectiveConfirmation(WaitState wait) => wait.Reason switch
-    {
-        AttentionReason.Permission => IsActive(wait) ? HumanConfirmation.Confirmed :
-            wait.Confirmation == HumanConfirmation.Confirmed ? HumanConfirmation.Provisional : wait.Confirmation ?? HumanConfirmation.Unverified,
-        AttentionReason.Question => wait.Confirmation == HumanConfirmation.Confirmed || NativeUserInputPending == true
-            ? HumanConfirmation.Confirmed : wait.Confirmation ?? HumanConfirmation.Unverified,
-        _ => wait.Confirmation ?? HumanConfirmation.Confirmed
-    };
     // The shared human-wait grace. Elapsed provider notification delay counts toward it (see WaitState.ConfirmationCredit).
     public static readonly TimeSpan HumanWaitGrace = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan CompletionGrace = TimeSpan.FromSeconds(20);
@@ -53,7 +41,7 @@ public sealed class SessionState
     public static readonly TimeSpan StaleConfirmationWindow = TimeSpan.FromSeconds(30);
     public List<ApprovalReceipt> ResolvedApprovals { get; set; } = [];
     // A human-prompt notification (Claude permission_prompt) has been observed in this session, so the provider's confirmation
-    // signal is demonstrably available for it. Additive snapshot data; absent in older snapshots (read as not yet observed).
+    // signal is demonstrably available for it.
     public bool PromptObserved { get; set; }
     // A request pending this long with no supported confirmation signal shows a visibly unverified chip (no sound, no reminders).
     public static readonly TimeSpan UnverifiedGrace = TimeSpan.FromSeconds(15);
@@ -97,9 +85,9 @@ public sealed class SessionState
             if (Reason == AttentionReason.Permission)
             {
                 // A newer unconfirmed or auto-approved request must not announce an older outstanding wait, so only waits of the
-                // current episode count. Legacy snapshots have no per-wait episode, so use their recorded start.
+                // current episode count.
                 var episode = ActiveWaits().Where(wait => wait.Reason == AttentionReason.Permission &&
-                    (wait.Episode == Episode || wait.Episode is null && wait.Since == EpisodeStarted)).ToList();
+                    wait.Episode == Episode).ToList();
                 if (EpisodeStarted is null)
                 {
                     return Due;

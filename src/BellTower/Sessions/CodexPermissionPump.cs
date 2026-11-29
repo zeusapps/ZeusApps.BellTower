@@ -202,7 +202,7 @@ public sealed class CodexPermissionPump(DataPaths paths, Func<CodexAccess, Cance
         var oldest = provisional.Min(wait => wait.Since);
         try
         {
-            new EventStore(paths).Publish(new Observation
+            new StateStore(paths).Record(new Observation
             {
                 Id = check.ObservationId,
                 Provider = session.Provider,
@@ -216,8 +216,7 @@ public sealed class CodexPermissionPump(DataPaths paths, Func<CodexAccess, Cance
                 Directory = check.Directory,
                 TurnId = check.TurnId,
                 HumanPrompt = true,
-                RuntimeApproval = true,
-                AdapterRevision = Observation.HumanWaitRevision
+                RuntimeApproval = true
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

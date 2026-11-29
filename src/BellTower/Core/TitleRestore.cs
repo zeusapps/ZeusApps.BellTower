@@ -9,6 +9,4 @@ public sealed record TitleRestore(string AttachmentId, ProcessIdentity Shell, st
 {
     /// <summary>True when Bell Tower wrote the session palette to this shell, so the colors are reset to the terminal default on restore. The prior color is never read.</summary>
     public bool Colored { get; init; }
-    [System.Text.Json.Serialization.JsonExtensionData]
-    public Dictionary<string, System.Text.Json.JsonElement>? AdditionalData { get; set; }
 }

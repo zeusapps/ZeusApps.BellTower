@@ -15,10 +15,10 @@ public sealed class ViewedTimerTests
     public void RestoringAnOlderWaitPreservesItsViewedAndDismissedState(bool dismiss)
     {
         using var workspace = new TestWorkspace();
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         var store = new StateStore(workspace.Paths);
         var first = TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddMinutes(-1), "first");
-        events.Publish(first);
+        events.Record(first);
         store.Drain();
         store.MarkViewed(first.Key, first.Id);
         if (dismiss)
@@ -26,11 +26,11 @@ public sealed class ViewedTimerTests
             store.Acknowledge(first.Key);
         }
         var second = TestWorkspace.ConfirmedPermission(first.At.AddSeconds(1), "second");
-        events.Publish(second);
+        events.Record(second);
         store.Drain();
         store.MarkViewed(second.Key, second.Id);
         store.Acknowledge(second.Key);
-        events.Publish(second with { Id = Guid.NewGuid().ToString("N"), Kind = EventKind.ToolEnd, At = second.At.AddSeconds(1) });
+        events.Record(second with { Id = Guid.NewGuid().ToString("N"), Kind = EventKind.ToolEnd, At = second.At.AddSeconds(1) });
 
         var restored = new StateStore(workspace.Paths).Drain();
         var session = restored.Sessions[first.Key];
@@ -51,11 +51,11 @@ public sealed class ViewedTimerTests
     public void ViewedWaitKeepsItsChipAndProviderStateButHidesItsTimerAcrossRestart()
     {
         using var workspace = new TestWorkspace();
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         var store = new StateStore(workspace.Paths);
         var wait = TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddMinutes(-1), "blocked");
-        events.Publish(wait);
-        events.Publish(wait with { Id = Guid.NewGuid().ToString("N"), Provider = "codex" });
+        events.Record(wait);
+        events.Record(wait with { Id = Guid.NewGuid().ToString("N"), Provider = "codex" });
         store.Drain();
         store.MarkViewed(wait.Key, wait.Id);
 
@@ -75,16 +75,16 @@ public sealed class ViewedTimerTests
     public void DelayedNavigationCannotHideTheTimerOfANewerWait()
     {
         using var workspace = new TestWorkspace();
-        var events = new EventStore(workspace.Paths);
+        var events = new StateStore(workspace.Paths);
         var store = new StateStore(workspace.Paths);
         var started = DateTimeOffset.UtcNow.AddMinutes(-1);
         var first = TestWorkspace.ConfirmedPermission(started, "first");
-        events.Publish(first);
+        events.Record(first);
         store.Drain();
         store.MarkViewed(first.Key, first.Id);
-        events.Publish(TestWorkspace.Event(EventKind.Prompt, started.AddSeconds(1)));
+        events.Record(TestWorkspace.Event(EventKind.Prompt, started.AddSeconds(1)));
         var second = TestWorkspace.ConfirmedPermission(started.AddSeconds(2), "second");
-        events.Publish(second);
+        events.Record(second);
         store.Drain();
 
         // The previous focus request finishes after the new episode has already arrived.

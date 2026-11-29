@@ -339,7 +339,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
         var settings = Path.Combine(home, ".claude", "settings.json");
         Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
         File.WriteAllText(settings, """{"model":"keep"}""");
-        new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", home).Plan("both").Apply(workspace.Paths);
+        new IntegrationSetup(workspace.Paths, "C:/Programs/Bell Tower/bell-tower.exe", home) { HookIngress = "C:/Programs/Bell Tower/bell-tower-ingress.exe" }.Plan("both").Apply(workspace.Paths);
         Assert.NotEmpty(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(settings))!["hooks"]!.AsObject());
 
         var result = Run(workspace, ["setup", "--remove", "--apply", "--clients", "both", "--home", home]);
@@ -372,7 +372,7 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
         };
         foreach (var (provider, attachment, session) in sessions)
         {
-            new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Register) with
+            new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Register) with
             {
                 Provider = provider,
                 SessionId = session,

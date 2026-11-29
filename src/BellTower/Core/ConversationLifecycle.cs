@@ -69,8 +69,7 @@ public sealed class ConversationEvidenceSnapshot(IReadOnlyDictionary<string, Con
 /// One shared rule for terminal disconnect versus continuing work (design decision 2), reached through
 /// <see cref="AttachmentHealth"/>. A shared-backend conversation has no process of its own: the terminal side comes from the
 /// owner client and shell identities plus the snapshot terminal outcome, the work side from the latest of its hooks and fresh
-/// exact-conversation runtime status, and neither ever ends the conversation. The legacy fields it writes (Health,
-/// UnverifiedSince) keep their old meaning, so an older tray reads the result safely.
+/// exact-conversation runtime status, and neither ever ends the conversation.
 /// </summary>
 public static class ConversationLifecycle
 {
@@ -87,22 +86,18 @@ public static class ConversationLifecycle
     /// Reduces a shared conversation. The evidence time only moves forward: it is the latest of the last hook, the stored
     /// unverified anchor, registration and fresh active runtime work, so every source of evidence gets the same configured
     /// grace. A later hook or active status revives an <c>unavailable</c> shared conversation to <c>unverified</c>, never to
-    /// <c>verified-live</c>. Stored evidence with an unusable revision is left as it is.
+    /// <c>verified-live</c>.
     /// </summary>
-    internal static Attachment Reduce(Attachment attachment, ConversationFacts? facts, DateTimeOffset now, TimeSpan grace, Func<ProcessIdentity, ProcessLiveness> inspect)
+    internal static AttachmentVerdict Reduce(Attachment attachment, ConversationFacts? facts, DateTimeOffset now, TimeSpan grace, Func<ProcessIdentity, ProcessLiveness> inspect,
+        DateTimeOffset? previousSince)
     {
         var evidence = AttachmentEvidence.Of(attachment);
         var terminal = ReduceTerminal(evidence.TerminalBinding, facts?.Terminal, now, inspect);
         var evidenceAt = new[]
         {
-            evidence.ConversationObservedAt, attachment.UnverifiedSince, attachment.RegisteredAt, ActiveWorkAt(facts?.Work, now)
+            evidence.ConversationObservedAt, previousSince, attachment.RegisteredAt, ActiveWorkAt(facts?.Work, now)
         }.Max()!.Value;
-        return attachment with
-        {
-            Health = now - evidenceAt >= grace ? "unavailable" : "unverified",
-            UnverifiedSince = evidenceAt,
-            Evidence = AttachmentEvidence.IsUnusableRevision(attachment) ? attachment.Evidence : evidence with { Terminal = terminal }
-        };
+        return new(attachment with { Evidence = evidence with { Terminal = terminal } }, now - evidenceAt >= grace ? "unavailable" : "unverified", evidenceAt);
     }
 
     private static TerminalEvidence ReduceTerminal(TerminalEvidence stored, SharedTerminalFacts? facts, DateTimeOffset now, Func<ProcessIdentity, ProcessLiveness> inspect)

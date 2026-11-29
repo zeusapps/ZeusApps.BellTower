@@ -34,7 +34,7 @@ public sealed class TrayInvocationCommandTests
     [Fact]
     public void ClassifiesKnownNonTrayCommandWithoutMatchingArgumentText()
     {
-        var commandLine = $"{Quote(Executable)} --data-dir {Quote(DataDirectory)} event --provider claude --session-id tray";
+        var commandLine = $"{Quote(Executable)} --data-dir {Quote(DataDirectory)} rename --session claude:tray --name tray";
 
         Assert.Equal(TrayInvocationKind.NotTray, TrayInvocationCommand.Classify(commandLine, Executable, DataDirectory));
     }

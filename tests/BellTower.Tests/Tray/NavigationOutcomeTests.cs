@@ -14,7 +14,7 @@ public sealed class NavigationOutcomeTests
         var workspace = new TestWorkspace();
         var store = new StateStore(workspace.Paths);
         var wait = TestWorkspace.ConfirmedPermission(DateTimeOffset.UtcNow.AddMinutes(-1), "blocked");
-        new EventStore(workspace.Paths).Publish(wait);
+        new StateStore(workspace.Paths).Record(wait);
         store.Drain();
         return (store, workspace, wait);
     }
@@ -91,7 +91,7 @@ public sealed class NavigationOutcomeTests
     {
         var process = ProcessProbe.Identify(Environment.ProcessId)!;
         var host = new HostTarget("windows-terminal", process, process, 1234, "terminal-session") { ShellSource = "ancestry" };
-        var attachment = new Attachment("a", provider, null, host, "D:/example", DateTimeOffset.UtcNow) { Ownership = "observed" };
+        var attachment = new Attachment("a", provider, null, host, "D:/example", DateTimeOffset.UtcNow).Owned("observed");
         var shared = NativeAdoption.Shared(attachment, "session-1", mode);
         return await new Navigator([]).FocusAsync(shared);
     }
@@ -181,9 +181,9 @@ public sealed class NavigationOutcomeTests
         var (store, workspace, wait) = Arrange();
         using (workspace)
         {
-            new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Prompt, wait.At.AddSeconds(1)));
+            new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Prompt, wait.At.AddSeconds(1)));
             var newer = TestWorkspace.ConfirmedPermission(wait.At.AddSeconds(2), "newer");
-            new EventStore(workspace.Paths).Publish(newer);
+            new StateStore(workspace.Paths).Record(newer);
             store.Drain();
 
             NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, await SharedClick("codex", AgentModes.SharedBackend), hideTimer: true);
@@ -200,9 +200,9 @@ public sealed class NavigationOutcomeTests
         var (store, workspace, wait) = Arrange();
         using (workspace)
         {
-            new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Prompt, wait.At.AddSeconds(1)));
+            new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Prompt, wait.At.AddSeconds(1)));
             var newer = TestWorkspace.ConfirmedPermission(wait.At.AddSeconds(2), "newer");
-            new EventStore(workspace.Paths).Publish(newer);
+            new StateStore(workspace.Paths).Record(newer);
             store.Drain();
 
             NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(true, "exact terminal", "late"), hideTimer: true);

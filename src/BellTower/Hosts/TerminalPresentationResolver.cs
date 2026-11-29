@@ -15,7 +15,7 @@ public sealed class TerminalPresentationResolver(DataPaths paths)
         var attachment = stored is null ? null : NativePresentation.Effective(stored, native, stored is not null && new ProviderTitleState(paths).DisabledFor(stored.Provider, stored.Process?.StartedUtcTicks));
         if (session.Ended || session.AttachmentHealth == "unavailable" ||
             attachment is not { EndedAt: null, Process: { } agent, Host.Shell: { } shell } || !(attachment.ManagedTitle || attachment.ManagedBackground) ||
-            attachment.Health == "unavailable" || attachment.Host.Kind is not ("vscode" or "windows-terminal") ||
+            attachment.Host.Kind is not ("vscode" or "windows-terminal") ||
             attachment.Provider != session.Provider ||
             ProcessProbe.Inspect(agent) != ProcessLiveness.Live || ProcessProbe.Inspect(shell) != ProcessLiveness.Live)
         {

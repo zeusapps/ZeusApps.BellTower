@@ -2,15 +2,13 @@ using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Protocol;
-using BellTower.Providers;
 using BellTower.Tests.Testing;
 using Xunit;
 
 namespace BellTower.Tests.IO;
 
-// Bounded monitoring state: settled ended sessions are compacted, ended sessions are capped, a save over the budget removes
-// the oldest ended sessions, and an existing state at the budget recovers on one drain. Both providers share every policy,
-// so each scenario runs for Claude Code and Codex and the mixed ones run both together. Fixtures are synthetic.
+// Bounded monitoring state: settled ended sessions are compacted and ended sessions are capped by count and age. Both providers
+// share every policy, so each scenario runs for Claude Code and Codex and the mixed ones run both together. Fixtures are synthetic.
 public sealed class BoundedStateTests
 {
     private static readonly string[] Providers = ["claude", "codex"];
@@ -25,8 +23,7 @@ public sealed class BoundedStateTests
         IngressAt = at,
         TurnId = "turn-1",
         OperationId = operation,
-        Directory = "D:/synthetic/" + session,
-        AdapterRevision = Observation.HumanWaitRevision
+        Directory = "D:/synthetic/" + session
     };
 
     // An ended session with a full replay journal, as the earlier version left it. The last event is at endedAt.
@@ -74,24 +71,7 @@ public sealed class BoundedStateTests
         return Json.Encode(copy);
     }
 
-    private static void Persist(TestWorkspace workspace, AppState state) => new StateSnapshotStore(workspace.Paths, long.MaxValue).Save(state);
-
-    private static string QueueCapture(TestWorkspace workspace, string provider, string session, DateTimeOffset at)
-    {
-        using var document = JsonDocument.Parse(JsonSerializer.Serialize(new
-        {
-            session_id = session,
-            cwd = "D:/synthetic/" + session,
-            hook_event_name = "UserPromptSubmit",
-            prompt = "synthetic"
-        }));
-        var envelope = CaptureFactory.Create(provider, document.RootElement,
-            new("capture-attachment-" + session, provider, null, new(), "D:/synthetic/" + session, DateTimeOffset.UtcNow), at)!;
-        return CaptureSpool.Write(workspace.Paths.Root, envelope);
-    }
-
-    private static string[] Queued(TestWorkspace workspace) =>
-        Directory.GetFiles(Path.Combine(workspace.Paths.Root, CaptureProtocol.InboxName), "*.json");
+    private static void Persist(TestWorkspace workspace, AppState state) => new StateSnapshotStore(workspace.Paths).Save(state);
 
     [Theory]
     [InlineData("claude")]
@@ -243,62 +223,6 @@ public sealed class BoundedStateTests
         CausalSessionReducer.Compact(session);
 
         Assert.Equal(at.AddSeconds(5), session.CausalFloor!.At);
-    }
-
-    // Captures are drained in ingress order, 128 at a time. The ended session's events are in the first batch; its resume
-    // registration (a hook time earlier than a stray post-end event) and a later prompt are in the second.
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public void ABacklogLargerThanOneBatchIsAppliedBeforeCompactionSoALateResumeAfterTheEndIsTracked(string provider)
-    {
-        using var workspace = new TestWorkspace();
-        var other = provider == "claude" ? "codex" : "claude";
-        var start = DateTimeOffset.UtcNow.AddMinutes(-50);
-        var index = 0;
-        void Queue(string hook, string target, string session, DateTimeOffset at, Action<Dictionary<string, object?>>? extra = null)
-        {
-            var fields = new Dictionary<string, object?>
-            {
-                ["session_id"] = session,
-                ["cwd"] = "D:/synthetic/" + session,
-                ["hook_event_name"] = hook
-            };
-            extra?.Invoke(fields);
-            using var document = JsonDocument.Parse(JsonSerializer.Serialize(fields));
-            var ingress = start.AddSeconds(index++);
-            var envelope = CaptureFactory.Create(target, document.RootElement,
-                new("capture-attachment-" + session, target, null, new(), "D:/synthetic/" + session, DateTimeOffset.UtcNow), ingress)!;
-            CaptureSpool.Write(workspace.Paths.Root, envelope with { Observation = envelope.Observation with { At = at } });
-        }
-        var born = start.AddMinutes(-2);
-        Queue("SessionStart", provider, "ended", born);
-        Queue("SessionEnd", provider, "ended", born.AddSeconds(10));
-        Queue("PreToolUse", provider, "ended", born.AddSeconds(40), f => { f["tool_name"] = "Bash"; f["tool_use_id"] = "stray"; });
-        for (var i = 0; index < CaptureConsumer.BatchSize; i++)
-        {
-            Queue("UserPromptSubmit", i % 2 == 0 ? provider : other, "filler-" + i, start.AddSeconds(index));
-        }
-        Assert.Equal(CaptureConsumer.BatchSize, Queued(workspace).Length);
-        Queue("SessionStart", provider, "ended", born.AddSeconds(25), f => f["source"] = "resume");
-        Queue("UserPromptSubmit", provider, "ended", born.AddSeconds(60), f => f["turn_id"] = "turn-after");
-        Assert.True(Queued(workspace).Length > CaptureConsumer.BatchSize);
-        var store = new StateStore(workspace.Paths);
-
-        var first = store.Drain();
-        // The first batch ended the session, but compaction waits for the rest of the backlog.
-        Assert.True(first.Sessions[provider + ":ended"].Ended);
-        Assert.NotEmpty(first.Sessions[provider + ":ended"].CausalEvents);
-        Assert.NotEmpty(Queued(workspace));
-
-        var second = store.Drain();
-
-        Assert.Empty(Queued(workspace));
-        var session = second.Sessions[provider + ":ended"];
-        Assert.False(session.Ended);
-        Assert.Equal("turn-after", session.TurnId);
-        Assert.Contains(other + ":filler-1", second.Sessions.Keys);
-        Assert.Contains(provider + ":filler-0", second.Sessions.Keys);
     }
 
     // Queues hook captures for one provider in ingress order, with the hook's own time set independently of the ingress time.
@@ -460,81 +384,6 @@ public sealed class BoundedStateTests
 
     // ANALYSIS-103: more captures queued than one batch, at a budget that compaction alone satisfies.
     [Fact]
-    public void ABacklogDrainOverTheBudgetCompactsSettledSessionsBeforeItRemovesAnyOfThem()
-    {
-        using var workspace = new TestWorkspace();
-        using var reference = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 12; i++)
-        {
-            EndedSession(state, Providers[i % 2], "settled-" + i, now.AddHours(-2).AddMinutes(-i));
-        }
-        LiveSession(state, "claude", "live-claude", now.AddMinutes(-3));
-        LiveSession(state, "codex", "live-codex", now.AddMinutes(-3));
-        foreach (var target in new[] { workspace, reference })
-        {
-            Persist(target, Json.Decode<AppState>(Json.Encode(state)));
-            for (var i = 0; i < CaptureConsumer.BatchSize + 2; i++)
-            {
-                QueueCapture(target, Providers[i % 2], "filler-" + i, now.AddSeconds(i));
-            }
-        }
-        // The state a drain would write without a budget, and what it would be after compaction.
-        var uncompacted = new StateStore(reference.Paths).Drain();
-        var compacted = Json.Decode<AppState>(Json.Encode(uncompacted));
-        foreach (var session in compacted.Sessions.Values.Where(s => s.Ended))
-        {
-            CausalSessionReducer.Compact(session);
-        }
-        var budget = System.Text.Encoding.UTF8.GetByteCount(Json.Encode(compacted)) + 8 * 1024;
-        Assert.True(System.Text.Encoding.UTF8.GetByteCount(Json.Encode(uncompacted)) > budget + 8 * 1024);
-        Assert.Equal(CaptureConsumer.BatchSize + 2, Queued(workspace).Length);
-
-        var drained = new StateStore(workspace.Paths, budgetBytes: budget).Drain();
-
-        Assert.True(new FileInfo(workspace.Paths.State).Length <= budget);
-        Assert.Equal(2, Queued(workspace).Length);
-        Assert.Equal(12, drained.Sessions.Values.Count(s => s.Ended));
-        Assert.All(drained.Sessions.Values.Where(s => s.Ended), session => Assert.Empty(session.CausalEvents));
-        Assert.Contains("claude:live-claude", drained.Sessions.Keys);
-        Assert.Contains("codex:live-codex", drained.Sessions.Keys);
-        Assert.Contains("claude:filler-0", drained.Sessions.Keys);
-        Assert.Contains("codex:filler-1", drained.Sessions.Keys);
-    }
-
-    // The inbox half of the backlog predicate: more than 2000 pending replay files defer compaction, 2000 do not.
-    [Theory]
-    [InlineData(2001, false)]
-    [InlineData(2000, true)]
-    public void MoreThanTwoThousandInboxFilesDeferCompactionForTheDrain(int files, bool compacted)
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        EndedSession(state, "claude", "settled", DateTimeOffset.UtcNow.AddMinutes(-30));
-        EndedSession(state, "codex", "settled", DateTimeOffset.UtcNow.AddMinutes(-30));
-        Persist(workspace, state);
-        Directory.CreateDirectory(workspace.Paths.Inbox);
-        for (var i = 0; i < files; i++)
-        {
-            // Invalid replay files: each is rejected and deleted, up to the batch of 2000.
-            File.WriteAllText(Path.Combine(workspace.Paths.Inbox, $"junk-{i:D5}.json"), "{}");
-        }
-
-        var first = new StateStore(workspace.Paths).Drain();
-
-        foreach (var provider in Providers)
-        {
-            Assert.Equal(compacted, first.Sessions[provider + ":settled"].CausalEvents.Count == 0);
-        }
-        var second = new StateStore(workspace.Paths).Drain();
-        foreach (var provider in Providers)
-        {
-            Assert.Empty(second.Sessions[provider + ":settled"].CausalEvents);
-        }
-    }
-
-    [Fact]
     public void AQuietSecondDrainLeavesStateJsonUntouchedForBothProviders()
     {
         using var workspace = new TestWorkspace();
@@ -608,186 +457,4 @@ public sealed class BoundedStateTests
         Assert.Equal(["claude:recent", "codex:recent"], drained.Sessions.Keys.Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public void OverBudgetSaveRemovesOnlyTheOldestEndedSessionsInABoundedNumberOfEncodes()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 24; i++)
-        {
-            // Within the settle interval, so only the save budget acts. Higher index is more recent.
-            EndedSession(state, Providers[i % 2], "ended-" + i, now.AddMinutes(-9).AddSeconds(i));
-        }
-        LiveSession(state, "claude", "live-claude", now.AddHours(-1));
-        LiveSession(state, "codex", "live-codex", now.AddHours(-1));
-        var full = System.Text.Encoding.UTF8.GetByteCount(Json.Encode(state));
-        var budget = full / 3;
-        var snapshots = new StateSnapshotStore(workspace.Paths, budget);
-
-        snapshots.Save(state);
-
-        Assert.True(new FileInfo(workspace.Paths.State).Length <= budget);
-        Assert.InRange(snapshots.LastSaveEncodes, 2, StateSnapshotStore.FallbackPasses + 1);
-        var saved = snapshots.Read();
-        Assert.Contains("claude:live-claude", saved.Sessions.Keys);
-        Assert.Contains("codex:live-codex", saved.Sessions.Keys);
-        var keptEnded = Enumerable.Range(0, 24).Where(i => saved.Sessions.ContainsKey(Providers[i % 2] + ":ended-" + i)).ToArray();
-        Assert.NotEmpty(keptEnded);
-        Assert.True(keptEnded.Length < 24);
-        // What remains is a contiguous run of the newest sessions: the oldest were removed first.
-        Assert.Equal(Enumerable.Range(24 - keptEnded.Length, keptEnded.Length), keptEnded);
-    }
-
-    [Fact]
-    public void LiveSessionsAloneOverTheBudgetRefuseTheSaveAndKeepCapturesQueued()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        EndedSession(state, "claude", "ended-claude", now.AddMinutes(-9));
-        EndedSession(state, "codex", "ended-codex", now.AddMinutes(-9));
-        LiveSession(state, "claude", "live-claude", now.AddHours(-1), events: 200);
-        LiveSession(state, "codex", "live-codex", now.AddHours(-1), events: 200);
-        Persist(workspace, state);
-        var before = File.ReadAllBytes(workspace.Paths.State);
-        var live = System.Text.Encoding.UTF8.GetByteCount(Json.Encode(state.Sessions.Values.Where(s => !s.Ended).ToArray()));
-        QueueCapture(workspace, "claude", "queued-claude", now);
-        QueueCapture(workspace, "codex", "queued-codex", now);
-
-        var error = Assert.Throws<InvalidDataException>(() => new StateStore(workspace.Paths, budgetBytes: live / 2).Drain());
-
-        Assert.Contains("budget", error.Message);
-        Assert.Equal(2, Queued(workspace).Length);
-        Assert.Equal(before, File.ReadAllBytes(workspace.Paths.State));
-    }
-
-    [Fact]
-    public void StateAtTheBudgetWithQueuedCapturesForBothProvidersRecoversInOneDrain()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 40; i++)
-        {
-            // Sessions left by the earlier version: full journals, a checkpoint and operation memory for each.
-            EndedSession(state, Providers[i % 2], "ended-" + i, now.AddHours(-2).AddMinutes(-i));
-        }
-        LiveSession(state, "claude", "live-claude", now.AddMinutes(-3));
-        LiveSession(state, "codex", "live-codex", now.AddMinutes(-3));
-        Persist(workspace, state);
-        var written = new FileInfo(workspace.Paths.State).Length;
-        for (var i = 0; i < 6; i++)
-        {
-            QueueCapture(workspace, Providers[i % 2], "queued-" + i, now.AddSeconds(i));
-        }
-        Assert.Equal(6, Queued(workspace).Length);
-
-        // The budget is the size at which the earlier version stopped: growth without retention would be refused.
-        var drained = new StateStore(workspace.Paths, budgetBytes: written + 512).Drain();
-
-        Assert.True(new FileInfo(workspace.Paths.State).Length <= written + 512);
-        Assert.True(new FileInfo(workspace.Paths.State).Length < written / 4);
-        Assert.Empty(Queued(workspace));
-        for (var i = 0; i < 6; i++)
-        {
-            Assert.Contains(Providers[i % 2] + ":queued-" + i, drained.Sessions.Keys);
-        }
-        Assert.Equal(40, drained.Sessions.Values.Count(s => s.Ended));
-        Assert.All(drained.Sessions.Values.Where(s => s.Ended), session =>
-        {
-            Assert.Empty(session.CausalEvents);
-            Assert.Null(session.CausalCheckpoint);
-        });
-        Assert.Contains("claude:live-claude", drained.Sessions.Keys);
-        Assert.Contains("codex:live-codex", drained.Sessions.Keys);
-        Assert.Equal(drained.Sessions.Count, new StateStore(workspace.Paths).Read().Sessions.Count);
-    }
-
-    [Fact]
-    public void TheLastFallbackPassRemovesEveryEndedSessionSoTheEncodesAreBounded()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 24; i++)
-        {
-            EndedSession(state, Providers[i % 2], "ended-" + i, now.AddMinutes(-9).AddSeconds(i));
-        }
-        LiveSession(state, "claude", "live-claude", now.AddHours(-1));
-        LiveSession(state, "codex", "live-codex", now.AddHours(-1));
-        var budget = System.Text.Encoding.UTF8.GetByteCount(Json.Encode(state)) / 3;
-        // Removing the oldest sessions that cover the excess is enough with the normal number of passes (see the test above) ...
-        var normal = new StateSnapshotStore(workspace.Paths, budget);
-        normal.Save(Json.Decode<AppState>(Json.Encode(state)));
-        Assert.Contains(normal.Read().Sessions.Values, session => session.Ended);
-
-        // ... but when the only pass allowed is the last one, it removes every ended session in a single re-encode.
-        var single = new StateSnapshotStore(workspace.Paths, budget, fallbackPasses: 1);
-        single.Save(state);
-
-        Assert.Equal(2, single.LastSaveEncodes);
-        var saved = single.Read();
-        Assert.DoesNotContain(saved.Sessions.Values, session => session.Ended);
-        Assert.Equal(["claude:live-claude", "codex:live-codex"], saved.Sessions.Keys.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void AStateThatNeedsBothCompactionAndTheBudgetFallbackRecoversInOneDrainWithQueuedCapturesForBothProviders()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        var now = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 16; i++)
-        {
-            // Settled sessions are compacted; the others are inside the settle interval and keep their full journals.
-            EndedSession(state, Providers[i % 2], "settled-" + i, now.AddHours(-2).AddMinutes(-i));
-            EndedSession(state, Providers[i % 2], "recent-" + i, now.AddMinutes(-9).AddSeconds(-i));
-        }
-        LiveSession(state, "claude", "live-claude", now.AddMinutes(-3));
-        LiveSession(state, "codex", "live-codex", now.AddMinutes(-3));
-        Persist(workspace, state);
-        var written = new FileInfo(workspace.Paths.State).Length;
-        var compacted = Json.Decode<AppState>(Json.Encode(state));
-        foreach (var session in compacted.Sessions.Values.Where(session => now - session.LastObserved > StateStore.SettleInterval))
-        {
-            CausalSessionReducer.Compact(session);
-        }
-        var compactedSize = System.Text.Encoding.UTF8.GetByteCount(Json.Encode(compacted));
-        var budget = compactedSize / 2;
-        // Neither step alone is enough: compaction leaves the state over the reduced budget.
-        Assert.True(compactedSize < written);
-        Assert.True(compactedSize > budget);
-        for (var i = 0; i < 6; i++)
-        {
-            QueueCapture(workspace, Providers[i % 2], "queued-" + i, now.AddSeconds(i));
-        }
-
-        var drained = new StateStore(workspace.Paths, budgetBytes: budget).Drain();
-
-        Assert.True(new FileInfo(workspace.Paths.State).Length <= budget);
-        Assert.Empty(Queued(workspace));
-        for (var i = 0; i < 6; i++)
-        {
-            Assert.Contains(Providers[i % 2] + ":queued-" + i, drained.Sessions.Keys);
-        }
-        Assert.Contains("claude:live-claude", drained.Sessions.Keys);
-        Assert.Contains("codex:live-codex", drained.Sessions.Keys);
-        var ended = drained.Sessions.Values.Where(session => session.Ended).ToArray();
-        Assert.True(ended.Length < 32);
-        Assert.Equal(drained.Sessions.Count, new StateStore(workspace.Paths).Read().Sessions.Count);
-    }
-
-    [Fact]
-    public void SaveWithinTheBudgetIsUnchangedAndTheProductionBudgetIsSixteenMebibytes()
-    {
-        Assert.Equal(16L * 1024 * 1024, StateSnapshotStore.DefaultBudgetBytes);
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        state.Sessions["claude:one"] = Plain("claude", "one", DateTimeOffset.UtcNow, ended: true);
-        var snapshots = new StateSnapshotStore(workspace.Paths);
-        snapshots.Save(state);
-        Assert.Equal(1, snapshots.LastSaveEncodes);
-        Assert.Single(snapshots.Read().Sessions);
-    }
 }

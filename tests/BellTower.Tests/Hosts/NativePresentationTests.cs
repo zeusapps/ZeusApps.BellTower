@@ -72,9 +72,8 @@ public sealed class NativePresentationTests
     }
 
     private static Attachment Captured(string provider, string id, ProcessIdentity agent, ProcessIdentity shell, string ownership = "observed") =>
-        new(id, provider, agent, new("windows-terminal", shell, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, "D:/example",
-            DateTimeOffset.UtcNow)
-        { Ownership = ownership };
+        new Attachment(id, provider, agent, new("windows-terminal", shell, Self, 1234, "terminal-session") { ShellSource = "ancestry" }, "D:/example",
+            DateTimeOffset.UtcNow).Owned(ownership);
 
     /// <summary>Adopts through the one ingress policy and stores the result, then registers a session on that attachment.</summary>
     private static SessionState Adopt(TestWorkspace workspace, string provider, string mode, ProcessIdentity? shell = null, string? sessionId = null,
@@ -84,7 +83,7 @@ public sealed class NativePresentationTests
         var outcome = NativeAdoption.Apply(Captured(provider, provider + "-" + sessionId, agent ?? Self, shell ?? Self), sessionId, mode,
             AgentModeClassifier.MayShareBackend(provider));
         new AttachmentStore(workspace.Paths).Save(outcome.Attachment);
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = provider,
             SessionId = sessionId,
@@ -673,7 +672,7 @@ public sealed class NativePresentationTests
         using var workspace = new TestWorkspace();
         var outcome = Captured("claude", "managed-1", Self, Self, "managed") with { ManagedTitle = true, ManagedBackground = true };
         new AttachmentStore(workspace.Paths).Save(outcome with { Evidence = AttachmentEvidence.ForManagedLaunch(Self) });
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission() with { AttachmentId = "managed-1", Directory = workspace.Root });
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with { AttachmentId = "managed-1", Directory = workspace.Root });
         var session = new StateStore(workspace.Paths).Drain().Sessions["claude:session-1"];
         var writer = new RecordingPresentation();
         using var pump = new TerminalTitlePump(workspace.Paths, new CheckoutCache(_ => new()), writer, () => DateTimeOffset.UtcNow);

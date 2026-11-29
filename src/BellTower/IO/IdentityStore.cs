@@ -49,31 +49,24 @@ public sealed class IdentityStore(DataPaths paths)
     {
         var path = Path.Combine(paths.Identities, ContentHash.Compute(key) + ".json");
         SessionIdentity? identity = null;
-        foreach (var candidate in new[]
+        try
         {
-            path,
-            path + ".bak"
-        })
+            identity = AtomicFile.Read<SessionIdentity>(path);
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
         {
-            try
-            {
-                identity = AtomicFile.Read<SessionIdentity>(candidate);
-            }
-            catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
-            {
-                new LocalLog(paths).Write("identity-invalid");
-            }
+            new LocalLog(paths).Write("identity-invalid");
+        }
 
-            if (identity is not null && identity.Key == key && identity.DefaultName is not null &&
-                identity.SelectionEvidence is not null && identity.SelectionEvidence.Count <= 128 &&
-                identity.Palette is { } palette && palette.Background is not null && palette.Accent is not null &&
-                palette.Foreground is not null && Palette.IsHex(palette.Background) &&
-                Palette.IsHex(palette.Accent) && Palette.IsHex(palette.Foreground))
-            {
-                // Classify an older record's Change once; the marker is persisted by the next save.
-                ChangeOrigin.Classify(identity);
-                return identity;
-            }
+        if (identity is not null && identity.Key == key && identity.DefaultName is not null &&
+            identity.SelectionEvidence is not null && identity.SelectionEvidence.Count <= 128 &&
+            identity.Palette is { } palette && palette.Background is not null && palette.Accent is not null &&
+            palette.Foreground is not null && Palette.IsHex(palette.Background) &&
+            Palette.IsHex(palette.Accent) && Palette.IsHex(palette.Foreground))
+        {
+            // Classify an older record's Change once; the marker is persisted by the next save.
+            ChangeOrigin.Classify(identity);
+            return identity;
         }
 
         var name = Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -206,7 +199,7 @@ public sealed class IdentityStore(DataPaths paths)
             throw new InvalidDataException("Invalid palette.");
         }
 
-        AtomicFile.Write(Path.Combine(paths.Identities, ContentHash.Compute(identity.Key) + ".json"), Json.Encode(identity), backup: true);
+        AtomicFile.Write(Path.Combine(paths.Identities, ContentHash.Compute(identity.Key) + ".json"), Json.Encode(identity));
     }
 
 }

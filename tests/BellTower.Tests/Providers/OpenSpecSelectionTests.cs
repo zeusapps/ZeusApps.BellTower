@@ -204,15 +204,14 @@ public sealed class OpenSpecSelectionTests
         Assert.Equal("task-one", identity.Name);
         var saved = string.Join("", Directory.GetFiles(workspace.Paths.Identities).Select(File.ReadAllText));
         Assert.DoesNotContain("private content", saved);
-        Assert.Empty(Directory.GetFiles(workspace.Paths.Inbox));
     }
 
     [Fact]
     public void MetadataOnlyUpdatesPreserveWaitAndConcurrentManualEdit()
     {
         using var workspace = new TestWorkspace();
-        var events = new EventStore(workspace.Paths);
-        events.Publish(TestWorkspace.ConfirmedPermission() with { Directory = workspace.Root });
+        var events = new StateStore(workspace.Paths);
+        events.Record(TestWorkspace.ConfirmedPermission() with { Directory = workspace.Root });
         var store = new StateStore(workspace.Paths);
         var session = store.Drain().Sessions["claude:session-1"];
         store.MarkViewed(session.Key, session.Episode!);
@@ -251,9 +250,8 @@ public sealed class OpenSpecSelectionTests
             tool_input = input,
             tool_response = name != "PostToolUse" ? null : provider == "codex" ? (object)"Success." : new { type = "update" }
         });
-        var ingestor = new HookIngestor(workspace.Paths);
-        ingestor.Ingest(provider, new StringReader(Hook("PreToolUse")));
-        ingestor.Ingest(provider, new StringReader(Hook("PostToolUse")));
+        HookCapture.Deliver(workspace, provider, Hook("PreToolUse"));
+        HookCapture.Deliver(workspace, provider, Hook("PostToolUse"));
         var identity = new IdentityStore(workspace.Paths).Get(provider + ":one", workspace.Root);
         Assert.Equal("task-one", identity.Name);
         Assert.Equal(workspace.Root, new StateStore(workspace.Paths).Drain().Sessions[provider + ":one"].Directory);
@@ -270,21 +268,21 @@ public sealed class OpenSpecSelectionTests
         var key = provider + ":one";
         var original = new IdentityStore(workspace.Paths).Get(key, workspace.Root, initialName: manualName);
         Select(workspace, key, "saved-change", "saved-selection");
-        new HookIngestor(workspace.Paths).Ingest(provider, new StringReader(JsonSerializer.Serialize(new
+        HookCapture.Deliver(workspace, provider, JsonSerializer.Serialize(new
         {
             session_id = "one",
             cwd = workspace.Root,
             hook_event_name = "SessionEnd"
-        })));
+        }));
         Assert.True(new StateStore(workspace.Paths).Drain().Sessions[key].Ended);
 
-        new HookIngestor(workspace.Paths).Ingest(provider, new StringReader(JsonSerializer.Serialize(new
+        HookCapture.Deliver(workspace, provider, JsonSerializer.Serialize(new
         {
             session_id = "one",
             cwd = workspace.Root,
             hook_event_name = "SessionStart",
             source = "resume"
-        })));
+        }));
         Assert.False(new StateStore(workspace.Paths).Drain().Sessions[key].Ended);
         var restored = new IdentityStore(workspace.Paths).Get(key, workspace.Root,
             initialName: "stale launch name", initialChange: "stale-launch-change");

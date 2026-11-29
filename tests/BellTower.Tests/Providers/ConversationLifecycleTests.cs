@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Tests.Testing;
@@ -23,8 +22,11 @@ public sealed class ConversationLifecycleTests
         public ConversationEvidenceSnapshot Snapshot() => new(Terminals.Keys.Concat(Works.Keys).Distinct().ToDictionary(id => "codex:" + id, id => For(id)!));
     }
 
-    private sealed record Evaluated(Attachment Attachment)
+    private sealed record Evaluated(AttachmentVerdict Verdict)
     {
+        public Attachment Attachment => Verdict.Attachment;
+        public string Health => Verdict.Health;
+        public DateTimeOffset? UnverifiedSince => Verdict.UnverifiedSince;
         public string Terminal => Attachment.Evidence!.TerminalBinding.Binding;
     }
 
@@ -40,9 +42,6 @@ public sealed class ConversationLifecycleTests
     private static Attachment Shared(string id, DateTimeOffset observed, TerminalEvidence? terminal = null, string provider = "codex") =>
         new(id, provider, null, new(), "D:/example", observed.AddMinutes(-1))
         {
-            Ownership = "shared-runtime",
-            Health = "unverified",
-            UnverifiedSince = observed,
             Evidence = new AttachmentEvidence
             {
                 Mode = AgentModes.SharedBackend,
@@ -66,7 +65,7 @@ public sealed class ConversationLifecycleTests
         new(new AttachmentHealth(inspect).Evaluate(attachment, now, Grace));
 
     private static void Publish(TestWorkspace workspace, string provider, string attachment, string session, DateTimeOffset at) =>
-        new EventStore(workspace.Paths).Publish(TestWorkspace.ConfirmedPermission(at) with
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission(at) with
         {
             Provider = provider,
             AttachmentId = attachment,
@@ -85,7 +84,7 @@ public sealed class ConversationLifecycleTests
         var at = DateTimeOffset.UtcNow.AddSeconds(-30);
         var agent = new ProcessIdentity(5001, 51);
         var processes = new FakeProcesses();
-        new AttachmentStore(workspace.Paths).Save(new Attachment("direct", provider, agent, new("unknown"), workspace.Root, at) { Ownership = "observed" });
+        new AttachmentStore(workspace.Paths).Save(new Attachment("direct", provider, agent, new("unknown"), workspace.Root, at).Owned("observed"));
         Publish(workspace, provider, "direct", "s1", at);
         var store = new StateStore(workspace.Paths, processes.Inspect);
         var live = store.Drain().Sessions[provider + ":s1"];
@@ -97,7 +96,7 @@ public sealed class ConversationLifecycleTests
         Assert.Equal("confirmed-ended", ended.AttachmentHealth);
         Assert.Empty(ended.Waits);
         // Both ended together: the stored record is ended and the shared terminal facet was never touched.
-        Assert.Equal("confirmed-ended", new AttachmentStore(workspace.Paths).Get("direct")!.Health);
+        Assert.NotNull(new AttachmentStore(workspace.Paths).Get("direct")!.EndedAt);
     }
 
     [Theory]
@@ -108,7 +107,7 @@ public sealed class ConversationLifecycleTests
         using var workspace = new TestWorkspace();
         var at = DateTimeOffset.UtcNow.AddHours(-6);
         var agent = new ProcessIdentity(5002, 52);
-        new AttachmentStore(workspace.Paths).Save(new Attachment("quiet", provider, agent, new("unknown"), workspace.Root, at) { Ownership = "observed" });
+        new AttachmentStore(workspace.Paths).Save(new Attachment("quiet", provider, agent, new("unknown"), workspace.Root, at).Owned("observed"));
         Publish(workspace, provider, "quiet", "s1", at);
         var session = new StateStore(workspace.Paths, new FakeProcesses().Inspect).Drain().Sessions[provider + ":s1"];
         Assert.False(session.Ended);
@@ -131,10 +130,10 @@ public sealed class ConversationLifecycleTests
         Assert.Equal(EvidenceStatus.Disconnected, result.Terminal);
         Assert.Equal("owner-exited", result.Attachment.Evidence!.TerminalBinding.Source);
         Assert.Null(result.Attachment.EndedAt);
-        Assert.NotEqual("confirmed-ended", result.Attachment.Health);
+        Assert.NotEqual("confirmed-ended", result.Health);
         // Retained: even with no evidence at all the conversation becomes unavailable, never ended or complete.
         var later = Evaluate(result.Attachment, now.AddHours(1), evidence, processes);
-        Assert.Equal("unavailable", later.Attachment.Health);
+        Assert.Equal("unavailable", later.Health);
         Assert.Null(later.Attachment.EndedAt);
         Assert.Equal(EvidenceStatus.Disconnected, later.Terminal);
     }
@@ -152,11 +151,11 @@ public sealed class ConversationLifecycleTests
         evidence.Works["conversation"] = new(WorkSignal.Active, now.AddSeconds(-20));
         var result = Evaluate(attachment, now, evidence, processes);
         Assert.Equal(EvidenceStatus.Disconnected, result.Terminal);
-        Assert.Equal("unverified", result.Attachment.Health);
+        Assert.Equal("unverified", result.Health);
         Assert.Null(result.Attachment.EndedAt);
         // Without that runtime evidence the same record is only unavailable.
         evidence.Works.Clear();
-        Assert.Equal("unavailable", Evaluate(attachment, now, evidence, processes).Attachment.Health);
+        Assert.Equal("unavailable", Evaluate(attachment, now, evidence, processes).Health);
     }
 
     [Theory]
@@ -189,7 +188,7 @@ public sealed class ConversationLifecycleTests
         Assert.Equal(EvidenceStatus.Demoted, result.Terminal);
         Assert.Equal("latest-only", result.Attachment.Evidence!.TerminalBinding.Source);
         Assert.Null(result.Attachment.EndedAt);
-        Assert.Equal("unverified", result.Attachment.Health);
+        Assert.Equal("unverified", result.Health);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
@@ -216,7 +215,7 @@ public sealed class ConversationLifecycleTests
         Assert.Equal("unverified", session.AttachmentHealth);
         Assert.True(session.RequiresAttention(now));
         Assert.Equal(EvidenceStatus.Unverified, stored.Evidence!.TerminalBinding.Binding);
-        Assert.NotEqual("confirmed-ended", stored.Health);
+        Assert.Null(stored.EndedAt);
         Assert.False(session.Ended);
         // Without exact-conversation evidence the work-confirmed time still holds the grace, then expires.
         time.Now = now.AddSeconds(30);
@@ -239,17 +238,19 @@ public sealed class ConversationLifecycleTests
         evidence.Works["s1"] = new(WorkSignal.Active, now.AddSeconds(-10));
         var time = new FixedTime(now);
         var store = new StateStore(workspace.Paths, new FakeProcesses().Inspect, time);
-        Assert.Equal("unverified", store.Drain(evidence.Snapshot()).Sessions["codex:s1"].AttachmentHealth);
-        var first = new AttachmentStore(workspace.Paths).Get("shared")!.UnverifiedSince!.Value;
+        var drained = store.Drain(evidence.Snapshot()).Sessions["codex:s1"];
+        Assert.Equal("unverified", drained.AttachmentHealth);
+        var first = drained.AttachmentUnverifiedSince!.Value;
         Assert.Equal(now.AddSeconds(-10), first);
         // No facts three minutes later (a transport pause, backoff or restart); the default 10 minute grace still holds.
         time.Now = now.AddMinutes(3);
         var paused = store.Drain().Sessions["codex:s1"];
         Assert.Equal("unverified", paused.AttachmentHealth);
-        Assert.True(new AttachmentStore(workspace.Paths).Get("shared")!.UnverifiedSince >= first);
+        Assert.True(paused.AttachmentUnverifiedSince >= first);
         time.Now = now.AddMinutes(11);
-        Assert.Equal("unavailable", store.Drain().Sessions["codex:s1"].AttachmentHealth);
-        Assert.True(new AttachmentStore(workspace.Paths).Get("shared")!.UnverifiedSince >= first);
+        var expired = store.Drain().Sessions["codex:s1"];
+        Assert.Equal("unavailable", expired.AttachmentHealth);
+        Assert.True(expired.AttachmentUnverifiedSince >= first);
     }
 
     // ANALYSIS-1206: an exact-conversation hook is independent evidence and revives an unavailable shared conversation.
@@ -260,23 +261,22 @@ public sealed class ConversationLifecycleTests
         var now = DateTimeOffset.UtcNow;
         var old = now.AddHours(-2);
         var attachments = new AttachmentStore(workspace.Paths);
-        attachments.Save(Shared("shared", old) with { Health = "unavailable" });
+        attachments.Save(Shared("shared", old));
         Publish(workspace, "codex", "shared", "s1", old);
         var store = new StateStore(workspace.Paths, new FakeProcesses().Inspect);
         Assert.Equal("unavailable", store.Drain().Sessions["codex:s1"].AttachmentHealth);
-        var hook = Shared("shared", now) with { Health = "unverified", RegisteredAt = now };
+        var hook = Shared("shared", now) with { RegisteredAt = now };
         attachments.Adopt(hook, now);
         var revived = store.Drain().Sessions["codex:s1"];
         Assert.Equal("unverified", revived.AttachmentHealth);
         var stored = attachments.Get("shared")!;
-        Assert.Equal("unverified", stored.Health);
         Assert.Null(stored.Process);
         Assert.Null(stored.EndedAt);
         Assert.False(revived.Ended);
         // A process-less record can never reach verified-live, so there is no reminder, escalation or host action.
         Assert.NotEqual("verified-live", revived.AttachmentHealth);
         // A direct record with an unknown owner keeps the existing no-revival rule.
-        attachments.Save(new Attachment("direct", "claude", null, new("unknown"), workspace.Root, old) { Ownership = "observed", Health = "unavailable", UnverifiedSince = old });
+        attachments.Save(new Attachment("direct", "claude", null, new("unknown"), workspace.Root, old).Owned("observed"));
         Publish(workspace, "claude", "direct", "d1", old);
         attachments.Adopt(attachments.Get("direct")!, now);
         Assert.Equal("unavailable", store.Drain().Sessions["claude:d1"].AttachmentHealth);
@@ -340,13 +340,13 @@ public sealed class ConversationLifecycleTests
         Assert.Equal(EvidenceStatus.Disconnected, result.Terminal);
         Assert.Equal("shell-exited", result.Attachment.Evidence!.TerminalBinding.Source);
         Assert.Null(result.Attachment.EndedAt);
-        Assert.NotEqual("confirmed-ended", result.Attachment.Health);
+        Assert.NotEqual("confirmed-ended", result.Health);
         // An ended Host.Shell on a shared record is not the terminal shell; it ends nothing and disconnects nothing.
         var hostOnly = Shared("shared", now, Bound(now)) with { Host = new("unknown") { Shell = shell } };
         var host = Evaluate(hostOnly, now, none, processes);
         Assert.Equal(EvidenceStatus.Connected, host.Terminal);
         Assert.Null(host.Attachment.EndedAt);
-        Assert.Equal("unverified", host.Attachment.Health);
+        Assert.Equal("unverified", host.Health);
     }
 
     [Fact]
@@ -374,33 +374,6 @@ public sealed class ConversationLifecycleTests
         Assert.Equal(EvidenceStatus.Connected, replaced.Terminal);
     }
 
-    // ANALYSIS-1207 / QA-2001: evidence this build cannot use is never rewritten, by the drain or by a hook merge.
-    [Fact]
-    public void StoredEvidenceWithANewerRevisionKeepsItsBytesThroughADrainAndAHookMerge()
-    {
-        using var workspace = new TestWorkspace();
-        var now = DateTimeOffset.UtcNow;
-        var old = now.AddMinutes(-30);
-        var future = Json.Decode<Attachment>($$"""
-            {"id":"future","provider":"codex","host":{"kind":"unknown"},"directory":"D:/example","registeredAt":"{{old:O}}","ownership":"shared-runtime",
-             "evidence":{"revision":2,"mode":"shared-backend","lifecycleOwner":"shared-backend","futureFacet":{"a":1} }
-            }
-            """);
-        var attachments = new AttachmentStore(workspace.Paths);
-        attachments.Save(future);
-        Publish(workspace, "codex", "future", "s1", old);
-        var before = Json.Encode(attachments.Get("future")!.Evidence);
-        var drained = new StateStore(workspace.Paths, new FakeProcesses().Inspect).Drain().Sessions["codex:s1"];
-        var afterDrain = attachments.Get("future")!;
-        Assert.Equal(before, Json.Encode(afterDrain.Evidence));
-        Assert.Equal(2, afterDrain.Evidence!.Revision);
-        // Only the legacy fields were updated.
-        Assert.Equal("unavailable", afterDrain.Health);
-        Assert.Equal("unavailable", drained.AttachmentHealth);
-        attachments.Adopt(Shared("future", now) with { RegisteredAt = old }, now);
-        Assert.Equal(before, Json.Encode(attachments.Get("future")!.Evidence));
-    }
-
     [Fact]
     public void StaleRuntimeEvidenceIsNotWork()
     {
@@ -409,31 +382,31 @@ public sealed class ConversationLifecycleTests
         var attachment = Shared("shared", now.AddHours(-1));
         evidence.Works["conversation"] = new(WorkSignal.Active, now - ConversationLifecycle.RuntimeFreshness - TimeSpan.FromSeconds(1));
         var result = Evaluate(attachment, now, evidence, new FakeProcesses());
-        Assert.Equal("unavailable", result.Attachment.Health);
+        Assert.Equal("unavailable", result.Health);
         // An observation from the future is not trusted either.
         evidence.Works["conversation"] = new(WorkSignal.Active, now.AddHours(1));
         var future = Evaluate(attachment, now, evidence, new FakeProcesses());
-        Assert.Equal("unavailable", future.Attachment.Health);
-        Assert.Equal(attachment.UnverifiedSince, future.Attachment.UnverifiedSince);
+        Assert.Equal("unavailable", future.Health);
+        Assert.Equal(now.AddHours(-1), future.UnverifiedSince);
         // A small forward skew is accepted but clamped to now, so the evidence time never runs ahead of the clock.
         evidence.Works["conversation"] = new(WorkSignal.Active, now.AddSeconds(10));
         var skewed = Evaluate(attachment, now, evidence, new FakeProcesses());
-        Assert.Equal("unverified", skewed.Attachment.Health);
-        Assert.Equal(now, skewed.Attachment.UnverifiedSince);
+        Assert.Equal("unverified", skewed.Health);
+        Assert.Equal(now, skewed.UnverifiedSince);
     }
 
-    // QA-2100: a record an older tray already ended stays ended; neither facts nor a newer hook revive it.
+    // QA-2100: a record that is already ended stays ended; neither facts nor a newer hook revive it.
     [Fact]
     public void ASharedRecordWithEndedAtStaysEndedAndIsNotRevivedByFactsOrHooks()
     {
         var now = DateTimeOffset.UtcNow;
         var endedAt = now.AddMinutes(-20);
-        var ended = Shared("shared", now, Bound(now)) with { EndedAt = endedAt, Health = "confirmed-ended" };
+        var ended = Shared("shared", now, Bound(now)) with { EndedAt = endedAt };
         var evidence = new FakeEvidence();
         evidence.Terminals["conversation"] = Facts(now, listener: false);
         evidence.Works["conversation"] = new(WorkSignal.Active, now);
         var result = Evaluate(ended, now, evidence, new FakeProcesses());
-        Assert.Equal("confirmed-ended", result.Attachment.Health);
+        Assert.Equal("confirmed-ended", result.Health);
         Assert.Equal(endedAt, result.Attachment.EndedAt);
         Assert.Equal(ended.Evidence, result.Attachment.Evidence);
     }
@@ -480,7 +453,7 @@ public sealed class ConversationLifecycleTests
         var record = Shared("shared", now, Bound(now.AddMinutes(-1)));
         var result = new AttachmentHealth(_ => ProcessLiveness.Unverified)
             .Evaluate(record, now, Grace, WithTerminal(Facts(now, listener: false)).For("conversation"));
-        var terminal = result.Evidence!.TerminalBinding;
+        var terminal = result.Attachment.Evidence!.TerminalBinding;
         Assert.Equal(EvidenceStatus.Disconnected, terminal.Binding);
         Assert.Equal("listener-gone", terminal.Source);
     }
@@ -494,7 +467,7 @@ public sealed class ConversationLifecycleTests
         var record = Shared("shared", now, Bound(now.AddMinutes(-1)) with { Shell = oldShell });
         var result = new AttachmentHealth(_ => ProcessLiveness.Unverified)
             .Evaluate(record, now, Grace, WithTerminal(Facts(now, OtherOwner, shell: newShell)).For("conversation"));
-        var terminal = result.Evidence!.TerminalBinding;
+        var terminal = result.Attachment.Evidence!.TerminalBinding;
         Assert.Equal(EvidenceStatus.Unverified, terminal.Binding);
         Assert.Equal("owner-unverifiable", terminal.Source);
         Assert.Equal(OtherOwner, terminal.Client);
@@ -512,7 +485,7 @@ public sealed class ConversationLifecycleTests
         processes.Ended.Add(Owner);
         evidence.Works["conversation"] = new(WorkSignal.Idle, now);
         var result = Evaluate(attachment, now, evidence, processes);
-        Assert.Equal("unavailable", result.Attachment.Health);
+        Assert.Equal("unavailable", result.Health);
         Assert.Equal(EvidenceStatus.Disconnected, result.Terminal);
         Assert.Null(result.Attachment.EndedAt);
     }
@@ -546,7 +519,6 @@ public sealed class ConversationLifecycleTests
         var self = ProcessProbe.Identify(Environment.ProcessId)!;
         var reused = new Attachment("shared", "codex", null, new(), "D:/example", now)
         {
-            Ownership = "shared-runtime",
             Evidence = new AttachmentEvidence { LifecycleOwner = LifecycleOwners.SharedBackend, Terminal = Bound(now, self with { StartedUtcTicks = 1 }) }.Stamped(null)
         };
         var real = Probe(reused, now, ProcessProbe.Inspect);
@@ -600,8 +572,8 @@ public sealed class ConversationLifecycleTests
         var claude = new ProcessIdentity(6001, 61);
         var embedded = new ProcessIdentity(6002, 62);
         var attachments = new AttachmentStore(workspace.Paths);
-        attachments.Save(new Attachment("claude-direct", "claude", claude, new("unknown"), workspace.Root, at) { Ownership = "observed" });
-        attachments.Save(new Attachment("codex-embedded", "codex", embedded, new("unknown"), workspace.Root, at) { Ownership = "observed" });
+        attachments.Save(new Attachment("claude-direct", "claude", claude, new("unknown"), workspace.Root, at).Owned("observed"));
+        attachments.Save(new Attachment("codex-embedded", "codex", embedded, new("unknown"), workspace.Root, at).Owned("observed"));
         attachments.Save(Shared("codex-shared", at, Bound(at)));
         Publish(workspace, "claude", "claude-direct", "c1", at);
         Publish(workspace, "codex", "codex-embedded", "e1", at);
@@ -623,109 +595,5 @@ public sealed class ConversationLifecycleTests
         Assert.Equal(EvidenceStatus.Disconnected, attachments.Get("codex-shared")!.Evidence!.TerminalBinding.Binding);
         Assert.Null(attachments.Get("claude-direct")!.Evidence?.TerminalBinding.Client);
         Assert.Equal(claude, attachments.Get("claude-direct")!.Process);
-    }
-
-    [Fact]
-    public void LegacySharedRecordsWithoutEvidenceKeepTheirBehaviorAndGainOnlyAdditiveEvidence()
-    {
-        using var workspace = new TestWorkspace();
-        var at = DateTimeOffset.UtcNow.AddHours(-1);
-        var legacy = Json.Decode<Attachment>($$"""
-            {"id":"old","provider":"codex","host":{"kind":"unknown"},"directory":"D:/example","registeredAt":"{{at:O}}","ownership":"shared-runtime","futureField":1}
-            """);
-        new AttachmentStore(workspace.Paths).Save(legacy);
-        Publish(workspace, "codex", "old", "s1", at);
-        var session = new StateStore(workspace.Paths, new FakeProcesses().Inspect).Drain().Sessions["codex:s1"];
-        Assert.Equal("unavailable", session.AttachmentHealth);
-        var stored = new AttachmentStore(workspace.Paths).Get("old")!;
-        Assert.True(stored.AdditionalData!.ContainsKey("futureField"));
-        Assert.Null(stored.Process);
-        Assert.Null(stored.EndedAt);
-        Assert.Equal(EvidenceStatus.Unverified, stored.Evidence!.TerminalBinding.Binding);
-    }
-
-    // ----- Task 2.4: an older consumer reads the new records safely, so no consumer gate is required. -----
-
-    // The attachment record the shipped health-v1 tray reads: no evidence property, extension data retained.
-    private sealed record OlderAttachment(string Id, string Provider, ProcessIdentity? Process, HostTarget Host, string Directory, DateTimeOffset RegisteredAt)
-    {
-        public string Health { get; init; } = "unverified";
-        public DateTimeOffset? UnverifiedSince { get; init; }
-        public DateTimeOffset? EndedAt { get; init; }
-        public string Ownership { get; init; } = "unverified";
-        [System.Text.Json.Serialization.JsonExtensionData]
-        public Dictionary<string, JsonElement>? AdditionalData { get; set; }
-    }
-
-    [Fact]
-    public void AnOlderConsumerNeverReadsADisconnectedOrDemotedSharedRecordAsEndedOrLive()
-    {
-        var now = DateTimeOffset.UtcNow;
-        var processes = new FakeProcesses();
-        processes.Ended.Add(Owner);
-        var shapes = new List<Attachment>();
-        foreach (var (name, terminal, facts, work) in new (string, TerminalEvidence, SharedTerminalFacts?, RuntimeWorkFacts?)[]
-        {
-            ("owner killed idle", Bound(now), Facts(now), null),
-            ("owner killed active", Bound(now), Facts(now), new(WorkSignal.Active, now)),
-            ("demoted", Bound(now, OtherOwner), Facts(now, OtherOwner, demoted: true), new(WorkSignal.Active, now)),
-            ("never bound", new TerminalEvidence(), null, null)
-        })
-        {
-            var evidence = new FakeEvidence();
-            if (facts is not null)
-            {
-                evidence.Terminals["conversation"] = facts;
-            }
-            if (work is not null)
-            {
-                evidence.Works["conversation"] = work;
-            }
-            var result = Evaluate(Shared("shared-" + name, now, terminal), now, evidence, processes).Attachment;
-            shapes.Add(result);
-            // Invariants of every persisted shared record: nothing a legacy rule treats as an end or as liveness evidence.
-            Assert.Null(result.Process);
-            Assert.Null(result.Host.Shell);
-            Assert.Null(result.EndedAt);
-            Assert.Equal("shared-runtime", result.Ownership);
-            Assert.Contains(result.Health, new[] { "unverified", "unavailable" });
-        }
-        foreach (var attachment in shapes)
-        {
-            var older = Json.Decode<OlderAttachment>(Json.Encode(attachment));
-            Assert.True(older.AdditionalData!.ContainsKey("evidence"));
-            // The health-v1 evaluation: the unchanged legacy evaluator over the same fields.
-            var legacy = new AttachmentHealth(_ => ProcessLiveness.Unverified).Evaluate(attachment with { Evidence = null }, now, Grace);
-            Assert.Equal("unverified", legacy.Health);
-            var stale = new AttachmentHealth(_ => ProcessLiveness.Unverified).Evaluate(attachment with { Evidence = null }, now.AddHours(1), Grace);
-            Assert.Equal("unavailable", stale.Health);
-            // Rewriting the record through the older shape keeps the evidence for the current tray.
-            var restored = Json.Decode<Attachment>(Json.Encode(older));
-            Assert.Equal(attachment.Evidence!.TerminalBinding.Binding, restored.Evidence!.TerminalBinding.Binding);
-            Assert.Equal(attachment.Evidence.TerminalBinding.Source, restored.Evidence.TerminalBinding.Source);
-        }
-    }
-
-    [Fact]
-    public void TheLifecycleReducerNeverWritesALegacyEndOrLivenessFieldForASharedConversation()
-    {
-        using var workspace = new TestWorkspace();
-        var at = DateTimeOffset.UtcNow.AddSeconds(-20);
-        new AttachmentStore(workspace.Paths).Save(Shared("shared", at, Bound(at)));
-        Publish(workspace, "codex", "shared", "s1", at);
-        var processes = new FakeProcesses();
-        processes.Ended.Add(Owner);
-        var evidence = new FakeEvidence();
-        evidence.Terminals["s1"] = Facts(DateTimeOffset.UtcNow);
-        evidence.Works["s1"] = new(WorkSignal.Active, DateTimeOffset.UtcNow);
-        var state = new StateStore(workspace.Paths, processes.Inspect).Drain(evidence.Snapshot());
-        var stored = new AttachmentStore(workspace.Paths).Get("shared")!;
-        Assert.Equal(EvidenceStatus.Disconnected, stored.Evidence!.TerminalBinding.Binding);
-        Assert.Null(stored.Process);
-        Assert.Null(stored.Host.Shell);
-        Assert.Null(stored.EndedAt);
-        Assert.Equal("unverified", stored.Health);
-        Assert.False(state.Sessions["codex:s1"].Ended);
-        Assert.Equal(1, state.AttachmentHealthVersion);
     }
 }

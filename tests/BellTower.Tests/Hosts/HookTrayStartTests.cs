@@ -134,7 +134,7 @@ public sealed class HookTrayStartTests
             return Fakes();
         }
 
-        public int Captures() => Directory.Exists(Path.Combine(Root, CaptureProtocol.InboxName)) ? Directory.GetFiles(Path.Combine(Root, CaptureProtocol.InboxName), "*.json").Length : 0;
+        public int Captures() => Directory.Exists(Path.Combine(Root, CaptureProtocol.SpoolName)) ? Directory.GetFiles(Path.Combine(Root, CaptureProtocol.SpoolName), "*.json").Length : 0;
 
         public bool Alive(int pid)
         {

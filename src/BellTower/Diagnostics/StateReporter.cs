@@ -2,7 +2,7 @@ using BellTower.IO;
 
 namespace BellTower.Diagnostics;
 
-/// <summary>Doctor's view of bounded monitoring state: file size against the budget, live and ended counts, and refresh health. Read-only; shared by both providers.</summary>
+/// <summary>Doctor's view of bounded monitoring state: file size, live and ended counts, and refresh health. Read-only; shared by both providers.</summary>
 public sealed class StateReporter(DataPaths paths, TimeProvider? time = null)
 {
     public static readonly TimeSpan PersistentAfter = TimeSpan.FromMinutes(1);
@@ -40,12 +40,10 @@ public sealed class StateReporter(DataPaths paths, TimeProvider? time = null)
         {
             StateFile = bytes is null ? (problem ?? "not present (no state has been written yet)") : (object)new
             {
-                Bytes = bytes,
-                BudgetBytes = StateSnapshotStore.DefaultBudgetBytes,
-                PercentOfBudget = Math.Round(100.0 * bytes.Value / StateSnapshotStore.DefaultBudgetBytes, 1)
+                Bytes = bytes
             },
             Sessions = sessions ?? "unavailable (no readable state file)",
-            Retention = $"an ended session is compacted after {(int)StateStore.SettleInterval.TotalMinutes} minutes, at most {StateStore.MaxEndedSessions} ended sessions are kept (oldest removed first) with the {(int)StateStore.EndedRetention.TotalDays}-day limit, and a save over the budget removes the oldest ended sessions; live sessions are never removed",
+            Retention = $"an ended session is compacted after {(int)StateStore.SettleInterval.TotalMinutes} minutes, at most {StateStore.MaxEndedSessions} ended sessions are kept (oldest removed first) with the {(int)StateStore.EndedRetention.TotalDays}-day limit; live sessions are never removed",
             Refresh = record is null
                 ? (object)"no refresh failure recorded (no refresh-health.json)"
                 : new

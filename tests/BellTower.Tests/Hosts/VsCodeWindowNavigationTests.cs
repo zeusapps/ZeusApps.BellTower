@@ -181,8 +181,8 @@ public sealed class VsCodeWindowNavigationTests
         using var fixture = new Fixture();
         var shell = fixture.Shell();
         fixture.Register("window-a", [shell.Id], WindowA);
-        var launch = fixture.Attach(provider, shell) with { Ownership = "managed", Process = new(fixture.Self.Pid + 1, fixture.Self.StartedUtcTicks) };
-        var captured = launch with { Process = fixture.Self, Host = launch.Host with { ShellSource = "ancestry" } };
+        var launch = (fixture.Attach(provider, shell) with { Process = new(fixture.Self.Pid + 1, fixture.Self.StartedUtcTicks) }).Owned("managed");
+        var captured = (launch with { Process = fixture.Self, Host = launch.Host with { ShellSource = "ancestry" } }).Owned("managed");
         // The record is what the reconcile rule produces for a nested client in a live launch's shell.
         var attachment = NativeAdoption.Reconcile(captured, launch, "session", _ => true);
         Assert.Equal(HostTarget.LaunchShared, attachment.Host.ShellSource);

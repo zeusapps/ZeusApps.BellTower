@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using BellTower.Core;
 using BellTower.IO;
-using BellTower.Tests.Hosts;
 
 namespace BellTower.Tests.Testing;
 
@@ -21,9 +20,8 @@ internal static class StandIns
         return image;
     }
 
-    public static string Hook(string entry, string provider, TestWorkspace workspace) => entry == NativeAgentResolveProcessTests.Ingress
-        ? $"\"{BuiltApplication.Ingress}\" --provider {provider} --data-dir \"{workspace.Paths.Root}\""
-        : $"\"{BuiltApplication.Executable}\" event --provider {provider} --data-dir \"{workspace.Paths.Root}\"";
+    public static string Hook(string provider, TestWorkspace workspace) =>
+        $"\"{BuiltApplication.Ingress}\" --provider {provider} --data-dir \"{workspace.Paths.Root}\"";
 
     // cmd.exe strips the outer quotes of a /s /c command, so the whole command is wrapped in one more pair.
     public static string Under(string arguments, string command) => $"{arguments} /s /c \"{command}\"";

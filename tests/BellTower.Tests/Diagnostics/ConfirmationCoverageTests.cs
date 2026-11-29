@@ -44,6 +44,19 @@ public sealed class ConfirmationCoverageTests
         }
     }
 
+    [Theory]
+    [InlineData("claude", ConfirmationEvidence.ClaudeSignal)]
+    [InlineData("codex", ConfirmationEvidence.CodexSignal)]
+    public void EachProviderReportsItsOwnConfirmationSignal(string provider, string signal)
+    {
+        using var workspace = new TestWorkspace();
+        var coverage = Coverage(workspace, out var document);
+        using (document)
+        {
+            Assert.Contains(signal, Get(Get(coverage, provider), "signal").GetString());
+        }
+    }
+
     [Fact]
     public void ObservedClaudeConfirmationRecordsWhenAndInWhichModeWithoutSessionContent()
     {
@@ -68,7 +81,7 @@ public sealed class ConfirmationCoverageTests
     public void CodexSessionsWithoutAVerifiedRuntimeAreUnavailableAndTheirRequestsStayUnverified()
     {
         using var workspace = new TestWorkspace();
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Permission, DateTimeOffset.UtcNow, "tool") with
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Permission, DateTimeOffset.UtcNow, "tool") with
         {
             Provider = "codex",
             Directory = workspace.Root
@@ -155,7 +168,7 @@ public sealed class ConfirmationCoverageTests
     public void ClaudeCoverageIsUnchangedByCodexBackendSelection()
     {
         using var workspace = new TestWorkspace();
-        new EventStore(workspace.Paths).Publish(TestWorkspace.Event(EventKind.Permission, DateTimeOffset.UtcNow, "tool"));
+        new StateStore(workspace.Paths).Record(TestWorkspace.Event(EventKind.Permission, DateTimeOffset.UtcNow, "tool"));
         new StateStore(workspace.Paths).Drain();
         var coverage = Coverage(workspace, out var document);
         using (document)
@@ -163,24 +176,6 @@ public sealed class ConfirmationCoverageTests
             var claude = Get(coverage, "claude");
             Assert.Equal(1, Get(claude, "activeSessions").GetInt32());
             Assert.Equal(1, Get(claude, "sessionsWithoutObservedPrompt").GetInt32());
-        }
-    }
-
-    [Fact]
-    public void LegacyTimingOnlyWaitsAreCountedAsUnverifiedNeverConfirmed()
-    {
-        using var workspace = new TestWorkspace();
-        var state = new AppState();
-        SessionReducer.Apply(state, TestWorkspace.Event(EventKind.Permission, DateTimeOffset.UtcNow.AddMinutes(-1), "tool"));
-        var session = state.Sessions.Values.Single();
-        session.Waits[0] = session.Waits[0] with { Confirmation = null };
-        AtomicFile.Write(workspace.Paths.State, Json.Encode(state));
-        var coverage = Coverage(workspace, out var document);
-        using (document)
-        {
-            var waits = Get(Get(coverage, "claude"), "waits");
-            Assert.Equal(1, Get(waits, "unverified").GetInt32());
-            Assert.Equal(0, Get(waits, "confirmed").GetInt32());
         }
     }
 
