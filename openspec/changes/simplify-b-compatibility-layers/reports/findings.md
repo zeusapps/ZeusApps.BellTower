@@ -47,6 +47,8 @@ Allocation, reservation, and ownership rules are in the [orchestrator workflow](
 
 ## History
 
+- 2026-11-29: Implementation and change artifacts committed as `b473518` on branch `simplify-b-compatibility-layers`. Not pushed, merged or archived.
+
 - 2026-11-29: Task 6.3 passed (an installed native trial on dev build 0.1.9054, as reported by the user). The Claude Code and Codex sessions both reappeared with their names and colors. A permission wait in each appeared and cleared. Task 6.3 checked. Completion: all tasks are checked, every finding is triaged (verified, duplicate or deferred), and no blocking finding is open. Deferred follow-ups: ANALYSIS-102 to 105, QA-400, the stray test-tray leak and the `package.ps1 -Dev` working-directory bug.
 
 - 2026-11-29: Task 6.3 in progress, with the user's authorization. The dev build 0.1.9054 (`758464d dirty`, packaged from the reviewed target) was installed with `install-dev.ps1 -Action Switch`, with outcome `monitoring-restored`. The version to return to is 0.1.9053 (the previous dev build). After the switch, doctor reports the `claude` and `codex` hook images as `current`. The tray is running and the orchestrator's Claude Code session reappeared live with its identity, automatic subject and checkout kept. No Codex session was live at the switch. The permission wait in each client still needs the user. A pre-existing follow-up was noticed during the check: `scripts/package.ps1 -Dev` resolves its default `artifacts/dev-builds` against the process working directory, not the repository root. It throws when the shell's process directory is elsewhere; passing an absolute `-OutputDirectory` works.
