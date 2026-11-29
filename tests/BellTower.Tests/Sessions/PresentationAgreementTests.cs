@@ -53,13 +53,12 @@ public sealed class PresentationAgreementTests
             // Badge (status line fed by the derived snapshot).
             var input = JsonSerializer.Serialize(new { session_id = "one", cwd = family.Main });
             var badge = new StatusLineReader(workspace.Paths).Render(new StringReader(input), provider, color: false);
-            Assert.Equal($"[ {name} ]  branch: {branch}  worktree: {ticket}", badge);
+            Assert.Equal($"[ {name} ]  worktree: {ticket}  branch: {branch}", badge);
             // Tab title, chip and overview all derive from the same name and checkout context.
-            Assert.Equal($"{name} | {branch} | worktree: {ticket}", SessionPresentation.Title(identity.Name, contexts[key]));
+            Assert.Equal($"{name} | worktree: {ticket} | {branch}", SessionPresentation.Title(identity.Name, contexts[key]));
             Assert.Equal(name, chips[key].Name);
             Assert.Equal(identity.Palette, chips[key].Palette);
-            Assert.Contains("branch: " + branch, chips[key].Details);
-            Assert.Contains("worktree: " + ticket, chips[key].Details);
+            Assert.Contains($"worktree: {ticket}  branch: {branch}", chips[key].Details);
             Assert.Equal(contexts[key].ToString(), views.Overview([state.Sessions[key]], contexts).Single().Git.ToString());
             // Speech.
             Assert.Equal("" + change.Replace('-', ' ') + ", needs permission", AlertPolicy.Phrase(state.Sessions[key], identity));

@@ -106,7 +106,7 @@ public sealed class TerminalTitleService(DataPaths paths, IConsoleTitleWriter wr
             return false;
         }
         var identity = new IdentityStore(paths).Get(session.Key, session.Directory);
-        var title = attachment.ManagedTitle ? Core.SessionPresentation.Title(identity.Name, new GitReader().Read(session.Directory)) : "";
+        var title = attachment.ManagedTitle ? Core.SessionPresentation.Title(identity.Name, new GitReader().Read(identity.Checkout(session.Directory))) : "";
         if (native)
         {
             return WriteNative(new(attachment.Id, attachment.Provider, attachment.RegisteredAt, agent, shell, title, identity.Palette.Background));

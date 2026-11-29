@@ -126,7 +126,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         server.Threads["b"] = Thread("b", "Existing title of another conversation");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
         Assert.False(server.Names.ContainsKey("b"));
         Assert.Equal("synchronized", Identity(session).NativeSyncStatus);
@@ -142,8 +142,8 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a", "My own title");
         var session = SharedSession("a", "Alpha");
         var service = new CodexNameService(workspace.Paths, opener: Opener(home));
-        service.Sync(session, new GitContext());
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
         var identity = Identity(session);
         Assert.False(identity.NativeSyncEnabled);
@@ -158,16 +158,16 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         var session = SharedSession("a", "Alpha");
         NativeNameControl.SetEnabled(workspace.Paths, session, false);
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(0, server.Accepted);
         Assert.Equal("disabled", Identity(session).NativeSyncStatus);
 
         // A restarted tray (new service, new opener) still honors the saved control.
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(0, server.Accepted);
 
         NativeNameControl.SetEnabled(workspace.Paths, session, true);
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
     }
 
@@ -182,7 +182,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var second = SharedSession("b", "Beta");
         var opener = Opener(home);
         var service = new CodexNameService(workspace.Paths, opener: opener);
-        await Task.WhenAll(Task.Run(() => service.Sync(first, new GitContext())), Task.Run(() => service.Sync(second, new GitContext())));
+        await Task.WhenAll(Task.Run(() => service.Sync(first, (new GitContext(), new GitContext()))), Task.Run(() => service.Sync(second, (new GitContext(), new GitContext()))));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
         Assert.Contains("Beta", server.Names["b"], StringComparison.Ordinal);
         Assert.DoesNotContain("Beta", server.Names["a"], StringComparison.Ordinal);
@@ -208,7 +208,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var sharedSession = SharedSession("s", "Shared one");
         var ownedSession = OwnedSession("o", "Owned one", owned.Port);
         var service = new CodexNameService(workspace.Paths, opener: Opener(home));
-        await Task.WhenAll(Task.Run(() => service.Sync(sharedSession, new GitContext())), Task.Run(() => service.Sync(ownedSession, new GitContext())));
+        await Task.WhenAll(Task.Run(() => service.Sync(sharedSession, (new GitContext(), new GitContext()))), Task.Run(() => service.Sync(ownedSession, (new GitContext(), new GitContext()))));
         Assert.Contains("Shared one", shared.Names["s"], StringComparison.Ordinal);
         Assert.Contains("Owned one", owned.Names["o"], StringComparison.Ordinal);
         Assert.Single(shared.Names);
@@ -228,7 +228,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         var check = new CodexBackendCheck(null, _ => ProcessLiveness.Live, _ => true, _ => "codex app-server --listen unix://", _ => true);
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home, check)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home, check)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend runs elevated", Identity(session).NativeSyncStatus);
         Assert.Empty(server.RecordedMethods());
     }
@@ -240,7 +240,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = Backend(home);
         server.Threads["a"] = Thread("a", extra: ",\"forkedFromId\":\"parent\"");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: fork or delegated thread mapping unverified", Identity(session).NativeSyncStatus);
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
     }
@@ -252,7 +252,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = Backend(home);
         server.Threads["a"] = Thread("other");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: runtime thread does not match the conversation", Identity(session).NativeSyncStatus);
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
     }
@@ -264,10 +264,10 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var session = SharedSession("a", "Alpha");
         var opener = Opener(home);
         var service = new CodexNameService(workspace.Paths, opener: opener);
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend is not running", Identity(session).NativeSyncStatus);
         // The second attempt is inside the shared backoff: no new attempt, and the status is not replaced by a vaguer one.
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend is not running", Identity(session).NativeSyncStatus);
     }
 
@@ -346,7 +346,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = new CodexStandInServer(CodexSharedEndpoint.SocketPath(home), home, CodexStandInServer.Behavior.RejectAfterInitialize);
         servers.Add(server);
         var session = SharedSession("elsewhere", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, new GitContext());
+        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend rejected the request", Identity(session).NativeSyncStatus);
         Assert.Contains("thread/read", server.RecordedMethods());
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
@@ -369,12 +369,12 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var access = new CodexSharedAccess(null, null, CodexBackendCheck.Accepting());
         var session = SharedSession("a", "Alpha");
         var service = new CodexNameService(workspace.Paths, opener: new(workspace.Paths, access, () => home));
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend did not answer in time", Identity(session).NativeSyncStatus);
         Assert.Equal(1, access.Failures(home));
         // The stand-in counts an accept on its own thread, which can lag the client's timeout under load.
         Assert.True(SpinWait.SpinUntil(() => server.Accepted == 1, StandIns.Deadline));
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(1, server.Accepted);
         Assert.Equal("unavailable: shared backend did not answer in time", Identity(session).NativeSyncStatus);
     }
@@ -424,7 +424,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var service = new CodexNameService(workspace.Paths, opener: Opener(home));
         foreach (var session in sessions)
         {
-            service.Sync(session, new GitContext());
+            service.Sync(session, (new GitContext(), new GitContext()));
         }
         var waiting = new[] { Waiting("ok", sessions[0].AttachmentId), Waiting("fork", sessions[2].AttachmentId), Waiting("mismatch", sessions[3].AttachmentId) };
         using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home));

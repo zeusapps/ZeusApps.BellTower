@@ -48,7 +48,8 @@ public sealed class NativeNamePump : IDisposable
                     break;
                 }
                 var identity = new IdentityStore(paths).Get(session.Key, session.Directory);
-                codex.Sync(session, await checkout.ReadAsync(identity.Checkout(session.Directory)).ConfigureAwait(false));
+                var working = await checkout.ReadAsync(identity.Checkout(session.Directory)).ConfigureAwait(false);
+                codex.Sync(session, (working, await checkout.ReadAsync(session.Directory).ConfigureAwait(false)));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

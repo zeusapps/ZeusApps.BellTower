@@ -84,16 +84,16 @@ public sealed class NativeNameTests : IDisposable
         var session = CodexSession();
         var (service, _) = Codex();
         for (var tick = 0; tick < 25; tick++)
-        { service.Sync(session, new GitContext()); }
+        { service.Sync(session, (new GitContext(), new GitContext())); }
         Assert.Equal(1, codexClient.Reads);
         Assert.Equal(1, codexClient.Writes);
         clock.Advance(CodexNameService.VerifyEvery + TimeSpan.FromSeconds(1));
-        service.Sync(session, new GitContext());
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(2, codexClient.Reads);
         Assert.Equal(1, codexClient.Writes);
         Identities.Update(session.Key, workspace.Root, value => { value.ManualName = "Second"; return true; });
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(2, codexClient.Writes);
     }
 
@@ -104,11 +104,11 @@ public sealed class NativeNameTests : IDisposable
         var (service, _) = Codex();
         codexClient.Fail = true;
         for (var tick = 0; tick < 10; tick++)
-        { service.Sync(codex, new GitContext()); }
+        { service.Sync(codex, (new GitContext(), new GitContext())); }
         Assert.StartsWith("unavailable", Identities.Get(codex.Key, workspace.Root).NativeSyncStatus);
         clock.Advance(TimeSpan.FromSeconds(7));
         codexClient.Fail = false;
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         Assert.Equal("synchronized", Identities.Get(codex.Key, workspace.Root).NativeSyncStatus);
         Assert.Equal("First", codexClient.Names[codex.SessionId]);
     }
@@ -120,7 +120,7 @@ public sealed class NativeNameTests : IDisposable
         string? pendingDuringWrite = null;
         codexClient.AfterWrite = (_, _) => pendingDuringWrite = Identities.Get(session.Key, workspace.Root).NativePendingName;
         var (service, _) = Codex();
-        service.Sync(session, new GitContext());
+        service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("First", pendingDuringWrite);
         var identity = Identities.Get(session.Key, workspace.Root);
         Assert.Equal("First", identity.NativeLastName);
@@ -134,11 +134,11 @@ public sealed class NativeNameTests : IDisposable
         var codex = CodexSession();
         codexClient.AfterWrite = (_, _) => throw new IOException("died after the write");
         var (service, _) = Codex();
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         Assert.Equal("First", Identities.Get(codex.Key, workspace.Root).NativePendingName);
         codexClient.AfterWrite = null;
         clock.Advance(TimeSpan.FromSeconds(3));
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         var identity = Identities.Get(codex.Key, workspace.Root);
         Assert.True(identity.NativeSyncEnabled, "our own landed name is not a user rename");
         Assert.Equal("synchronized", identity.NativeSyncStatus);
@@ -152,10 +152,10 @@ public sealed class NativeNameTests : IDisposable
     {
         var codex = CodexSession();
         var (service, _) = Codex();
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         codexClient.Names[codex.SessionId] = "Generated or typed outside";
         clock.Advance(TimeSpan.FromMinutes(1));
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         var identity = Identities.Get(codex.Key, workspace.Root);
         Assert.False(identity.NativeSyncEnabled);
         Assert.StartsWith("paused", identity.NativeSyncStatus);
@@ -173,10 +173,10 @@ public sealed class NativeNameTests : IDisposable
         var codex = CodexSession();
         var (service, _) = Codex();
         codexClient.Names[codex.SessionId] = "Typed outside";
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         Assert.False(Identities.Get(codex.Key, workspace.Root).NativeSyncEnabled);
         NativeNameControl.UseBellTowerName(workspace.Paths, codex);
-        service.Sync(codex, new GitContext());
+        service.Sync(codex, (new GitContext(), new GitContext()));
         var identity = Identities.Get(codex.Key, workspace.Root);
         Assert.True(identity.NativeSyncEnabled);
         Assert.Equal("synchronized", identity.NativeSyncStatus);

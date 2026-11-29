@@ -41,6 +41,27 @@ public sealed class TerminalTitleTests
     }
 
     [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void TheFirstTitleWriteCarriesTheWorkingCheckoutsContext(string provider)
+    {
+        using var workspace = new TestWorkspace();
+        var family = WorktreeFamily.Create(workspace.Root);
+        var seven = family.Add("DEP-7070", "login");
+        var process = ProcessProbe.Identify(Environment.ProcessId)!;
+        new AttachmentStore(workspace.Paths).Save(new("attachment-1", provider, process, new("vscode", process), family.Main, DateTimeOffset.UtcNow, ManagedTitle: true));
+        new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with { Provider = provider, Directory = family.Main });
+        new StateStore(workspace.Paths).Drain();
+        var identities = new IdentityStore(workspace.Paths);
+        var key = provider + ":session-1";
+        identities.Get(key, family.Main, "Task");
+        identities.Update(key, family.Main, value => { value.CheckoutPin = seven; return true; });
+        var writer = new RecordingWriter();
+        Assert.True(new TerminalTitleService(workspace.Paths, writer).Apply(key));
+        Assert.Equal("Task | worktree: DEP-7070 | DEP-7070-login", writer.Titles.Single());
+    }
+
+    [Theory]
     [InlineData("#112233\u001b]0;injected")]
     [InlineData("invalid")]
     public void BackgroundSequencesRejectAnythingExceptHexColors(string value)

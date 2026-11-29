@@ -8,22 +8,33 @@ namespace BellTower.Tests.Core;
 public sealed class PresentationTests
 {
     [Fact]
-    public void CodexNameAddsOnlyLinkedWorktreeAndReservesSpaceForItsLabel()
+    public void ContextAndTitleShowTheWorktreeBeforeTheBranch()
     {
-        Assert.Equal("Task", SessionPresentation.CodexName("Task", new("branch")));
-        Assert.Equal("Task | worktree: checkout-two", SessionPresentation.CodexName("Task", new("branch", "checkout-two")));
-        var longName = SessionPresentation.CodexName(new string('n', 100), new("branch", "checkout-two"));
-        Assert.Equal(100, longName.Length);
-        Assert.EndsWith(" | worktree: checkout-two", longName);
-        Assert.DoesNotContain('\u001b', SessionPresentation.CodexName("Task\u001b", new(null, "tree\n")));
+        Assert.Equal("worktree: focus-tree  branch: feature/focus", new GitContext("feature/focus", "focus-tree").ToString());
+        Assert.Equal("branch: feature/focus", new GitContext("feature/focus").ToString());
+        Assert.Equal("Fix navigation | worktree: focus-tree | feature/focus", SessionPresentation.Title("Fix navigation", new("feature/focus", "focus-tree")));
+        Assert.Equal("Fix navigation | feature/focus", SessionPresentation.Title("Fix navigation", new("feature/focus")));
+        Assert.Equal("Task", SessionPresentation.Title("Task", new()));
+        Assert.DoesNotContain('\u001b', SessionPresentation.Title("Task\u001b", new("branch\n", "tree\r")));
+    }
+
+    [Theory]
+    [InlineData("main", "main", "linked-main", "Task | worktree: linked-main")]
+    [InlineData("work", "main", "linked-work", "Task | worktree: linked-work | branch: work")]
+    [InlineData("work", "main", null, "Task | branch: work")]
+    [InlineData("main", "main", null, "Task")]
+    public void CodexNameCarriesTheWorkingBranchOnlyWhenTheProcessFolderIsOnAnotherBranch(string branch, string processBranch, string? worktree, string expected)
+    {
+        Assert.Equal(expected, SessionPresentation.CodexName("Task", new(branch, worktree), new(processBranch)));
     }
 
     [Fact]
-    public void TitleKeepsTaskNameSeparateFromBranchAndWorktree()
+    public void CodexNameStaysWithinTheLimitByShorteningTheNameBeforeTheContext()
     {
-        Assert.Equal("Fix navigation | feature/focus | worktree: focus-tree", SessionPresentation.Title("Fix navigation", new("feature/focus", "focus-tree")));
-        Assert.Equal("Task", SessionPresentation.Title("Task", new()));
-        Assert.DoesNotContain('\u001b', SessionPresentation.Title("Task\u001b", new("branch\n", "tree\r")));
+        var name = SessionPresentation.CodexName(new string('n', 100), new(new string('b', 90), new string('w', 90)), new("main"));
+        Assert.Equal(100, name.Length);
+        Assert.StartsWith(new string('n', 20) + " | worktree: " + new string('w', 40) + " | branch: b", name);
+        Assert.DoesNotContain('\u001b', SessionPresentation.CodexName("Task\u001b", new("b", "tree\n"), new("main")));
     }
 
     [Fact]

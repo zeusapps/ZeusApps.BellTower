@@ -43,7 +43,7 @@ Alternative: a per-surface order option. Rejected, because the user wants one or
 
 - `SessionPresentation.CodexName(name, working, process)` takes the Git context of the process folder as well.
 - When `working.Branch` differs from `process.Branch`, the suffix becomes ` | worktree: Y | branch: X`. With no linked worktree it is ` | branch: X`. Otherwise the suffix stays ` | worktree: Y`.
-- The worktree and the branch are each capped at 40 characters, and the name is shortened first so the result stays within 100.
+- The worktree and the branch are each capped at 40 characters, and the whole suffix is capped at 80 so the name keeps at least 20 characters. The name is shortened first, then the suffix, so the result stays within 100. (The two separators make a 40 + 40 suffix 105 characters, so the per-part caps alone can't hold the limit.)
 - The adapter callers (`CodexNameService.Sync` via `NativeNamePump`, and `SessionCatalog`) read the process folder's context through the same `CheckoutCache` or `GitReader` they already use, so there is no new Git command per tick on a cache hit.
 
 The condition compares branches, not paths. Git won't check out one branch in two worktrees, so a different working tree almost always means a different branch. A detached HEAD shows a short commit on both sides and compares the same way. When the branches match, the native field is correct, and adding the branch would only duplicate it.
