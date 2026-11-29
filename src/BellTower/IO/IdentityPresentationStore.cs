@@ -20,7 +20,7 @@ public sealed class IdentityPresentationStore(DataPaths paths)
             identity.Palette, identity.Checkout(identity.LaunchDirectory ?? ""), git,
             identity.ManualName is not null ? "manual" : identity.NativeTitle is not null ? "native-user" :
             identity.PinnedChange is not null ? "pinned-change" : identity.ActiveWork is not null ? identity.WorkSource ?? "work" :
-            ChangeOrigin.Legacy(identity) is not null ? ChangeOrigin.LegacySelection : "fallback");
+            "fallback");
         var path = FilePath(identity.Key);
         try
         {

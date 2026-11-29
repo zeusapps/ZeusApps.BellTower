@@ -64,8 +64,8 @@ public sealed class FiveConversationsScenario : IScenario
 
         public bool BranchChanged => Role != "role";
 
-        /// <summary>The persisted checkout source token after the branch change: the work was cleared so the checkout is retained, except for the pinned change, which still verifies the worktree (no label flip).</summary>
-        public string ExpectedSource => Role == "pinned" ? "unique-work" : "retained";
+        /// <summary>The persisted checkout source token after the branch change: the work and its checkout are kept, and the worktree still holds the change folder.</summary>
+        public string ExpectedSource => "unique-work";
     }
 
     private void RunGroup(RunContext context, string group, ProviderModel[] models, int firstNumber)
@@ -211,16 +211,12 @@ public sealed class FiveConversationsScenario : IScenario
         {
             SandboxGit.SwitchNewBranch(instance, conversation.Worktree, conversation.Hotfix);
         }
-        var invalidated = TowerReader.WaitFor(() => switched.All(c => TowerReader.Text(ConversationSurfaces.Identity(instance, c.Key), "activeWork") == ""), 120000);
         var afterBranch = ConversationSurfaces.ReadSettled(instance, keys, main);
         var untouched = conversations.Where(c => !c.BranchChanged).ToList();
-        Check("branch-change-invalidates-automatic-evidence", invalidated && afterBranch.Count == keys.Count && afterInspection.Count == keys.Count && switched.All(c => afterBranch[c.Key].ActiveWork == "" && afterBranch[c.Key].WorkFloorAt != ""),
-            "After git switch -c in " + switched.Count + " worktrees the automatic work association of each was invalidated (active work cleared, the branch-change floor recorded): " +
-            string.Join("; ", switched.Select(c => c.Key + " name " + (afterBranch.TryGetValue(c.Key, out var after) && afterInspection.ContainsKey(c.Key) ? "'" + after.Name + "' (was '" + NameOf(afterInspection, c) + "')" : "unread"))) + ".");
         var listedSources = TowerReader.List(instance).ToDictionary(row => row.Key, row => row.CheckoutSource);
         Check("branch-change-keeps-working-checkout", afterBranch.Count == keys.Count && switched.All(c => PathsEqual(afterBranch[c.Key].Checkout, c.Worktree) && afterBranch[c.Key].Branch == c.Hotfix && afterBranch[c.Key].Worktree == c.Ticket &&
                 listedSources.GetValueOrDefault(c.Key) == c.ExpectedSource),
-            "After the branch change each of the " + switched.Count + " conversations kept its own verified ticket worktree as the working checkout and shows the refreshed context (branch, worktree): " +
+            "After the branch change each of the " + switched.Count + " conversations kept its work and its own verified ticket worktree as the working checkout and shows the refreshed Git context (branch, worktree): " +
             string.Join("; ", switched.Select(c => c.Key + " " + (afterBranch.TryGetValue(c.Key, out var after) ? (PathsEqual(after.Checkout, c.Worktree) ? "own worktree" : "NOT its own worktree") + ", branch '" + after.Branch + "' (expected '" + c.Hotfix + "'), worktree '" + after.Worktree + "', list checkoutSource '" + listedSources.GetValueOrDefault(c.Key) + "' (expected '" + c.ExpectedSource + "', a data token the tray maps to display text)" : "unread"))) +
             "; the launch directory of all is still the one main checkout.");
         Check("branch-change-keeps-explicit-state", afterBranch.Count == keys.Count && afterInspection.Count == keys.Count && switched.All(c => KeptAfterBranchChange(c, afterInspection[c.Key], afterBranch[c.Key])),
@@ -229,14 +225,6 @@ public sealed class FiveConversationsScenario : IScenario
         Check("branch-change-independent", afterBranch.Count == keys.Count && untouched.All(c => afterBranch[c.Key].Fingerprint == afterInspection[c.Key].Fingerprint),
             "The " + untouched.Count + " conversation(s) whose worktree stayed on its branch (" + string.Join(", ", untouched.Select(c => c.Key)) + ") read back unchanged: another conversation's branch change did not touch their name, color, association or surfaces.");
         VerifySurfaces(context, group, label, conversations, afterBranch, "after-branch-change");
-
-        // Invalidated evidence must not come back when the conversation is resumed and its history is read again.
-        var resumeAfter = conversations.Count(c => Fire(instance, c, "SessionStart", main, source: "resume"));
-        Thread.Sleep(8000);
-        var final = ConversationSurfaces.ReadSettled(instance, keys, main);
-        Check("branch-change-no-resurrection", resumeAfter == conversations.Count && final.Count == keys.Count && switched.All(c => final[c.Key].ActiveWork == "" && final[c.Key].WorkFloorAt == afterBranch[c.Key].WorkFloorAt) &&
-            keys.All(key => final[key].Fingerprint == afterBranch[key].Fingerprint),
-            "After a resume of every conversation and another history pass the invalidated work did not return (floor unchanged) and all " + keys.Count + " conversations read back as before.");
 
         // ---- A conversation whose first hook carries no agent process --------------------------------------------------------------------
         foreach (var model in models)
@@ -275,7 +263,6 @@ public sealed class FiveConversationsScenario : IScenario
             ") and the conversation has " + state.Waits + " wait(s).");
     }
 
-    private static string NameOf(IReadOnlyDictionary<string, SurfaceSnapshot> snapshots, Conversation conversation) => snapshots[conversation.Key].Name;
 
     // What the branch change must leave alone, by role: every conversation keeps its color; the pinned change, manual name and native title keep the name.
     private static bool KeptAfterBranchChange(Conversation conversation, SurfaceSnapshot before, SurfaceSnapshot after)

@@ -28,8 +28,6 @@ public static class HistoryState
         identity.HistoryCalls.Clear();
         identity.NativeTitleOffset = -1;
         identity.HistoryWorkOffset = -1;
-        identity.ForkParent = null;
-        identity.ForkBoundaryOffset = -1;
         if (identity.NativeTitleSource == ClaudeTitleSource)
         {
             identity.NativeTitle = null;
@@ -37,7 +35,7 @@ public static class HistoryState
         }
         if (identity.WorkSource?.StartsWith("history:", StringComparison.Ordinal) == true)
         {
-            WorkPolicy.Clear(identity, WorkClear.History);
+            WorkPolicy.Clear(identity);
         }
     }
 }

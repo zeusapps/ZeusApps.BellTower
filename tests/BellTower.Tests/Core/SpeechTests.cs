@@ -26,7 +26,7 @@ public sealed class SpeechTests
     [InlineData("codex")]
     public void PinnedChangeSpeaksSubjectAndReasonWithoutPunctuationForBothProviders(string provider)
     {
-        var identity = Identity(provider, value => value.Change = "ttyd-download-chips");
+        var identity = Identity(provider, value => ChangeOrigin.Pin(value, "ttyd-download-chips"));
         Assert.Equal("ttyd-download-chips", identity.Name);
         Assert.Equal("ttyd download chips, needs permission", AlertPolicy.Phrase(Waiting(provider), identity));
     }
@@ -34,19 +34,18 @@ public sealed class SpeechTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void ALegacySavedRoleIsNeverSpokenOrShownAndTitlesKeepTheirWords(string provider)
+    public void TitlesAndChangesKeepTheirWordsInSpeech(string provider)
     {
         var session = Waiting(provider);
-        // Bell Tower has no session role: a saved legacy value is preserved on disk but ignored by name and speech.
-        var legacy = Identity(provider, value => { value.Role = "PM"; value.Change = "ttyd-download-chips"; });
+        var legacy = Identity(provider, value => { ChangeOrigin.Pin(value, "ttyd-download-chips"); });
         Assert.Equal("ttyd-download-chips", legacy.Name);
         Assert.Equal("ttyd download chips, needs permission", AlertPolicy.Phrase(session, legacy));
-        Assert.Equal("pm migration plan, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => { value.Role = "PM"; value.Change = "pm-migration-plan"; })));
-        Assert.Equal("dep 7070 title, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => { value.Role = "QA"; value.NativeTitle = "dep_7070 title"; })));
+        Assert.Equal("pm migration plan, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => { ChangeOrigin.Pin(value, "pm-migration-plan"); })));
+        Assert.Equal("dep 7070 title, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => { value.NativeTitle = "dep_7070 title"; })));
         // An imported or typed title that happens to start with "PM:" stays the title as-is.
-        Assert.Equal("PM: ttyd-download-chips", Identity(provider, value => { value.Role = "PM"; value.ManualName = "PM: ttyd-download-chips"; }).Name);
+        Assert.Equal("PM: ttyd-download-chips", Identity(provider, value => { value.ManualName = "PM: ttyd-download-chips"; }).Name);
         Assert.Equal("PM ttyd download chips, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => value.ManualName = "PM: ttyd-download-chips")));
-        Assert.Equal("login flow, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => value.Change = "login-flow")));
+        Assert.Equal("login flow, needs permission", AlertPolicy.Phrase(session, Identity(provider, value => ChangeOrigin.Pin(value, "login-flow"))));
     }
 
     [Theory]

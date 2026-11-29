@@ -134,7 +134,7 @@ public sealed class OpenSpecSelectionTests
     }
 
     [Fact]
-    public void LegacyIdentityAndLocalScaffoldSelectionRemainUsable()
+    public void AnOriginlessSavedChangeIsDroppedAndLocalScaffoldSelectionIsRecordedAsWork()
     {
         using var workspace = new TestWorkspace();
         var key = "claude:one";
@@ -151,8 +151,8 @@ public sealed class OpenSpecSelectionTests
         observer.Observe(key, workspace.Root, pre.RootElement);
         observer.Observe(key, workspace.Root, post.RootElement);
         var identity = new IdentityStore(workspace.Paths).Get(key, workspace.Root);
-        // A legacy saved change stays an explicit association; the created change is recorded as work.
-        Assert.Equal("old", identity.Change);
+        // A saved change without a user or launch origin is not a pin; the created change is recorded as work.
+        Assert.Null(identity.Change);
         Assert.Equal("new-change", identity.ActiveWork);
         Assert.Equal(palette, identity.Palette);
     }

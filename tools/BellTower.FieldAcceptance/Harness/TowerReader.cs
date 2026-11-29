@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace BellTower.FieldAcceptance.Harness;
 
 /// <summary>One row of the installed <c>list</c> command (the fields the field checks compare).</summary>
-/// <param name="CheckoutSource">The persisted data token <c>list</c> prints for where the working checkout came from (for example <c>retained</c>).</param>
+/// <param name="CheckoutSource">The persisted data token <c>list</c> prints for where the working checkout came from (for example <c>unique-work</c>).</param>
 /// <param name="Checkout">The working checkout <c>list</c> prints (the launch directory when no other checkout applies).</param>
 public sealed record SessionRow(string Key, string Activity, string AttachmentHealth, string Name, JsonObject Identity, string CheckoutSource = "", string Checkout = "");
 

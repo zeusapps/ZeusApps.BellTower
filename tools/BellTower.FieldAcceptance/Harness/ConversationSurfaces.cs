@@ -12,11 +12,11 @@ namespace BellTower.FieldAcceptance.Harness;
 /// </summary>
 public sealed record SurfaceSnapshot(
     string Key, string Name, string Accent, string ColorPin, string Change, string ManualName, string NativeTitle, string ActiveWork,
-    string WorkFloorAt, string Checkout, string Branch, string Worktree, string Badge, string Tab, string ChipName, string ChipDetails,
+    string Checkout, string Branch, string Worktree, string Badge, string Tab, string ChipName, string ChipDetails,
     string Speech, string Provenance)
 {
     /// <summary>The fields that must not change when nothing happened to the conversation (volatile timestamps and the checkout source excluded).</summary>
-    public string Fingerprint => string.Join("\u001f", Name, Accent, ColorPin, Change, ManualName, NativeTitle, ActiveWork, WorkFloorAt, Checkout, Branch, Worktree, Badge, Tab, ChipName, ChipDetails, Speech, Provenance);
+    public string Fingerprint => string.Join("\u001f", Name, Accent, ColorPin, Change, ManualName, NativeTitle, ActiveWork, Checkout, Branch, Worktree, Badge, Tab, ChipName, ChipDetails, Speech, Provenance);
 }
 
 public static class ConversationSurfaces
@@ -45,7 +45,7 @@ public static class ConversationSurfaces
         return new SurfaceSnapshot(
             row.Key, row.Name, TowerReader.Text(row.Identity, "palette", "accent"), TowerReader.Text(row.Identity, "colorPin"), TowerReader.Text(row.Identity, "change"),
             TowerReader.Text(row.Identity, "manualName"), TowerReader.Text(row.Identity, "nativeTitle"), TowerReader.Text(row.Identity, "activeWork"),
-            TowerReader.Text(row.Identity, "workFloorAt"), TowerReader.Text(row.Identity, "workingCheckout"), snapshot.Git.Branch ?? "", snapshot.Git.Worktree ?? "",
+            TowerReader.Text(row.Identity, "workingCheckout"), snapshot.Git.Branch ?? "", snapshot.Git.Worktree ?? "",
             badge.Output.Trim(), SessionPresentation.Title(snapshot.Title, snapshot.Git),
             // The chip (shown only while a session waits for attention) is built from exactly these: the identity name and the git details string.
             identity.Name, snapshot.Git.ToString(), AlertPolicy.Phrase(session, identity), snapshot.Provenance);

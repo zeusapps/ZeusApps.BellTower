@@ -2,7 +2,6 @@ using System.Text.Json;
 using BellTower.Core;
 using BellTower.IO;
 using BellTower.Providers;
-using BellTower.Sessions;
 using BellTower.Tests.Testing;
 using Xunit;
 
@@ -29,7 +28,7 @@ public sealed class WorkPolicyTests
         Assert.False(WorkPolicy.Apply(identity, Work("b", 99, weak: true)));
         Assert.Equal("a", identity.ActiveWork);
         var pinned = Identity();
-        pinned.Change = "pinned";
+        ChangeOrigin.Pin(pinned, "pinned");
         Assert.False(WorkPolicy.Apply(pinned, Work("b", 5, weak: true)));
     }
 
@@ -58,34 +57,6 @@ public sealed class WorkPolicyTests
             Assert.Equal("c", identity.ActiveWork);
             Assert.False(identity.WorkWeak);
         }
-    }
-
-    [Fact]
-    public async Task BranchChangeInvalidatesOnlyBranchBoundAutomaticWork()
-    {
-        using var workspace = new TestWorkspace();
-        var repository = Path.Combine(workspace.Root, "repository");
-        Directory.CreateDirectory(repository);
-        GitHelper.Run(repository, "init", "--initial-branch", "feature-one");
-        var store = new IdentityStore(workspace.Paths);
-        var session = IdentityFixtures.Session("claude", "one", repository);
-        await new IdentityResolver(workspace.Paths, new CheckoutCache()).RefreshAsync(session);
-        store.Update(session.Key, repository, identity =>
-        {
-            identity.ManualName = "Pinned";
-            identity.Change = "pinned-change";
-            WorkPolicy.Apply(identity, Work("auto", 1, offset: 5));
-            return true;
-        });
-        Assert.Equal("feature-one", store.Get(session.Key, repository).WorkBranch);
-        GitHelper.Run(repository, "symbolic-ref", "HEAD", "refs/heads/feature-two");
-        await new IdentityResolver(workspace.Paths, new CheckoutCache()).RefreshAsync(session);
-        var after = store.Get(session.Key, repository);
-        Assert.Null(after.ActiveWork);
-        Assert.False(after.WorkWeak);
-        Assert.Equal(-1, after.HistoryWorkOffset);
-        Assert.Equal("Pinned", after.ManualName);
-        Assert.Equal("pinned-change", after.Change);
     }
 }
 

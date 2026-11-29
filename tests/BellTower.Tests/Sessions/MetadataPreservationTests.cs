@@ -101,7 +101,7 @@ public sealed class MetadataPreservationTests
         store.Update("claude:one", workspace.Root, value =>
         {
             value.ManualName = "Mine";
-            value.Change = "pinned";
+            ChangeOrigin.Pin(value, "pinned");
             value.ActiveWork = "dep-7070-fix";
             value.AutomaticSubject = "DEP-7070";
             value.NativeLastName = "Bell Tower name";

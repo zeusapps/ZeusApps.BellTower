@@ -64,8 +64,6 @@ public sealed class IdentityStore(DataPaths paths)
             palette.Foreground is not null && Palette.IsHex(palette.Background) &&
             Palette.IsHex(palette.Accent) && Palette.IsHex(palette.Foreground))
         {
-            // Classify an older record's Change once; the marker is persisted by the next save.
-            ChangeOrigin.Classify(identity);
             return identity;
         }
 
@@ -84,21 +82,6 @@ public sealed class IdentityStore(DataPaths paths)
         ChangeOrigin.Pin(identity, initialChange, ChangeOrigin.Launch);
         AtomicFile.Write(path, Json.Encode(identity));
         return identity;
-    }
-
-    // Reads an existing identity without creating one (null when absent or unreadable).
-    public SessionIdentity? Find(string key)
-    {
-        using var gate = new DataLock(paths, "identity");
-        var path = Path.Combine(paths.Identities, ContentHash.Compute(key) + ".json");
-        try
-        {
-            return AtomicFile.Read<SessionIdentity>(path) is { } found && found.Key == key ? found : null;
-        }
-        catch (Exception e) when (e is IOException or JsonException or InvalidDataException)
-        {
-            return null;
-        }
     }
 
     public void Save(SessionIdentity identity)

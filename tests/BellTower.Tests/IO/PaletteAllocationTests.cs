@@ -48,7 +48,7 @@ public sealed class PaletteAllocationTests
         var store = new IdentityStore(workspace.Paths);
         var one = store.Get("claude:one", workspace.Root).Palette;
         var two = store.Get("codex:two", workspace.Root).Palette;
-        store.Update("claude:one", workspace.Root, value => { value.ManualName = "Name"; value.Change = "change"; return true; });
+        store.Update("claude:one", workspace.Root, value => { value.ManualName = "Name"; ChangeOrigin.Pin(value, "change"); return true; });
         store.Update("claude:one", workspace.Root, value => { value.ActiveWork = "work"; return true; });
         Assert.Equal(one, store.Get("claude:one", workspace.Root, initialPalette: two).Palette);
     }
@@ -81,12 +81,11 @@ public sealed class PaletteAllocationTests
         store.Update("codex:one", workspace.Root, value =>
         {
             value.ManualName = "Mine";
-            value.Change = "pinned";
+            ChangeOrigin.Pin(value, "pinned");
             value.CheckoutPin = workspace.Root;
             value.NativeTitle = "Native user title";
             value.NativeTitleSource = "verified-user-name";
             value.ActiveWork = "work";
-            value.Role = "PM";
             return true;
         });
         store.SetColor("codex:one", workspace.Root, neighbour.Accent);
@@ -98,7 +97,6 @@ public sealed class PaletteAllocationTests
         Assert.True(Palette.Distance(reset.Palette.Accent, neighbour.Accent) >= Palette.SameColorDistance);
         Assert.Equal("Native user title", reset.NativeTitle);
         Assert.Equal("work", reset.ActiveWork);
-        Assert.Equal("PM", reset.Role);
         Assert.Equal("Native user title", reset.Name);
     }
 }

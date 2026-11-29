@@ -32,7 +32,7 @@ public sealed class OpenSpecSelectionObserver(DataPaths paths)
         new IdentityStore(paths).Update(key, directory, identity =>
         {
             // Weak (explain/explore) evidence may only fill an empty association.
-            if (selection.Weak && (ChangeOrigin.Holds(identity) || identity.ActiveWork is not null))
+            if (selection.Weak && (identity.PinnedChange is not null || identity.ActiveWork is not null))
             { return false; }
             if (identity.SelectionFloorAt >= at || identity.SelectionEvidence.Any(e => e.Operation == selection.Operation && e.Pre == pre))
             {
@@ -81,7 +81,6 @@ public sealed class OpenSpecSelectionObserver(DataPaths paths)
                 // weakness is that of the current selection only when it is the same operation.
                 var weak = selection.Weak && selected.Operation == selection.Operation;
                 WorkPolicy.Apply(identity, new(selected.Change, selected.Root, selection.Verb, weak, selected.At));
-                identity.SelectionEvent = selected.Id;
                 identity.SelectionStore = selected.Store;
             }
             return true;
