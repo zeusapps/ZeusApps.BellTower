@@ -2,36 +2,34 @@
 
 ## Why
 
-SHA-256 detects corruption but the 0.1.8 updater has no independent publisher signature. Managed machines also need an explicit setup control for existing automatic update discovery without enabling unattended installation.
+Updates from the GitHub feed are verified only by SHA-256, and the hash comes from the same release as the package, so anyone who can change the release can change both. A publisher signature on the release descriptor closes that gap. Separately, automatic update checks can only be turned off by editing `config.json`.
+
+Revised 2026-11-30: the plan was written for 0.1.8 and the pre-simplify layout. 0.1.9 and 0.1.11 have since shipped unsigned, the predecessor `speed-up-claude-hook-ingestion` is archived, and the simplify series replaced immutable ingress images with one stable ingress file and rollback with `use <version>`. Scope is cut to what a one-user project needs.
 
 ## What Changes
 
-- Apply this feature to both Claude Code and Codex by default, using shared product policy; record verified hard provider restrictions with versions, evidence and supported fallbacks.
-- Publish detached signatures over release metadata that binds archive hash, version, runtime and compatibility contracts; verify against an embedded trusted publisher key before accepting an offer or activating bytes.
-- Use a minisign-compatible pinned-key signature scheme, include key identifiers and rotation/revocation rules, and keep signing credentials out of ordinary validation jobs.
-- Expose setup and user controls for automatic update checks using the existing updates.enabled policy; installation continues to require explicit user action.
-- Preserve updater rollback, immutable payloads, old session leases and disabled-policy behavior through setup and removal.
-- Document the unsigned 0.1.8 trust bootstrap boundary and a manual verification route for the first signed release; do not claim the old client already enforces signatures.
+- The release workflow signs the exact bytes of the validated `.release.json` descriptor with ECDSA P-256 (SHA-256) in the publish job and publishes a detached `.release.json.sig` asset. The private key lives only in a GitHub environment secret; validation never has it. Without the secret the release fails instead of publishing unsigned.
+- The client verifies that signature against one public key built into the application, using .NET's built-in `ECDsa`, before it parses the descriptor. The descriptor already binds the version, contracts, the full file inventory (application, VSIX, ingress) and the archive hash, so the existing hash and inventory checks then carry the trust to every file. A missing or invalid signature rejects the offer.
+- Only feed offers need a signature. `update --from` (local and dev packages) and `use <version>` (already installed versions) stay unchanged.
+- A tray checkbox, "Check for updates automatically", turns the existing `updates.enabled` setting on and off. Manual checks and installs keep working when it is off.
+- Documentation: the public key and how to verify a release by hand with `openssl`, how to change keys, and the limit that 0.1.11 and older clients install the first signed release using the hash alone.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `release-trust`: Publisher-authenticated release metadata and trust lifecycle.
+None.
 
 ### Modified Capabilities
 
-- `standalone-setup`: Explicit reversible setup controls for managed-machine update discovery.
+- `application-distribution`: publisher-signed feed offers, and a tray control for automatic update checks.
 
 ## Impact
 
-Distribution release contracts and metadata; Updates/ReleaseClient, ReleaseOffer, ReleasePackage and UpdateTransaction; setup/config; scripts/package.ps1, GitHub release workflow, signature fixtures and upgrade acceptance.
+`src/BellTower/Updates/ReleaseClient.cs` (signature check), a small verifier with the embedded public key, `TrayApplication` (checkbox), `.github/workflows/release.yml` (signing step), `docs/releases.md`, `docs/installation.md`, `docs/compatibility.md`. `scripts/package.ps1` and dev packages are unchanged.
 
-Execution dependencies: `speed-up-claude-hook-ingestion`. Coverage: Field report 13. Existing checks are already opt-out; this adds exposed controls and publisher authentication.
+Provider scope: the update path and the tray setting are provider-neutral, so Claude Code and Codex get the same behavior without provider adapters. This is not a provider exception. The existing smoke check that running sessions keep alerting after a switch already covers both clients.
 
-This is required for the single next release after 0.1.8. Deliver each feature for both Codex and Claude Code through shared product policies and provider adapters. Preserve data, user overrides and safe runtime compatibility; provider-specific limitations require versioned evidence and a supported fallback. Test only isolated data/configuration, fake or fixture agents and silent sinks; never modify production settings, transcripts or sessions. The current program handoff is docs/handoffs/post-0.1.11-handoff.md; the design and tasks repeat all context needed for this change.
+Out of scope: separate rotation statements or revocation lists, a setup option with ownership and restore, rollback trust, signing dev packages, and Authenticode.
 
-
-## Provider parity amendment
-
-The user's later instruction supersedes earlier requests to freeze Codex behavior. This is one Bell Tower feature implemented for both integrations; source-specific mechanics and native display restrictions belong in adapters. Missing implementation or evidence is an outstanding task, not a provider exception. The existing change ID reflects the originating field report and does not restrict its provider scope.
+External prerequisite: the maintainer generates the real key pair and stores the private key as a GitHub environment secret before the first signed release. Tests use throwaway keys.

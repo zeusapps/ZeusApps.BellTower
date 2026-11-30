@@ -2,61 +2,54 @@
 
 ## Context
 
-0.1.8 publishes ZIP, SHA-256 and .release.json; ReleasePackage verifies hashes/contracts but has no independent publisher signature. Updates are already explicit-install only; UpdateSettings.Enabled defaults true and disables background discovery when false. Setup has no dedicated exposed policy option. The immutable layout and stable launcher retain active sessions through version leases. The new shared provider ingress adds an owned immutable helper that must be covered by the signed package inventory.
+The feed path today (`ReleaseClient.CheckAsync`) reads the latest GitHub release, requires the ZIP, `.sha256` and `.release.json` assets, downloads `.release.json` and parses it into a `ReleaseOffer` (contract plus archive hash). `ReleasePackage.Extract` then checks the archive hash, the checksum file, every archive entry against the contract's file inventory, and that the payload's `release.json` equals the offer's contract. So everything depends on the descriptor; nothing authenticates the descriptor itself.
 
-All changes in this plan are required for the same next release. This artifact is self-contained with its proposal, specs and tasks; the current program handoff is docs/handoffs/post-0.1.11-handoff.md. Test only isolated --data-dir/configuration/transcripts and disposable hosts; never write user production data or settings, send production messages, play physical sound, or stop user agents/terminals. Deliver the same user-facing feature for Codex and Claude Code by default, with shared policy and provider-specific adapters. Preserve data and safe runtime compatibility; an exception requires a verified version/mode-specific hard restriction and an honest fallback. New shared JSON writers must preserve unknown fields and declare compatibility before old/new coexistence or rollback is claimed.
+`update --from` reads a local descriptor next to a local ZIP, and `use <version>` selects an installed payload. `updates.enabled` (default true) already gates automatic discovery, is reloaded live and is documented as editable only in `config.json`.
 
-**Required predecessors:** `speed-up-claude-hook-ingestion`.
-
-**Primary source boundaries:** Distribution release contracts and metadata; Updates/ReleaseClient, ReleaseOffer, ReleasePackage and UpdateTransaction; setup/config; scripts/package.ps1, GitHub release workflow, signature fixtures and upgrade acceptance.
+Baseline: 0.1.11 is the newest release and the installed stable version. Old clients accept extra release assets, because `ReleaseClient` only requires its three named assets to be present.
 
 ## Goals / Non-Goals
 
-**Goals:** Authenticate official release identity and expose managed-machine discovery controls while retaining current safe activation, rollback and agent lifetime.
+**Goals:** Authenticate feed offers with a publisher signature, and give automatic checks an on/off control in the tray.
 
-**Non-Goals:** Do not invent custom cryptography, store private publisher keys in the repo, enable unattended installation, silently replace the stable bootstrap, or claim old 0.1.8 clients verify new signatures.
+**Non-Goals:** Custom cryptography, third-party crypto packages, rotation statements, revocation lists, signing dev packages, signature checks for `update --from` or `use`, unattended installation, a setup option, and claiming that 0.1.11 or older clients verify signatures.
 
 ## Decisions
 
-### 1. Detached minisign-compatible signed descriptor
+### 1. ECDSA P-256 over the descriptor bytes
 
-Use a maintained, license-reviewed minisign-compatible verifier for detached signatures over the exact bytes of the public .release.json descriptor. The descriptor binds archive filename/hash, version, runtime and all compatibility contracts; the package inventory also covers VSIX and ingress/helper bytes. A detached .minisig plus embedded trusted public key authenticates the offer before compatibility/activation. Preserve SHA-256 as the content-integrity check. Verify real upstream format vectors and current documentation before choosing a .NET package; do not implement Ed25519/minisign parsing ad hoc. A missing/invalid/unsupported/wrong-key signature fails closed without selecting a payload.
+- The publish job signs the exact bytes of `bell-tower-<version>-win-x64.release.json` with ECDSA P-256 / SHA-256, using `System.Security.Cryptography.ECDsa` from PowerShell (`ImportFromPem`). The signature is DER-encoded (`DSASignatureFormat.Rfc3279DerSequence`) so that `openssl dgst -sha256 -verify` can check it by hand. The asset is `<descriptor>.sig`.
+- The client keeps the downloaded descriptor bytes, downloads `.sig` (size-bounded like the other metadata), verifies it with the embedded public key and only then deserializes. The `.sig` asset joins the required assets that `CheckAsync` already checks.
+- No signature, a bad signature or a parse error returns no offer, and the tray or CLI shows the trust error. `CheckAsync` already returns `Error` for failures; a signature failure uses the same path, so the selection and running sessions are never touched.
+- Why not minisign: it needs Ed25519, which .NET does not have built in, so it would add NSec (native libsodium) or BouncyCastle. ECDSA is built in, and `openssl` covers manual checks.
 
-### 2. Trust root and rotation
+### 2. One embedded key; key change by release
 
-Embed trusted key IDs/public keys in the verifier build. Release metadata cannot self-authorize an arbitrary replacement key. Rotation requires a descriptor/rotation statement authenticated by an already-trusted key, a documented validity/revocation policy and a tested transition window; removing compromised keys requires a trusted client update or separately verified maintenance path. Keep publisher private key provisioning as an external release prerequisite with a public fingerprint record. Use disposable keys for fixtures and no real signing secret in PR validation.
+- The public key is a PEM constant in the verifier. The verifier takes the key as a constructor argument so that tests can pass a throwaway key.
+- To change keys, publish a release signed with the old key that contains the new key. Its signature proves the change, so no separate statement format is needed.
+- Known limitation: a client that skips that release and finds a newer one signed only by the new key rejects it. The user then installs the bridging release by hand. This is documented in one line.
 
-### 3. Sign validated bytes without rebuilding
+### 3. Signing in the publish job
 
-Extend package and release workflows so unprivileged validation produces the exact tested ZIP/descriptor, a protected signing step authenticates those bytes, verification rechecks the signature/hash before publishing and public assets include the detached signature. Restrict secrets/job permissions and do not execute untrusted PR code in the signing environment. Update release contracts/probes and downloader bounds/asset names. New clients authenticate descriptors before trusting them or downloading/executing untrusted probe binaries.
+- `release.yml` publish job: download the validated artifact, check the hash as today, sign the descriptor with the secret from a protected GitHub environment (`release`), verify the signature with the public key from the repository, then upload `.sig` together with the other assets.
+- If the secret is missing, the step fails and nothing is published. The validate workflow (pushes, pull requests and the reused tag validation) never references the secret.
 
-### 4. First signed release and rollback
+### 4. Tray checkbox
 
-An unsigned 0.1.8 updater cannot retroactively authenticate the verifier it downloads. Document an initial manual verification path using the published independent public-key fingerprint and an approved verifier; record the trust boundary if a user chooses the old updater route. After the new verifier is active, unsigned offers fail. Preserve old agent/runtime managers and data, and define which older payloads remain trusted rollback targets via their already-verified provenance. Do not overwrite stable bootstrap or immutable ingress images as an ordinary update.
+- Add a checked menu item, "Check for updates automatically", that is bound to `updates.enabled` and written through `ConfigStore`, which keeps unknown fields, just like "Title and color native sessions". Turning it off stops background checks and the update notice from the next discovery cycle. Check for updates and Install update stay available.
 
-### 5. Expose existing discovery policy
+### 5. First signed release
 
-Add a typed setup option, provisionally --update-checks enabled|disabled, plus clear status/user controls. Omitted means preserve current setting; an explicit choice applies only to the selected data directory and is previewed/backed up/owned. Disabled suppresses automatic requests/notices but explicit checks/install commands remain available under signature enforcement. Removal restores the unchanged owned prior setting and preserves later user edits. Clarify UI text says automatic checks: no unattended application update feature currently exists.
+- 0.1.11 and older clients install the first signed release by hash only, because they do not know about `.sig`. `docs/releases.md` says so, publishes the public key and its SHA-256 fingerprint, and gives the `openssl` command for checking a downloaded descriptor by hand. Every release after that is verified by the client.
 
 ## Risks / Trade-offs
 
-- [Signing key is not provisioned] -> Complete fixture verification and document the external provisioning prerequisite; do not publish an unsigned substitute as the signed release.
-- [Initial trust supplied by the same compromised channel] -> Explain the bootstrap limit and document independent fingerprint verification.
-- [Signature enforcement breaks older clients/feed] -> Preserve published 0.1.8 assets, version descriptor/signature expectations and test the real baseline upgrade.
+- [Secret not provisioned] → The release fails closed; tests use throwaway keys. Creating the real key is the maintainer's step.
+- [Key lost or leaked] → Ship a release signed with the old key, if it is still available, that contains a new key. Otherwise users reinstall by hand. Acceptable for one user.
 
-## Migration Plan
+## Verification
 
-Generate/review disposable format vectors first, add verifier and descriptor contract, expose policy controls, wire protected signing for the release candidate and document trusted key fingerprint. Test baseline upgrade/rollback without altering live installs. Actual publisher key generation/import, secret provisioning and public publication require the appropriate explicit operational authorization at execution time.
-
-## Verification and fresh-context notes
-
-Fixture-key tests: valid descriptor, tampered bytes, wrong/revoked/unknown key, modified ZIP with valid checksum sidecar, wrong version/runtime, signed key rotation, unsigned feed refusal, no selection change on failure, policy omission/disable/removal and no automatic network access when disabled. Packaged baseline checks verify active sessions survive and new ingress/VSIX hashes are covered. Preserve existing update acceptance and Codex runtime regression tests.
-
-Do not infer implementation completion from planning status. Start by reading this change's proposal, delta specs and tasks, inspecting predecessor implementation/evidence, then rechecking the named source files. Fetch current library/API documentation with the project's Context7 CLI workflow before using platform-specific APIs. Update actual verification evidence as tasks complete; preserve reported-versus-reproduced distinctions. Coverage: Field report 13. Existing checks are already opt-out; this adds exposed controls and publisher authentication.
-
-
-## Shared provider architecture and parity gate
-
-Use a shared feature model, resolver/scheduler/policy and persistence contract, with thin Claude and Codex adapters translating their supported observations and presentation capabilities. Do not fork product flows, configuration meaning or feature defaults by client. Preserve existing data, native-name ownership and active sessions while extending both integrations; compatibility does not mean freezing one client's feature set.
-
-For every behavior in this change, acceptance covers Claude and Codex, including mixed simultaneous sessions. A version/mode-scoped exception requires a current primary contract or reproducible probe, a precise unavailable operation, the common fallback retained in Bell Tower, and a regression fixture. Unknown/unimplemented/unverified are not proven restrictions. Record the resulting capability matrix in the release handoff and doctor; missing required parity remains a release gate until implemented or a hard restriction is demonstrated.
+- Unit tests with a throwaway key: a valid signature is accepted; a tampered descriptor, a missing `.sig` and a wrong key are each rejected without an offer. Use one theory over the failure cases.
+- A tray test checks that the checkbox flips `updates.enabled` and keeps other config fields. The existing "disabled means no automatic request" test stays as it is.
+- A release-workflow dry run is not possible without the secret. Review the step and verify a signature produced locally with a throwaway key using `openssl`.
+- Existing update, smoke and `--from` tests must keep passing unchanged.

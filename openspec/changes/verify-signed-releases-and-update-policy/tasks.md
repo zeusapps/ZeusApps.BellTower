@@ -1,32 +1,19 @@
 # Tasks
 
-## 1. Trust contract and implementation choice
+## 1. Client verification
 
-- [ ] 1.1 Verify the fast ingress packaging/compatibility predecessor and read current release contracts, downloader, activation and workflow boundaries; record the actual 0.1.8 hash-only baseline.
-- [ ] 1.2 Select a maintained license-reviewed minisign-compatible verifier using current primary documentation and upstream vectors; deliver dependency/format rationale and successful fixture-key validation without custom crypto.
-- [ ] 1.3 Define exact signed descriptor bytes/fields, embedded trust key IDs, authenticated rotation/revocation and signature asset naming; verify golden vectors and compatibility/version parsing.
+- [ ] 1.1 Add a release signature verifier: .NET `ECDsa` P-256 / SHA-256, DER signatures, the public key passed in, and the production PEM constant (a placeholder until the maintainer provides the real key in 3.1). Test valid, tampered, missing and wrong-key cases as one theory plus one valid case.
+- [ ] 1.2 In `ReleaseClient.CheckAsync`, require the `.release.json.sig` asset, download it with a small size limit, and verify the descriptor bytes before deserializing them. A failure returns `Error` and no offer. Leave `update --from` and `use` unchanged.
 
-## 2. Verification and policy
+## 2. Automatic check control
 
-- [ ] 2.1 Verify publisher signature before trusting offers, compatibility metadata or package probes; verify unsigned, tampered, wrong/revoked/unknown-key and modified-archive cases fail without selection or session changes.
-- [ ] 2.2 Bind signed metadata to version/runtime/contracts/archive identity and full helper/VSIX inventory; verify mismatches and stale/downgrade offers remain rejected by existing selection policy.
-- [ ] 2.3 Add typed setup/user automatic-check controls preserving policy when omitted and using existing updates.enabled; verify disabled background network behavior, explicit-check availability and no unattended install.
-- [ ] 2.4 Implement ownership/backups/restoration for explicit policy changes and preserve later user edits; verify repeat setup, partial provider removal and unchanged unrelated configuration.
+- [ ] 2.1 Add the tray checkbox "Check for updates automatically", bound to `updates.enabled` through `ConfigStore`. Test that it flips the setting and keeps other config fields.
 
-## 3. Signing workflow and migration
+## 3. Release signing
 
-- [ ] 3.1 Extend packaging and protected release signing to sign already-validated descriptor bytes, publish a detached signature and reverify before publication; verify fixture signing cannot access publisher secrets and untrusted PR validation cannot enter the protected signing environment.
-- [ ] 3.2 Document publisher public-key fingerprint, secret provisioning and authenticated key rotation/revocation procedures; verify rotation fixtures and record actual key provisioning as an external prerequisite rather than generating production keys in tests.
-- [ ] 3.3 Document/test the first signed-release migration from actual 0.1.8 and its unsigned bootstrap boundary, including manual independent verification; verify subsequent signature-capable clients reject unsigned offers.
-- [ ] 3.4 Run isolated versioned upgrade/rollback and old runtime/ingress coexistence tests; verify active Claude/Codex processes and data survive and stable bootstrap/immutable helper images are not overwritten.
+- [ ] 3.1 Extend the `release.yml` publish job: sign the descriptor with the secret from the `release` environment, verify it with the repository public key, and upload `.sig` with the other assets. Fail without the secret. The validate workflow must not reference the secret. Check a signature produced locally with a throwaway key using `openssl`. Generating the real key and storing it as a secret is the maintainer's step (external prerequisite).
 
-## 4. Acceptance and release handoff
+## 4. Docs and acceptance
 
-- [ ] 4.1 Run signature/policy tests with disposable keys plus existing package/distribution/update acceptance; verify no test uses a production key or feed write.
-- [ ] 4.2 Update release/install/managed-policy docs and hand off signing prerequisites and verified asset contract to final release acceptance; verify formatting, Release build and relevant setup/distribution tests.
-
-
-## 5. Provider parity acceptance
-
-- [ ] 5.1 Implement and verify this feature for both Claude Code and Codex using shared policy and provider adapters; run matched provider fixtures plus a mixed-session case and retain version/mode-specific evidence.
-- [ ] 5.2 Audit setup, defaults, configuration, diagnostics and controls for equal feature availability; document any hard provider restriction with its proof, honest shared fallback and regression check, and treat missing implementation or unverified capability as incomplete work.
+- [ ] 4.1 Update `docs/releases.md` (public key, fingerprint, `openssl` manual check, key change by release with its skip limitation, 0.1.11 bootstrap limit), `docs/installation.md` (tray checkbox) and the `docs/compatibility.md` "Publisher-signed updates" row.
+- [ ] 4.2 Run formatting, the Release build and the full test suite; the existing update, smoke and `--from` tests pass unchanged.
