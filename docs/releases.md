@@ -42,16 +42,9 @@ The publish job signs the exact bytes of `bell-tower-VERSION-win-x64.release.jso
 
 Public key (the same file is embedded in the application and read by the workflow): [release-signing-key.pub.pem](release-signing-key.pub.pem)
 
-~~~
------BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF/cWLRR86RFY5ipm/WcjHV2RPpJ3
-rtdSoarn0VVU7Li6NQnvQnlMoBU0z8O7Cr8P2g7s9w/OaTZoYvdYFQ+xaA==
------END PUBLIC KEY-----
-~~~
+SHA-256 fingerprint of the DER public key: `bc98d65780fa0a68a5f09ee31a5c1a82fd7fd0754d9b959af25daf3d2c4224b2`
 
-SHA-256 fingerprint of the DER public key: `aed78a780a942f5c6d2d952615e3186c9285e96d8b2fd9cd9b4e481311b8d76d`
-
-**Pending:** this is a placeholder whose private key was discarded. The maintainer replaces the key file, this block and the fingerprint (`openssl pkey -pubin -in release-signing-key.pub.pem -outform DER | openssl dgst -sha256`) with the real release key, and stores the private key as the `RELEASE_SIGNING_KEY` secret of the `release` environment, before the first signed release.
+Known limitation: until the first signed release is published, a build with this change reports "Release is not signed." on Check for updates and `update --check` exits non-zero, because the newest release on the feed is the unsigned 0.1.11.
 
 Manual check of a downloaded release (a successful check prints `Verified OK`):
 
@@ -59,7 +52,15 @@ Manual check of a downloaded release (a successful check prints `Verified OK`):
 openssl dgst -sha256 -verify release-signing-key.pub.pem -signature bell-tower-VERSION-win-x64.release.json.sig bell-tower-VERSION-win-x64.release.json
 ~~~
 
-Key change: publish a release signed with the old key that carries the new key. Known limitation: a client that skips that release rejects a later release signed only by the new key and its user installs the bridging release by hand.
+Key change: a client trusts only the key built into its own version, so a bridging release signed with the old key must carry the new key.
+
+1. Generate a new key pair.
+2. Replace `docs/release-signing-key.pub.pem` with the new public key and update the fingerprint above.
+3. For this one bridging release only, keep `RELEASE_SIGNING_KEY` as the old private key and temporarily point the workflow's verify step at the old public key: line 53 of `.github/workflows/release.yml` (`$verifier.ImportFromPem((Get-Content -LiteralPath 'docs/release-signing-key.pub.pem' -Raw))`) reads the repository file, which already holds the new key and would refuse the old signature.
+4. Tag and publish the bridging release.
+5. Set `RELEASE_SIGNING_KEY` to the new private key and revert the verify step. Later releases are signed with the new key.
+
+Known limitation: a client that skips the bridging release rejects a later release signed only by the new key and its user installs a later release by hand.
 
 Bootstrap limit: 0.1.11 and older clients do not know `.sig`, so they install the first signed release by its hash only; every release after that is verified by the client.
 

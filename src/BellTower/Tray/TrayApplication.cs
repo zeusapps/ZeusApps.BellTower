@@ -54,7 +54,6 @@ public sealed class TrayApplication : ApplicationContext
     private readonly HttpClient updateHttp = ReleaseClient.CreateClient();
     private readonly UpdateDiscovery updates;
     private bool ready;
-    internal static void SetAutomaticUpdates(ConfigStore configuration, bool enabled) => configuration.Update(c => c.Updates.Enabled = enabled);
     public TrayApplication(DataPaths paths, bool silent, IUserIdleSource? userIdle = null)
     {
         this.paths = paths;
@@ -88,12 +87,15 @@ public sealed class TrayApplication : ApplicationContext
         installUpdate.Click += async (_, _) => await CheckUpdateAsync(true);
         menu.Items.Add(installUpdate);
         var automaticUpdates = new ToolStripMenuItem("Check for updates automatically") { CheckOnClick = true };
-        automaticUpdates.Click += (_, _) => SetAutomaticUpdates(configuration, automaticUpdates.Checked);
+        automaticUpdates.Click += (_, _) =>
+        {
+            configuration.Update(c => c.Updates.Enabled = automaticUpdates.Checked);
+            config = configuration.Read();
+        };
         menu.Items.Add(automaticUpdates);
         menu.Opening += (_, _) =>
         {
             var offer = updates.Hint();
-            automaticUpdates.Checked = configuration.Read().Updates.Enabled;
             installUpdate.Enabled = offer is not null;
             installUpdate.Text = offer is null ? "Install update" : "Install update " + offer.Version;
         };
@@ -172,6 +174,7 @@ public sealed class TrayApplication : ApplicationContext
             microphoneAwareVoice.Checked = config.MicrophoneAwareVoice;
             nativePresentation.Checked = config.NativePresentation;
             remindersEnabled.Checked = config.Reminders.Enabled;
+            automaticUpdates.Checked = config.Updates.Enabled;
             microphoneAwareVoice.ToolTipText = microphone.GetSnapshot().Reason;
             tones.Text = "Notification tone: " + (config.ToneName ?? "Event tones");
         };

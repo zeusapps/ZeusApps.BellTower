@@ -14,7 +14,7 @@ public sealed class ReleaseSignatureVerifierTests
     public void ASignatureFromTheConfiguredKeyIsAccepted()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        new ReleaseSignatureVerifier(key.ExportSubjectPublicKeyInfoPem()).Verify(Descriptor, Sign(key, Descriptor));
+        Assert.True(new ReleaseSignatureVerifier(key.ExportSubjectPublicKeyInfoPem()).IsValid(Descriptor, Sign(key, Descriptor)));
     }
 
     [Theory]
@@ -32,6 +32,6 @@ public sealed class ReleaseSignatureVerifierTests
             "missing" => (Descriptor, []),
             _ => (Descriptor, Sign(other, Descriptor))
         };
-        Assert.Throws<InvalidDataException>(() => verifier.Verify(data, signature));
+        Assert.False(verifier.IsValid(data, signature));
     }
 }

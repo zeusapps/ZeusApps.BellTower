@@ -2,7 +2,7 @@
 
 ## 1. Client verification
 
-- [x] 1.1 Add a release signature verifier: .NET `ECDsa` P-256 / SHA-256, DER signatures, the public key passed in, and the production PEM constant (a placeholder until the maintainer provides the real key in 3.1). Test valid, tampered, missing and wrong-key cases as one theory plus one valid case.
+- [x] 1.1 Add a release signature verifier: .NET `ECDsa` P-256 / SHA-256, DER signatures, the public key passed in, and the production public key (`docs/release-signing-key.pub.pem`, the maintainer's release key provisioned 2026-11-30). Test valid, tampered, missing and wrong-key cases as one theory plus one valid case.
 - [x] 1.2 In `ReleaseClient.CheckAsync`, require the `.release.json.sig` asset, download it with a small size limit, and verify the descriptor bytes before deserializing them. A failure returns `Error` and no offer. Leave `update --from` and `use` unchanged.
 
 ## 2. Automatic check control

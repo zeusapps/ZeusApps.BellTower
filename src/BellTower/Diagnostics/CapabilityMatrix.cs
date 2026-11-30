@@ -72,6 +72,6 @@ public static class CapabilityMatrix
         .. Same("Conversation whose first hook cannot identify the agent process", Supported, "one stable placeholder attachment, upgraded by a later hook that proves the process"),
         .. Same("Release acceptance scope not run in the installed harness", Unverified, "descoped by user decision 2026-11-26; covered by the unit suite"),
         .. Same("Live checks (tasks 4.1, 4.2, 6.1 to 6.4)", Unverified, "closed by user decision 2026-11-27 as covered by the maintainer's own testing"),
-        .. Same("Publisher-signed updates", Supported, "feed offers are verified against a built-in ECDSA publisher key before use (key pending provisioning); update --from and use stay unsigned"),
+        .. Same("Publisher-signed updates", Unverified, "implemented with the release key provisioned; no signed release published yet; update --from and use stay unsigned"),
     ];
 }

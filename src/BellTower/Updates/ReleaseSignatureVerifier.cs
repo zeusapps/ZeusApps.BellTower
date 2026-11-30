@@ -6,21 +6,18 @@ namespace BellTower.Updates;
 public sealed class ReleaseSignatureVerifier(string publicKeyPem)
 {
     // One source: docs/release-signing-key.pub.pem is embedded and is also what the release workflow verifies against.
-    // TODO(maintainer): the file holds a placeholder key; replace it with the real release public key before the first signed release.
     public static ReleaseSignatureVerifier Official { get; } = new(ReadOfficialKey());
 
-    public void Verify(byte[] descriptor, byte[] signature)
+    public bool IsValid(byte[] descriptor, byte[] signature)
     {
         try
         {
             using var key = ECDsa.Create();
             key.ImportFromPem(publicKeyPem);
-            if (key.VerifyData(descriptor, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
-            { return; }
+            return key.VerifyData(descriptor, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         }
         catch (Exception error) when (error is CryptographicException or ArgumentException)
-        { }
-        throw new InvalidDataException("Release signature is invalid.");
+        { return false; }
     }
 
     private static string ReadOfficialKey()

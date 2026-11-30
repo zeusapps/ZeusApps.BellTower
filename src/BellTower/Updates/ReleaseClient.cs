@@ -45,14 +45,15 @@ public sealed class ReleaseClient(HttpClient client, ReleaseSignatureVerifier? v
             var url = ReleaseOffer.Releases + "/download/" + tag + "/";
             var required = new[] { package, package + ".sha256", package[..^4] + ".release.json" };
             var assets = root.GetProperty("assets").EnumerateArray().ToArray();
-            if (root.GetProperty("html_url").GetString() != ReleaseOffer.Releases + "/tag/" + tag || required.Any(name =>
-                assets.Count(a => a.GetProperty("name").GetString() == name && a.GetProperty("browser_download_url").GetString() == url + name) != 1))
+            bool Published(string name) => assets.Count(a => a.GetProperty("name").GetString() == name && a.GetProperty("browser_download_url").GetString() == url + name) == 1;
+            if (root.GetProperty("html_url").GetString() != ReleaseOffer.Releases + "/tag/" + tag || required.Any(name => !Published(name)))
             { return new(); }
             var signatureName = required[2] + ".sig";
-            if (assets.Count(a => a.GetProperty("name").GetString() == signatureName && a.GetProperty("browser_download_url").GetString() == url + signatureName) != 1)
+            if (!Published(signatureName))
             { return new(Error: "Release is not signed."); }
             var metadata = await GetAsync(url + required[2], 262144, timeout.Token).ConfigureAwait(false);
-            signatures.Verify(metadata, await GetAsync(url + signatureName, 1024, timeout.Token).ConfigureAwait(false));
+            if (!signatures.IsValid(metadata, await GetAsync(url + signatureName, 1024, timeout.Token).ConfigureAwait(false)))
+            { return new(Error: "Release signature is invalid."); }
             var offer = JsonSerializer.Deserialize<ReleaseOffer>(metadata, DistributionJson.Options) ?? throw new InvalidDataException("Missing release metadata.");
             offer.EnsureStable();
             if (offer.Version != version)
