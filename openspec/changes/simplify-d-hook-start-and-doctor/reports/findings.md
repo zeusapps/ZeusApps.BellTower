@@ -96,5 +96,6 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
   - VS Code tests 39/39. `openspec validate --strict` valid.
   - Hygiene was passed by QA-4 over the evidence. The orchestrator re-ran a search after the later report writes: no hits.
   - Spec and design were updated by user decision: ANALYSIS-002 elevation limitation in both directions, ANALYSIS-011 no legacy cleanup, ANALYSIS-005 process-only sweep.
-- Task 5.3 (installed check) is not performed. It needs the user's explicit authorization, so the change stays in progress until it is done or waived.
+- 2026-11-30: with the user's explicit authorization, dev build 0.1.9057 (`8b619db`) was installed through `install-dev.ps1 -Action Switch`: `monitoring-restored`. Doctor shows the Claude Code and Codex ingress `current`, shell start available and no user stop. The stable release to return to is 0.1.11. Note: `package.ps1 -Dev` in a worktree needs an absolute `-OutputDirectory`, because it resolves a relative path against the process working directory.
+- Task 5.3 (installed check) is not performed yet. It needs the user's explicit authorization, so the change stays in progress until it is done or waived.
 - Commit: `02d822e` on branch `simplify-d-hook-start-and-doctor` (not pushed, not merged). After the commit, the two LF working copies were re-checked out as CRLF.
