@@ -50,6 +50,6 @@ Baseline: 0.1.11 is the newest release and the installed stable version. Old cli
 ## Verification
 
 - Unit tests with a throwaway key: a valid signature is accepted; a tampered descriptor, a missing `.sig` and a wrong key are each rejected without an offer. Use one theory over the failure cases.
-- A tray test checks that the checkbox flips `updates.enabled` and keeps other config fields. The existing "disabled means no automatic request" test stays as it is.
+- The checkbox writes through `ConfigStore`, whose tests already cover keeping other fields; the existing "disabled means no automatic request" test covers the setting. No separate tray test.
 - A release-workflow dry run is not possible without the secret. Review the step and verify a signature produced locally with a throwaway key using `openssl`.
 - Existing update, smoke and `--from` tests must keep passing unchanged.

@@ -7,7 +7,7 @@
 
 ## 2. Automatic check control
 
-- [x] 2.1 Add the tray checkbox "Check for updates automatically", bound to `updates.enabled` through `ConfigStore`. Test that it flips the setting and keeps other config fields.
+- [x] 2.1 Add the tray checkbox "Check for updates automatically", bound to `updates.enabled` through `ConfigStore`. Existing `ConfigStore` and discovery tests cover field preservation and the disabled behavior; no separate tray test (ANALYSIS-003, user decision 2026-11-30).
 
 ## 3. Release signing
 
