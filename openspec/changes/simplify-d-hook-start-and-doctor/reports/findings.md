@@ -97,4 +97,4 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
   - Hygiene was passed by QA-4 over the evidence. The orchestrator re-ran a search after the later report writes: no hits.
   - Spec and design were updated by user decision: ANALYSIS-002 elevation limitation in both directions, ANALYSIS-011 no legacy cleanup, ANALYSIS-005 process-only sweep.
 - Task 5.3 (installed check) is not performed. It needs the user's explicit authorization, so the change stays in progress until it is done or waived.
-- Commit: see below.
+- Commit: `02d822e` on branch `simplify-d-hook-start-and-doctor` (not pushed, not merged). After the commit, the two LF working copies were re-checked out as CRLF.
