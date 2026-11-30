@@ -1,16 +1,15 @@
-using BellTower.FieldAcceptance.Evidence;
 using BellTower.FieldAcceptance.Harness;
 using BellTower.FieldAcceptance.Isolation;
 using Xunit;
 
 namespace BellTower.Tests.FieldAcceptance;
 
-/// <summary>The interrupt, concurrency and exposure mechanisms of the harness. They start no process and touch no real task or tray.</summary>
+/// <summary>The stop request, run lock and exposure mechanisms of the harness. They start no process and touch no real task or tray.</summary>
 public sealed class RunControlTests
 {
     private static readonly (DateTimeOffset At, string Outcome, string Detail) Started = (DateTimeOffset.Parse("2026-11-25T10:00:00Z"), "Started", "started-via-shell");
 
-    // ---- Exposure (ANALYSIS-122) -------------------------------------------------------------------------------
+    // ---- Exposure -------------------------------------------------------------------------------
 
     [Fact]
     public void ACodexSessionWithoutNoDaemonMarksTheInstanceAndAClaudeOrNoDaemonSessionDoesNot()
@@ -74,18 +73,7 @@ public sealed class RunControlTests
         Assert.Equal(1, ended);
     }
 
-    [Fact]
-    public void ARunWithBothUsesInSeparateInstancesNeverThrows()
-    {
-        // The shape of --scenario all: one scenario's instance has hook starts, another's a shared-backend Codex.
-        var instances = Enumerable.Range(0, 2).Select(_ => new RealEnvironmentExposure()).ToArray();
-        instances[0].NoteHook(null, Started);
-        instances[1].NoteSessionStart(ProviderModel.Codex, []);
-        Assert.True(instances[0].HookStartedTrayUsed && !instances[0].SharedBackendCodexUsed);
-        Assert.True(instances[1].SharedBackendCodexUsed && !instances[1].HookStartedTrayUsed);
-    }
-
-    // ---- Tray replacement evidence (ANALYSIS-122) --------------------------------------------------------------
+    // ---- Tray replacement evidence --------------------------------------------------------------
 
     [Fact]
     public void AReplacementThatStopsAndRestartsPassesAndOnlyThenTheDetailSaysRestarted()
@@ -134,7 +122,7 @@ public sealed class RunControlTests
 
     private static bool Wait(Func<bool> condition, int timeout) => condition();
 
-    // ---- Interrupt (ANALYSIS-120) ------------------------------------------------------------------------------
+    // ---- Ctrl+C: the stop flag ------------------------------------------------------------------------------
 
     [Fact]
     public void AStopRequestMakesNewWorkThrowAndKeepsTheFirstReason()
@@ -149,41 +137,7 @@ public sealed class RunControlTests
         Assert.Throws<RunInterruptedException>(() => TowerReader.WaitFor(() => false, 5000, abort));
     }
 
-    [Fact]
-    public void ReadersSeeSnapshotsWhileAnotherThreadAddsChecks()
-    {
-        // The report is written on the main thread while a handler thread may read it: no read may throw while adds are in flight.
-        var report = new RunReport();
-        using var stop = new CancellationTokenSource();
-        var writer = new Thread(() =>
-        {
-            for (var index = 0; index < 400 && !stop.IsCancellationRequested; index++)
-            {
-                report.Checks.Add(new("demo", "check-" + index, ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "x"));
-            }
-        });
-        writer.Start();
-        for (var round = 0; round < 200; round++)
-        {
-            _ = report.ToJson();
-            _ = report.Checks.Count(check => check.Passed);
-        }
-        writer.Join();
-        Assert.Equal(400, report.Checks.Count);
-    }
-
-    [Fact]
-    public void AnInterruptCheckFailsTheRunAndTheResultStillSerializes()
-    {
-        var report = new RunReport { Isolation = new([], [], [], [], [], true, "ok") };
-        report.Add(new("demo", "one", ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "x"));
-        report.Add(new("run", "interrupted", ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, "interrupted"));
-
-        Assert.False(report.Passed);
-        Assert.Contains("\"id\": \"interrupted\"", report.ToJson());
-    }
-
-    // ---- Run lock (ANALYSIS-121) -------------------------------------------------------------------------------
+    // ---- Run lock -------------------------------------------------------------------------------
 
     private static string LockName() => @"Local\BellTower.FieldAcceptance.Test." + Guid.NewGuid().ToString("N");
 

@@ -1,8 +1,8 @@
 namespace BellTower.FieldAcceptance.Isolation;
 
 /// <summary>
-/// One harness run at a time. Concurrent runs cannot work: the preflight sweep of the second run ends the first run's trays and tasks,
-/// and the production comparison of each run would count the other run's scheduled task as a production change. A named mutex held for
+/// One harness run at a time. Concurrent runs cannot work: the preflight sweep of the second run ends the first run's trays.
+/// A named mutex held for
 /// the whole run turns that into a clear refusal. Windows releases a mutex whose owner was killed (the next acquisition sees it as
 /// abandoned and succeeds), so a forced kill never locks later runs out.
 /// </summary>

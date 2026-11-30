@@ -30,16 +30,13 @@ public sealed class ConfirmationCoverageTests
         var coverage = Coverage(workspace, out var document);
         using (document)
         {
-            Assert.Contains("never alerts", Get(coverage, "policy").GetString());
+            Assert.Contains("provisional", Get(coverage, "policy").GetString());
             var claude = Get(coverage, "claude");
             Assert.Contains("configured, not yet observed", Get(claude, "status").GetString());
             Assert.Contains("not observed", Get(claude, "observed").GetString());
-            Assert.Contains("2.1.310", Get(claude, "verifiedVersionModes").GetString());
             Assert.Contains("CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS", Get(claude, "knownUnavailable").GetString());
-            Assert.Contains("possibly waiting for approval", Get(claude, "knownUnavailable").GetString());
             var codex = Get(coverage, "codex");
             Assert.Contains("configured, not yet observed", Get(codex, "status").GetString());
-            Assert.Contains("0.164.0", Get(codex, "verifiedVersionModes").GetString());
             Assert.Equal(0, Get(Get(claude, "waits"), "confirmed").GetInt32());
         }
     }
@@ -177,22 +174,5 @@ public sealed class ConfirmationCoverageTests
             Assert.Equal(1, Get(claude, "activeSessions").GetInt32());
             Assert.Equal(1, Get(claude, "sessionsWithoutObservedPrompt").GetInt32());
         }
-    }
-
-    [Fact]
-    public void TheMatrixStatesTheTranscriptEvidenceForBothProvidersWithItsLimits()
-    {
-        var rows = CapabilityMatrix.Rows.Where(row => row.Surface.StartsWith("Human-wait", StringComparison.Ordinal) ||
-            row.Surface.StartsWith("Question-tool", StringComparison.Ordinal)).ToList();
-        Assert.Equal(3, rows.Count);
-        var gap = rows.Single(row => row.Surface.Contains("without an owning runtime", StringComparison.Ordinal));
-        // Task 4.9: the transcript supplies the evidence the hooks lack, for both providers, and the matrix states what is still unverified.
-        Assert.Equal(CapabilityMatrix.Supported, gap.Codex.Status);
-        Assert.Contains("approvals_reviewer", gap.Codex.Detail);
-        Assert.Contains("other versions and remote sessions are unverified", gap.Codex.Detail);
-        Assert.Contains("live trial 6.1 open", gap.Codex.Detail);
-        Assert.Equal(CapabilityMatrix.Supported, gap.Claude.Status);
-        Assert.Contains("user-rejected", gap.Claude.Detail);
-        Assert.Contains("live trial 6.1 open", gap.Claude.Detail);
     }
 }

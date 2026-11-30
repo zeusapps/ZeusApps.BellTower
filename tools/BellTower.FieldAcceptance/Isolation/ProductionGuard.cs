@@ -105,7 +105,7 @@ public static class ProductionGuard
 
     /// <summary>
     /// Refuses a command that would leave the sandbox. <paramref name="systemTools"/> are the absolute paths of the few
-    /// non-sandbox executables the harness may run (Git Bash, Windows PowerShell, schtasks).
+    /// non-sandbox executables the harness may run (Git Bash, Windows PowerShell, PowerShell 7, cmd).
     /// </summary>
     public static IReadOnlyList<string> CheckCommand(
         string executable, IReadOnlyList<string> arguments, InstanceLayout layout, ProductionLocations production, IReadOnlyCollection<string> systemTools)

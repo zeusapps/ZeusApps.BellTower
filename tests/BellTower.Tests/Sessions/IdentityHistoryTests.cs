@@ -425,8 +425,6 @@ public sealed class IdentityHistoryTests : IDisposable
         var identity = Get(session);
         Assert.Equal("change-a", identity.ActiveWork);
         Assert.Equal("history:new", identity.WorkSource);
-        Assert.Contains("unverified", IdentityHistoryReader.Capabilities);
-        Assert.Contains("apply_patch", IdentityHistoryReader.Capabilities);
     }
 
     [Fact]

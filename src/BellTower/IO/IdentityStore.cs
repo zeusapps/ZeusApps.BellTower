@@ -15,15 +15,15 @@ public sealed class IdentityStore(DataPaths paths)
     /// Applies a Bell Tower launch's presentation once, when a direct capture follows the placeholder capture that created the
     /// identity. The name is applied only while no manual name is set, the change only while its origin is not the user's, and the palette
     /// only while it is still the one derived at creation. A plain upgrade passes nothing and only clears the pending mark.
-    /// The launch palette is consumed whenever a launch upgrades, so it does not keep reserving a color. Returns whether it was pending.
+    /// The launch palette is consumed whenever a launch upgrades, so it does not keep reserving a color.
     /// </summary>
-    public bool ApplyLaunchAtUpgrade(string key, string directory, string? name, string? change, Func<Palette?>? launchPalette)
+    public void ApplyLaunchAtUpgrade(string key, string directory, string? name, string? change, Func<Palette?>? launchPalette)
     {
         using var gate = new DataLock(paths, "identity");
         var identity = GetCore(key, directory);
         if (identity.LaunchPresentationPending != true)
         {
-            return false;
+            return;
         }
         identity.LaunchPresentationPending = null;
         var palette = launchPalette?.Invoke();
@@ -41,13 +41,12 @@ public sealed class IdentityStore(DataPaths paths)
             identity.PaletteOrigin = PaletteOrigins.Launch;
         }
         SaveCore(identity);
-        return true;
     }
 
     private SessionIdentity GetCore(string key, string directory, string? initialName = null, string? initialChange = null,
         Palette? initialPalette = null, Func<Palette?>? launchPalette = null, bool placeholder = false)
     {
-        var path = Path.Combine(paths.Identities, ContentHash.Compute(key) + ".json");
+        var path = IdentityPath(key);
         SessionIdentity? identity = null;
         try
         {
@@ -182,7 +181,7 @@ public sealed class IdentityStore(DataPaths paths)
             throw new InvalidDataException("Invalid palette.");
         }
 
-        AtomicFile.Write(Path.Combine(paths.Identities, ContentHash.Compute(identity.Key) + ".json"), Json.Encode(identity));
+        AtomicFile.Write(IdentityPath(identity.Key), Json.Encode(identity));
     }
 
 }

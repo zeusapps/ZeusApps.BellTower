@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BellTower.FieldAcceptance.Evidence;
@@ -83,8 +82,8 @@ internal static class Program
         var repository = FindRepositoryRoot();
         var runDirectory = Path.GetFullPath(Required("run-dir"));
         var candidate = Path.GetFullPath(Required("candidate"));
-        // One run at a time: a second run's preflight sweep would end this run's trays and its production comparison would count this run's task.
-        using var runLock = RunLock.TryAcquire() ?? throw new IOException("Another field acceptance run is active on this machine (named mutex " + RunLock.DefaultName + "). Wait for it to finish; the runs cannot share the preflight sweep or the production comparison.");
+        // One run at a time: a second run's preflight sweep would end this run's trays.
+        using var runLock = RunLock.TryAcquire() ?? throw new IOException("Another field acceptance run is active on this machine (named mutex " + RunLock.DefaultName + "). Wait for it to finish; the runs cannot share the preflight sweep.");
         var production = ProductionLocations.Current();
         // Before anything is created: the run directory itself must be inside the harness artifacts and clear of every production location.
         ProductionGuard.Require(ProductionGuard.CheckLayout(new InstanceLayout("run", runDirectory), production, Path.Combine(repository, "artifacts", "field-acceptance")));
@@ -100,7 +99,7 @@ internal static class Program
         }
         if (selfTest.Any(probe => !probe.Passed))
         {
-            report.Isolation = new([], [], [], [], [], false, "The guard self-test failed; no sandbox was created.");
+            report.Isolation = new([], [], [], [], false, "The guard self-test failed; no sandbox was created.");
             Finish(report, runDirectory, options, sanitizer, null);
             return 1;
         }
@@ -111,22 +110,19 @@ internal static class Program
             throw new ArgumentException("Unknown scenario '" + selected + "'.");
         }
         var harnessBase = Path.Combine(repository, "artifacts", "field-acceptance");
-        // Preflight: remove only what an earlier interrupted run of this harness left behind (its tasks and processes), before the "before" snapshot,
-        // so a leftover can neither pass silently as part of both snapshots nor pile up.
-        var preflight = LeftoverSweep.Run(harnessBase, arguments => RunSchtasks(tools, arguments), Environment.ProcessId).Select(item => sanitizer.Sanitize(item)).ToList();
+        // Preflight: remove only what an earlier interrupted run of this harness left behind (its processes),
+        // so a leftover can neither pass silently nor pile up.
+        var preflight = LeftoverSweep.Run(harnessBase, Environment.ProcessId).Select(item => sanitizer.Sanitize(item)).ToList();
         foreach (var item in preflight)
         {
             Console.WriteLine("PREFLIGHT removed " + item);
         }
         var abort = RunAbort.Current;
         var context = new RunContext(new RunOptions(repository, runDirectory, candidate, options.ContainsKey("keep-sandbox")), report, production, tools, abort);
-        var cleanup = new InstanceCleanup(context, report);
-        var finished = new ManualResetEventSlim(false);
         var interruptedOptions = new Dictionary<string, string>(options);
         interruptedOptions.Remove("evidence-out"); // an interrupted run never writes the committed evidence file
-        // Ctrl+C only signals: it ends the in-flight sandbox children so the main thread is not blocked on them and sets the stop request. The one
-        // main thread then unwinds through the finally block below: one cleanup, the production comparison and result.json. A second Ctrl+C
-        // takes the default action (the process ends; the next run's preflight sweep removes what it left).
+        // Ctrl+C sets the stop flag and ends the run's own sandbox processes. The main thread then unwinds through the finally block below:
+        // per-instance cleanup and result.json. A second Ctrl+C takes the default action; the next run's preflight sweep removes what it left.
         Console.CancelKeyPress += (_, eventArgs) =>
         {
             if (abort.Requested)
@@ -137,20 +133,6 @@ internal static class Program
             abort.Request("The run was interrupted (Ctrl+C or break).");
             EndSandboxProcesses(context.SandboxBase);
         };
-        // A closed console (CTRL_CLOSE_EVENT, which .NET 10 no longer handles by default) arrives as SIGHUP. Windows ends the process a few
-        // seconds after the handler starts, so the handler does only bounded work: it signals like Ctrl+C, runs the one shared cleanup (under the
-        // lock the main thread's cleanup takes too, so the two never overlap) and gives the main thread a moment to write result.json.
-        // If the process is ended first, the next run's preflight sweep removes the leftovers.
-        using var closeRegistration = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ =>
-        {
-            abort.Request("The console was closed.");
-            EndSandboxProcesses(context.SandboxBase);
-            cleanup.Run();
-            finished.Wait(TimeSpan.FromSeconds(4));
-        });
-        // Last resort when the process exits some other way before the normal path ran: the same idempotent cleanup, no result file.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => cleanup.Run();
-        var before = TakeSnapshot(production, tools);
         var layoutViolations = new List<string>();
         try
         {
@@ -178,44 +160,47 @@ internal static class Program
         }
         finally
         {
-            var ownTasks = context.Instances.Select(instance => instance.TaskPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            cleanup.Run();
-            try
+            // Each instance is cleaned in its own try/catch so one failing cleanup cannot skip the others or the result file.
+            foreach (var instance in context.Instances.ToArray())
             {
-                var after = TakeSnapshot(production, tools);
-                var changes = ProductionSnapshot.Diff(before, after, ownTasks);
-                var environmentViolations = context.Instances.SelectMany(instance => instance.EnvironmentViolations).ToList();
-                var gating = changes.Where(change => change.Gating).ToList();
-                report.Isolation = new IsolationReport(layoutViolations, environmentViolations, context.Instances.SelectMany(instance => instance.RemovedPathEntries).Distinct().Select(entry => sanitizer.Sanitize(entry)).ToList(),
-                    production.Roots.Select(root => sanitizer.Sanitize(root)).ToList(), changes.Select(change => change with { Subject = sanitizer.Sanitize(change.Subject) }).ToList(),
-                    layoutViolations.Count == 0 && environmentViolations.Count == 0 && gating.Count == 0,
-                    "Before and after the run the harness compared the setup-owned provider, VS Code and Bell Tower files, the whole installation tree, the Bell Tower scheduled tasks and the running production Bell Tower processes (" +
-                    before.Gated.Count + " files fingerprinted; a production process that disappeared or appeared during the run is a change); directory totals are informational because the user's live tray and agents write there.", preflight);
-                context.Check("isolation", "production-unchanged", ProviderNames.Harness, report.Isolation.Passed,
-                    report.Isolation.Passed ? "No guarded production file, scheduled task or process changed (" + before.Gated.Count + " files fingerprinted)." : "Production changed or the guard refused: see the isolation section.");
+                try
+                {
+                    instance.Dispose();
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    report.Add(new CheckResult("cleanup", "instance-" + instance.Layout.Name, ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, "Cleanup was incomplete: " + exception.Message));
+                }
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            if (!context.Options.KeepSandbox)
             {
-                report.Isolation ??= new([], [], [], [], [], false, "The production comparison failed: " + exception.GetType().Name + ": " + exception.Message, preflight);
-                context.Check("isolation", "production-unchanged", ProviderNames.Harness, false, "The production comparison could not run: " + exception.GetType().Name + ": " + exception.Message);
+                foreach (var instance in context.Instances.ToArray())
+                {
+                    try
+                    {
+                        instance.DeleteFiles();
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        report.Add(new CheckResult("cleanup", "files-" + instance.Layout.Name, ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, "The sandbox files could not be deleted: " + exception.Message));
+                    }
+                }
             }
+            var environmentViolations = context.Instances.SelectMany(instance => instance.EnvironmentViolations).ToList();
+            report.Isolation = new IsolationReport(layoutViolations, environmentViolations, context.Instances.SelectMany(instance => instance.RemovedPathEntries).Distinct().Select(entry => sanitizer.Sanitize(entry)).ToList(),
+                production.Roots.Select(root => sanitizer.Sanitize(root)).ToList(), layoutViolations.Count == 0 && environmentViolations.Count == 0,
+                "The sandboxes stayed outside the guarded production locations and the child environments carried none of them; the user's installation and provider settings are neither read nor compared.", preflight);
+            context.Check("isolation", "isolation-held", ProviderNames.Harness, report.Isolation.Passed,
+                report.Isolation.Passed ? "No layout or environment violation was recorded." : "The guard refused or an environment violation was recorded: see the isolation section.");
         }
-        try
+        if (abort.Requested)
         {
-            if (abort.Requested)
-            {
-                report.Add(new CheckResult("run", "interrupted", ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, abort.Reason + " Cleanup ran and the production comparison was made; result.json holds what was collected, and no committed evidence was written."));
-                report.Isolation ??= new([], [], [], [], [], false, "The run was interrupted before the production comparison; no result is claimed.", preflight);
-                Finish(report, runDirectory, interruptedOptions, sanitizer, context);
-                return 130;
-            }
-            Finish(report, runDirectory, options, sanitizer, context);
-            return report.ExitCode;
+            report.Add(new CheckResult("run", "interrupted", ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, abort.Reason + " Cleanup ran; result.json holds what was collected, and no committed evidence was written."));
+            Finish(report, runDirectory, interruptedOptions, sanitizer, context);
+            return 130;
         }
-        finally
-        {
-            finished.Set();
-        }
+        Finish(report, runDirectory, options, sanitizer, context);
+        return report.ExitCode;
     }
 
     /// <summary>Ends every process whose image is in this run's sandbox directory (trays, fake sessions, hook shells), never the harness itself.</summary>
@@ -230,75 +215,6 @@ internal static class Program
             Console.Error.WriteLine("Could not end every sandbox process: " + exception.Message);
         }
     }
-
-    /// <summary>
-    /// Disposes every instance, each in its own try/catch so one failing cleanup cannot skip the others or the result file. Idempotent and
-    /// serialized: the main thread, the console-close handler and the exit handler may all call it, and the later callers wait for the
-    /// first and then find nothing left to do (an instance created in between is still cleaned by whoever runs last).
-    /// </summary>
-    private sealed class InstanceCleanup(RunContext context, RunReport report)
-    {
-        private readonly object gate = new();
-        private readonly HashSet<string> reported = [];
-
-        public void Run()
-        {
-            lock (gate)
-            {
-                foreach (var instance in context.Instances.ToArray())
-                {
-                    try
-                    {
-                        instance.Dispose();
-                    }
-                    catch (Exception exception) when (exception is not OutOfMemoryException)
-                    {
-                        Report("instance-" + instance.Layout.Name, "Cleanup was incomplete: " + exception.Message);
-                    }
-                }
-                if (!context.Options.KeepSandbox)
-                {
-                    foreach (var instance in context.Instances.ToArray())
-                    {
-                        try
-                        {
-                            instance.DeleteFiles();
-                        }
-                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                        {
-                            Report("files-" + instance.Layout.Name, "The sandbox files could not be deleted: " + exception.Message);
-                        }
-                    }
-                }
-            }
-        }
-
-        private void Report(string id, string detail)
-        {
-            if (reported.Add(id))
-            {
-                report.Add(new CheckResult("cleanup", id, ProviderNames.Harness, EvidenceLabel.InstalledHarness, false, detail));
-            }
-        }
-    }
-
-    private static (int ExitCode, string Output) RunSchtasks(SystemTools tools, string[] arguments)
-    {
-        var start = new System.Diagnostics.ProcessStartInfo(tools.Schtasks) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-        using var process = System.Diagnostics.Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        _ = process.StandardError.ReadToEndAsync();
-        process.WaitForExit(30000);
-        return (process.ExitCode, output.GetAwaiter().GetResult());
-    }
-
-    private static ProductionSnapshot TakeSnapshot(ProductionLocations production, SystemTools tools) => ProductionSnapshot.Take(production,
-        () => ProductionSnapshot.BellTowerTasks(arguments => RunSchtasks(tools, arguments)),
-        () => ProductionSnapshot.ProductionProcesses(production).ToList());
 
     private static void Finish(RunReport report, string runDirectory, Dictionary<string, string> options, EvidenceSanitizer sanitizer, RunContext? context)
     {

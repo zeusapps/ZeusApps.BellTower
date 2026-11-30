@@ -10,7 +10,7 @@ namespace BellTower.Diagnostics;
 // substitutes for a signal.
 public sealed class ConfirmationCoverageReporter(DataPaths paths)
 {
-    public const string Policy = "approval-flow starts (PermissionRequest) are provisional and never attention by themselves; a supported human-wait signal confirms them; the shared five-second grace counts any provider delay already elapsed; timing-only evidence is reported as unverified and never alerts, but a session with no supported signal (Codex without a verified owning runtime, shared backend or transcript, or Claude where no permission_prompt has been observed) shows a visibly unverified \"possibly waiting for approval\" chip after 15 seconds with no sound, reminder or escalation and is never labelled confirmed";
+    public const string Policy = "approval requests are provisional and never alert alone; a supported human-wait signal confirms them, and without one an unverified chip shows after 15 seconds with no sound";
 
     public object Report()
     {
@@ -34,19 +34,18 @@ public sealed class ConfirmationCoverageReporter(DataPaths paths)
             // The decline adapter counterpart of the Codex transcript counters: the rejected tool result is read from the transcript (no hook exists).
             Decline = new
             {
-                Signal = "transcript tool_result toolDenialKind user-rejected (bounded read of the end of the hook-named transcript; Claude Code fires no hook for a decline)",
+                Signal = "transcript tool_result user-rejected, read from the end of the hook-named transcript (Claude Code fires no hook for a decline)",
                 SessionsWithKnownTranscript = active.Count(session => identities.Get(session.Key, session.Directory).TranscriptPath is not null),
                 DeclinesPublished = declines.DeclinesPublished,
                 LastReadFailure = declines.LastFailure ?? "none"
             },
             Signal = ConfirmationEvidence.ClaudeSignal + " hook (PermissionRequest is the provisional precursor)",
-            Configured = "setup registers PermissionRequest and Notification(permission_prompt) hooks; the user's Claude settings are not read by doctor, so a hand-edited removal is reported only as not observed",
+            Configured = "setup registers PermissionRequest and Notification(permission_prompt) hooks; doctor does not read the user's settings",
             Observed = observed is null ? "not observed in this data directory" : $"last seen {observed.At:O}; permission modes seen: {(observed.Modes.Count == 0 ? "none reported" : string.Join(", ", observed.Modes))}",
-            KnownUnavailable = $"the signal is unavailable when the provider's permission-prompt notification hooks are disabled (for example {ClaudeConfirmationSignal.DisablingSetting}); doctor does not read the environment, so the evidence is a session with no observed permission_prompt, whose request pending 15 seconds shows a visibly unverified \"possibly waiting for approval\" chip with no sound, reminder or escalation, never labelled confirmed",
+            KnownUnavailable = $"unavailable when the permission-prompt hooks are disabled (for example {ClaudeConfirmationSignal.DisablingSetting}); the request then shows only the unverified chip",
             ActiveSessions = active.Count,
             SessionsWithoutObservedPrompt = active.Count(session => !session.PromptObserved),
-            Status = observed is null ? "configured, not yet observed: permission requests stay provisional (unverified) until a prompt arrives; a session with none observed shows the unverified chip after 15 seconds" : "observed",
-            VerifiedVersionModes = CapabilityMatrix.ClaudeConfirmationEvidence,
+            Status = observed is null ? "configured, not yet observed: requests stay provisional until a prompt arrives" : "observed",
             Waits = Count(sessions, "claude")
         };
     }
@@ -66,17 +65,16 @@ public sealed class ConfirmationCoverageReporter(DataPaths paths)
         return new
         {
             Signal = ConfirmationEvidence.CodexSignal,
-            Configured = "managed local sessions own a dedicated authenticated loopback runtime, and a verified shared-backend conversation is observed on its backend, that supply the status",
+            Configured = "managed local sessions and verified shared backends supply the status",
             Observed = observed is null ? "not observed in this data directory" : $"last verified {observed.At:O}",
             ActiveSessions = active.Count,
             WithVerifiableRuntime = verifiable,
             WithTranscriptEvidence = transcript,
-            TranscriptSignal = ConfirmationEvidence.CodexTranscriptSignal + " (bounded read of the end of the hook-named transcript; a person decides when the reviewer is user, automatic review is suppressed, no record confirms nothing)",
+            TranscriptSignal = ConfirmationEvidence.CodexTranscriptSignal + " (bounded read of the end of the hook-named transcript)",
             UnavailableWithoutRuntime = active.Count - verifiable - transcript,
             Status = active.Count - verifiable - transcript > 0
-                ? "unavailable for sessions with no verified owning runtime, no verified shared backend and no readable transcript, or whose status read fails: a request pending 15 seconds shows a visibly unverified \"possibly waiting for approval\" chip with no sound, reminder or escalation, never labelled confirmed"
+                ? "unavailable for sessions with no verified owning runtime or verified shared backend and no readable transcript: the request shows only the unverified \"possibly waiting for approval\" chip"
                 : observed is null ? "configured, not yet observed" : "observed",
-            VerifiedVersionModes = CapabilityMatrix.CodexConfirmationEvidence,
             Waits = Count(sessions, "codex")
         };
     }

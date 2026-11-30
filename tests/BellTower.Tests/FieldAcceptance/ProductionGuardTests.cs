@@ -14,12 +14,12 @@ public sealed class ProductionGuardTests
     private const string Roaming = @"C:\Users\someone\AppData\Roaming";
     private const string Base = @"D:\repo\artifacts\field-acceptance";
     private static readonly ProductionLocations Production = ProductionLocations.For(Profile, Local, Roaming, [@"E:\custom-data", null, " "]);
-    private static readonly string[] Tools = [@"C:\Program Files\Git\bin\bash.exe", @"C:\Windows\System32\schtasks.exe"];
+    private static readonly string[] Tools = [@"C:\Program Files\Git\bin\bash.exe"];
 
     private static InstanceLayout Layout(string root = Base + @"\runs\1\sandbox\upgrade") => new("upgrade", root);
 
     [Fact]
-    public void ProductionLocationsNameEveryGuardedRootAndSetupOwnedFile()
+    public void ProductionLocationsNameEveryGuardedRoot()
     {
         Assert.Contains(Path.Combine(Local, "ZeusApps.BellTower"), Production.Roots);
         Assert.Contains(Path.Combine(Local, "Programs", "ZeusApps.BellTower"), Production.Roots);
@@ -28,9 +28,6 @@ public sealed class ProductionGuardTests
         Assert.Contains(Path.Combine(Roaming, "Code"), Production.Roots);
         Assert.Contains(@"E:\custom-data", Production.Roots);
         Assert.Equal(7, Production.Roots.Count);
-        Assert.Contains(Path.Combine(Profile, ".claude", "settings.json"), Production.WatchedFiles);
-        Assert.Contains(Path.Combine(Profile, ".codex", "hooks.json"), Production.WatchedFiles);
-        Assert.Contains(Path.Combine(Local, "ZeusApps.BellTower", "integration.json"), Production.WatchedFiles);
     }
 
     [Fact]

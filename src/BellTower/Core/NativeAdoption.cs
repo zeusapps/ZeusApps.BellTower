@@ -148,10 +148,10 @@ public static class NativeAdoption
 
     /// <summary>
     /// The placeholder form of a process-less capture: the stable session-derived identifier for both providers (replacing a random
-    /// per-hook identifier or an inherited launch identifier that no process backs). Any other capture is returned unchanged.
+    /// per-hook identifier or an inherited launch identifier that no process backs). The caller has checked <see cref="IsPlaceholder"/>.
     /// </summary>
     public static Attachment AsPlaceholder(Attachment captured, string sessionId) =>
-        IsPlaceholder(captured) ? Shared(captured, sessionId, AgentModes.Unknown) : captured;
+        Shared(captured, sessionId, AgentModes.Unknown);
 
     /// <summary>
     /// The direct form of a provisional wire capture, with the launch identity text it carried, or null when the capture is

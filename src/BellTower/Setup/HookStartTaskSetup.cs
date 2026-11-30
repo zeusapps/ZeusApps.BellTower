@@ -1,37 +1,22 @@
-using System.Diagnostics;
 using System.Text;
+using BellTower.IO;
 using BellTower.Protocol;
 
 namespace BellTower.Setup;
 
 /// <summary>
-/// Creates, removes and reports the on-demand per-user scheduled task that is the fallback tray start (design decision 10). The
-/// task has no trigger and the limited interactive principal, never ends by time, ignores battery state and starts one instance
-/// at most. It is not a sign-in entry: nothing runs it except a hook whose shell start failed.
+/// Removes the on-demand scheduled task that an earlier version created as a fallback tray start. Setup apply and remove run this
+/// when the earlier version's record is present; nothing creates or runs such a task any more.
 /// </summary>
 public static class HookStartTaskSetup
 {
+    public const string DefaultFolder = "ZeusApps.BellTower";
+
     private static string PowerShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
 
     private const char Separator = (char)92;
 
     private static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
-
-    /// <summary>The script that registers the task for a launcher and data directory. Exposed so setup preview and tests show the exact definition.</summary>
-    public static string RegisterScript(string taskPath, string launcher, string root)
-    {
-        var slash = taskPath.LastIndexOf(Separator);
-        var folder = taskPath[..(slash + 1)];
-        var name = taskPath[(slash + 1)..];
-        var arguments = "tray --data-dir \"" + root + "\"";
-        return string.Join("\n",
-            "$ErrorActionPreference = 'Stop'",
-            "$action = New-ScheduledTaskAction -Execute " + Quote(launcher) + " -Argument " + Quote(arguments) + " -WorkingDirectory " + Quote(Path.GetDirectoryName(launcher)!),
-            "$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited",
-            "$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
-            "Register-ScheduledTask -TaskName " + Quote(name) + " -TaskPath " + Quote(folder) +
-            " -Action $action -Principal $principal -Settings $settings -Description 'Starts the Bell Tower tray on demand for a hook. It has no trigger and never runs by itself.' -Force | Out-Null");
-    }
 
     /// <summary>
     /// Removes the task and, when it is then empty, its folder. A task that is not there counts as removed; any other failure stops the script
@@ -57,93 +42,41 @@ public static class HookStartTaskSetup
             "exit 0");
     }
 
+    /// <summary>The record an earlier version's setup wrote after it created the task; absent when no leftover task is known for this data directory.</summary>
+    public static string RecordPath(string root) => Path.Combine(HookTrayStart.StateDirectory(root), "task.txt");
+
+    /// <summary>The task path an earlier version created for a data directory: unique per data directory, under a folder (a test uses its own folder).</summary>
+    public static string TaskPath(string root, string folder = DefaultFolder) =>
+        "\\" + folder + "\\HookStart-" + ContentHash.Compute(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)).ToUpperInvariant() + "hook-start-task")[..16];
+
     /// <summary>
-    /// The removal as a setup action with its own failure wording. The record that lets doctor and a retry find the task is deleted only
-    /// after the task is gone.
+    /// The removal as a setup action when an earlier version left a task, or null. The record that lets a retry find the task is deleted
+    /// only after the task is gone; a failure keeps it so setup can be rerun. <paramref name="executable"/> replaces PowerShell for a test.
     /// </summary>
-    public static SetupAction RemoveAction(string taskPath, string root, string? executable = null) =>
-        new("Remove the on-demand tray start task " + taskPath, executable ?? PowerShell, Arguments(UnregisterScript(taskPath)))
+    public static SetupAction? RemoveLeftover(string root, string? executable = null)
+    {
+        if (!File.Exists(RecordPath(root)))
         {
-            Failure = "The on-demand tray start task could not be removed. Its record and ownership were kept; rerun setup --remove.",
+            return null;
+        }
+        var task = TaskPath(root);
+        return new("Remove the tray start task left by an earlier version " + task, executable ?? PowerShell, Arguments(UnregisterScript(task)))
+        {
+            Failure = "The tray start task left by an earlier version could not be removed. Its record was kept; rerun setup.",
             NodeEnvironment = false,
-            OnSuccess = () => HookStartTask.ClearRecord(root)
+            OnSuccess = () => ClearRecord(root)
         };
+    }
+
+    private static void ClearRecord(string root)
+    {
+        try
+        {
+            File.Delete(RecordPath(root));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
 
     private static string[] Arguments(string script) =>
         ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))];
-
-    /// <summary>Registers the task and records it for the hook. Returns false (and records nothing) when it cannot be created; the shell start still works.</summary>
-    public static bool Register(string root, string launcher, string folder = HookStartTask.DefaultFolder)
-    {
-        var task = HookStartTask.TaskPath(root, folder);
-        if (!Run(RegisterScript(task, launcher, root)))
-        {
-            return false;
-        }
-        HookStartTask.Record(root, task);
-        return true;
-    }
-
-    public static bool Unregister(string root, string folder = HookStartTask.DefaultFolder)
-    {
-        var done = Run(UnregisterScript(HookStartTask.TaskPath(root, folder)));
-        if (done)
-        {
-            HookStartTask.ClearRecord(root);
-        }
-        return done;
-    }
-
-    /// <summary>True when the Task Scheduler knows the recorded task. Used by doctor and tests; the hook never calls it.</summary>
-    public static bool Exists(string taskPath)
-    {
-        try
-        {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            start.ArgumentList.Add("/query");
-            start.ArgumentList.Add("/tn");
-            start.ArgumentList.Add(taskPath);
-            using var process = Process.Start(start);
-            if (process is null)
-            {
-                return false;
-            }
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            return process.WaitForExit(10000) && process.ExitCode == 0;
-        }
-        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
-    private static bool Run(string script)
-    {
-        try
-        {
-            var start = new ProcessStartInfo(PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var argument in Arguments(script))
-            {
-                start.ArgumentList.Add(argument);
-            }
-            using var process = Process.Start(start);
-            if (process is null)
-            {
-                return false;
-            }
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(60000))
-            {
-                process.Kill();
-                return false;
-            }
-            return process.ExitCode == 0;
-        }
-        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return false;
-        }
-    }
 }

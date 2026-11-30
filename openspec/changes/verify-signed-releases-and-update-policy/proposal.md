@@ -29,7 +29,7 @@ Distribution release contracts and metadata; Updates/ReleaseClient, ReleaseOffer
 
 Execution dependencies: `speed-up-claude-hook-ingestion`. Coverage: Field report 13. Existing checks are already opt-out; this adds exposed controls and publisher authentication.
 
-This is required for the single next release after 0.1.8. Deliver each feature for both Codex and Claude Code through shared product policies and provider adapters. Preserve data, user overrides and safe runtime compatibility; provider-specific limitations require versioned evidence and a supported fallback. Test only isolated data/configuration, fake or fixture agents and silent sinks; never modify production settings, transcripts or sessions. The ordered release handoff is docs/handoffs/next-release-plan.md; the design and tasks repeat all context needed for this change.
+This is required for the single next release after 0.1.8. Deliver each feature for both Codex and Claude Code through shared product policies and provider adapters. Preserve data, user overrides and safe runtime compatibility; provider-specific limitations require versioned evidence and a supported fallback. Test only isolated data/configuration, fake or fixture agents and silent sinks; never modify production settings, transcripts or sessions. The current program handoff is docs/handoffs/post-0.1.11-handoff.md; the design and tasks repeat all context needed for this change.
 
 
 ## Provider parity amendment

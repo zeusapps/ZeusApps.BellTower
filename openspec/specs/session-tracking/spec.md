@@ -339,11 +339,11 @@ Bell Tower SHALL distinguish access to an existing provider runtime from ownersh
 - **THEN** only Bell Tower owned observer connections and helpers are closed and the provider work continues
 
 ### Requirement: Hook tray start from the user's shell
-When a hook starts a stopped tray, Bell Tower SHALL create it as a child of the verified desktop shell of the same sign-in session, with no inherited handles, so the tray receives the shell's jobs, token and environment and never the provider's. If no shell can be verified, it SHALL start nothing and keep the capture queued. A tray started by a hook SHALL, on start, check its immediate job and, if that job would end it when the job closes, record a diagnostic and exit; a tray started by hand SHALL NOT be refused by this check. When the shell start fails, Bell Tower SHALL use a per-user scheduled task with no trigger, started on demand, which setup creates and removes and doctor reports. The behavior SHALL be identical for Claude Code and Codex. The user-stop suppression, burst control and update gate SHALL be unchanged.
+When a hook starts a stopped tray, Bell Tower SHALL create it as a child of the verified desktop shell of the same sign-in session, with no inherited handles, so the tray receives the shell's jobs, token and environment and never the provider's. If no shell can be verified or the shell start fails, it SHALL start nothing, keep the capture queued, and let a later hook try again after the retry interval. There SHALL be no second start route. **Exit** SHALL record the logon session of its own token, and hooks SHALL NOT start a tray while that record matches the hook's own logon session; `bell-tower start` or a new sign-in SHALL clear it. At most one start attempt SHALL be made per retry interval, and the tray-instance mutex SHALL keep a second tray from running. Hooks SHALL NOT start a tray while an update or switch is pending. The behavior SHALL be identical for Claude Code and Codex.
 
 #### Scenario: First hook after a restart
 - **WHEN** the first Claude Code or Codex hook after sign-in runs with no tray running and no user stop recorded
-- **THEN** exactly one tray starts as a child of the desktop shell, it consumes the queued captures, and doctor records the route used
+- **THEN** exactly one tray starts as a child of the desktop shell, it consumes the queued captures, and doctor records that the hook started it
 
 #### Scenario: Elevated hook
 - **WHEN** a hook from an elevated terminal starts the tray
@@ -351,7 +351,15 @@ When a hook starts a stopped tray, Bell Tower SHALL create it as a child of the 
 
 #### Scenario: Shell start unavailable
 - **WHEN** no desktop shell can be verified or the shell start fails
-- **THEN** the scheduled-task fallback starts the tray, or nothing starts and doctor states why, and the capture stays queued
+- **THEN** nothing starts, doctor states why, the capture stays queued, and a hook after the retry interval tries again
+
+#### Scenario: Exit suppresses hook start
+- **WHEN** the user chooses Exit in the tray and a Claude Code or Codex hook runs later in the same sign-in
+- **THEN** no tray starts until the user runs `bell-tower start` or signs in again
+
+#### Scenario: Exit and hook at different elevation
+- **WHEN** Exit and a later Claude Code or Codex hook run at different elevation levels in the same sign-in
+- **THEN** the user stop does not match, a hook may start the tray again, and this is a documented known limitation
 
 ### Requirement: Confirmed waits from provider evidence
 A provisional permission wait SHALL become a confirmed human wait only when the session's provider evidence shows that a human must decide: for Codex the approval reviewer setting or an approval record in its transcript, for Claude Code its existing confirmation. A wait SHALL clear when the evidence shows the decision was made, including a declined prompt detected from a bounded read of the end of the transcript. Timing alone SHALL NOT confirm a wait. One shared rule SHALL apply to both providers, with thin provider adapters.

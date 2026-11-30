@@ -11,8 +11,7 @@ namespace BellTower.FieldAcceptance.Scenarios;
 /// Task 2.3 and ledger row F1. Runs the installed provider hook command (the ingress image the candidate's setup wrote into the fake
 /// provider settings) through each provider's own shell (Git Bash for Claude Code, the discovered PowerShell for Codex) under load, as
 /// children of fake provider processes, while the sandbox tray runs and consumes the captures. Per provider: one serial first sample and
-/// 120 samples in concurrent batches of eight, with two controls in rotating legs of the same batches (the sampling plan and statistics
-/// are the ones <c>tools/BellTower.Ingress.Bench</c> uses, compiled from one shared source): the contract control <c>echo 1</c> and an
+/// 120 samples in concurrent batches of eight, with two controls in rotating legs of the same batches: the contract control <c>echo 1</c> and an
 /// informational neutral leg (the shell starting a native no-op). A mixed run follows in which both providers' hooks and both controls
 /// run in the same batches, each through its own provider's shell.
 /// The gate is the ingress contract (standalone-setup spec): mean full hook minus mean <c>echo 1</c> below 300 ms; negative estimates stay
@@ -171,7 +170,7 @@ public sealed class PackagedHookBenchmarkScenario : IScenario
 
     private static void RunProvider(Instance instance, ProviderModel model, Worker[] workers, ConcurrentBag<HookRecord> records, int legOffset)
     {
-        // One serial first sample per leg, then matched concurrent batches whose three legs rotate (the Ingress.Bench plan with a third leg).
+        // One serial first sample per leg, then matched concurrent batches whose three legs rotate.
         foreach (var leg in Legs)
         {
             records.Add(Fire(instance, model, workers[0], 0, "provider", leg, 0, CommandOf(instance, model, leg)));

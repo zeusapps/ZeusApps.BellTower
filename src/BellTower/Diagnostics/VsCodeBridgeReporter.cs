@@ -12,7 +12,7 @@ namespace BellTower.Diagnostics;
 public sealed class VsCodeBridgeReporter(DataPaths paths, VsCodeNavigator navigator)
 {
     public const string Summary = "requires bundled focus bridge";
-    public const string States = "verified: window activation is available; partial: older bridge, terminal reveal only; unverified: window not yet observed or not provable (for example more than one window observed: run Developer: Reload Window), terminal reveal only";
+    public const string States = "verified: window activation available; partial: older bridge, terminal reveal only; unverified: window not yet observed or not provable";
     public const string EndedReason = "session process has ended";
 
     public VsCodeBridgeReporter(DataPaths paths) : this(paths, new VsCodeNavigator(paths))
