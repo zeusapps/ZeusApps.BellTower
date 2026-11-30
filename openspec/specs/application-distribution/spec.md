@@ -40,7 +40,7 @@ A supported installation SHALL expose a stable command path that selects a compl
 - **THEN** it runs one complete verified version and never observes a partially installed or missing payload
 
 ### Requirement: Nonblocking stable release discovery
-Bell Tower SHALL automatically check the fixed official GitHub release source for strictly newer supported stable versions, independently of session monitoring. Checks sharing a selected data directory SHALL coordinate to attempt at most one automatic request per 24 hours, honor server retry guidance, use bounded requests and cached results, and support disabling automatic checks. Drafts, prereleases, malformed versions, incomplete packages, and incompatible releases SHALL NOT be offered for installation. Requests SHALL NOT transmit session content, project paths, runtime credentials, or private configuration.
+Bell Tower SHALL automatically check the fixed official GitHub release source for strictly newer supported stable versions, independently of session monitoring. Checks sharing a selected data directory SHALL coordinate to attempt at most one automatic request per 24 hours, honor server retry guidance, use bounded requests and cached results, and support disabling automatic checks. The tray SHALL provide a "Check for updates automatically" control that turns the `updates.enabled` setting on and off and keeps other configuration unchanged. Drafts, prereleases, malformed versions, incomplete packages, and incompatible releases SHALL NOT be offered for installation. Requests SHALL NOT transmit session content, project paths, runtime credentials, or private configuration.
 
 #### Scenario: Supported newer version
 - **WHEN** a valid newer compatible stable release with all required assets is discovered
@@ -57,6 +57,10 @@ Bell Tower SHALL automatically check the fixed official GitHub release source fo
 #### Scenario: Automatic checks disabled
 - **WHEN** automatic checking is disabled
 - **THEN** no automatic network checks or automatic update notices occur and an explicit check remains available
+
+#### Scenario: Toggle from the tray
+- **WHEN** the user clears or sets "Check for updates automatically"
+- **THEN** `updates.enabled` changes accordingly, other configuration is kept, and discovery follows the new value without a restart
 
 ### Requirement: Explicit update controls and local status
 The tray SHALL provide Check for updates and explicit Install update actions. The CLI SHALL provide `bell-tower update --check` for a fresh metadata check without package installation, `bell-tower update` for explicit installation of the newest stable release, `bell-tower update --from <package>` for explicit installation of a local package with its checksum and release descriptor, `bell-tower use <version>` to select any installed version, newer or older, and `bell-tower update --status` for the last local outcome without network access. Background discovery SHALL NOT install updates. Status SHALL distinguish staged, activated, monitoring restored and failed outcomes, state when a failure restored the previously selected version, and report the running and selected versions accurately.
@@ -76,6 +80,21 @@ The tray SHALL provide Check for updates and explicit Install update actions. Th
 #### Scenario: Switch to an older installed version
 - **WHEN** the user invokes `use <version>` for an installed version older than the selected one
 - **THEN** that version is selected and activated, and the newer payload stays installed
+
+### Requirement: Publisher-signed feed offers
+Each published release SHALL include a detached publisher signature over the exact bytes of its release descriptor, made in the protected publish step with a key that validation never receives. A release SHALL NOT be published without that signature. Before it uses a descriptor from the official feed, Bell Tower SHALL verify the signature against the publisher key built into the running version, and SHALL reject an offer whose signature is missing or invalid without changing the selected version or running sessions. Local package installation (`update --from`) and selecting an installed version (`use`) SHALL NOT require a signature.
+
+#### Scenario: Signed release
+- **WHEN** the feed's descriptor carries a valid signature from the built-in key
+- **THEN** the offer proceeds through the existing hash, inventory and activation checks
+
+#### Scenario: Missing, tampered or foreign signature
+- **WHEN** the signature asset is absent, the descriptor bytes were changed, or another key made the signature
+- **THEN** no update is offered, the check reports a trust error, and the selection and running sessions are unchanged
+
+#### Scenario: Local dev package
+- **WHEN** the user installs an unsigned local package with `update --from`
+- **THEN** it installs as before, verified by its checksum and descriptor
 
 ### Requirement: Verified recoverable activation
 An explicitly initiated update SHALL verify the package checksum, bounded extraction, expected files, version and runtime before activation; a downloaded release SHALL also come from the official release source. Updates and switches SHALL be serialized per installation, and unsupported or unwritable layouts SHALL be rejected. `update` without `--from` SHALL NOT select a version older than or equal to the selected stable base version; `use` and `update --from` select exactly the version the user named. A validation failure SHALL leave the prior selection and installed data unchanged. When the activated tray does not establish readiness, the transaction SHALL select the previously selected version again, start a tray on it, and record the outcome. Switching versions SHALL NOT change or discard the user's configuration, manual names, pinned colors or setup ownership records.
