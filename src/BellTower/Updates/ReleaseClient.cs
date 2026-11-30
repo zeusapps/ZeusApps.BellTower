@@ -6,8 +6,9 @@ using BellTower.Distribution;
 
 namespace BellTower.Updates;
 
-public sealed class ReleaseClient(HttpClient client)
+public sealed class ReleaseClient(HttpClient client, ReleaseSignatureVerifier? verifier = null)
 {
+    private readonly ReleaseSignatureVerifier signatures = verifier ?? ReleaseSignatureVerifier.Official;
     public static HttpClient CreateClient() => new() { Timeout = TimeSpan.FromMinutes(3) };
     public async Task<ReleaseCheck> CheckAsync(CancellationToken token = default)
     {
@@ -44,22 +45,32 @@ public sealed class ReleaseClient(HttpClient client)
             var url = ReleaseOffer.Releases + "/download/" + tag + "/";
             var required = new[] { package, package + ".sha256", package[..^4] + ".release.json" };
             var assets = root.GetProperty("assets").EnumerateArray().ToArray();
-            if (root.GetProperty("html_url").GetString() != ReleaseOffer.Releases + "/tag/" + tag || required.Any(name =>
-                assets.Count(a => a.GetProperty("name").GetString() == name && a.GetProperty("browser_download_url").GetString() == url + name) != 1))
+            bool Published(string name) => assets.Count(a => a.GetProperty("name").GetString() == name && a.GetProperty("browser_download_url").GetString() == url + name) == 1;
+            if (root.GetProperty("html_url").GetString() != ReleaseOffer.Releases + "/tag/" + tag || required.Any(name => !Published(name)))
             { return new(); }
-            using var metadata = new MemoryStream();
-            using var metadataRequest = Request(url + required[2]);
-            using var metadataResponse = await client.SendAsync(metadataRequest, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            metadataResponse.EnsureSuccessStatusCode();
-            await CopyAsync(metadataResponse.Content, metadata, 262144, timeout.Token).ConfigureAwait(false);
-            var offer = JsonSerializer.Deserialize<ReleaseOffer>(metadata.ToArray(), DistributionJson.Options) ?? throw new InvalidDataException("Missing release metadata.");
+            var signatureName = required[2] + ".sig";
+            if (!Published(signatureName))
+            { return new(Error: "Release is not signed."); }
+            var metadata = await GetAsync(url + required[2], 262144, timeout.Token).ConfigureAwait(false);
+            if (!signatures.IsValid(metadata, await GetAsync(url + signatureName, 1024, timeout.Token).ConfigureAwait(false)))
+            { return new(Error: "Release signature is invalid."); }
+            var offer = JsonSerializer.Deserialize<ReleaseOffer>(metadata, DistributionJson.Options) ?? throw new InvalidDataException("Missing release metadata.");
             offer.EnsureStable();
             if (offer.Version != version)
             { throw new InvalidDataException("Release metadata version mismatch."); }
             return new(offer);
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException or ArgumentException or InvalidOperationException or KeyNotFoundException)
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException or ArgumentException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
         { return new(Error: "Release check unavailable: " + error.Message); }
+    }
+    private async Task<byte[]> GetAsync(string url, long limit, CancellationToken token)
+    {
+        using var output = new MemoryStream();
+        using var request = Request(url);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await CopyAsync(response.Content, output, limit, token).ConfigureAwait(false);
+        return output.ToArray();
     }
     public async Task DownloadAsync(string url, string destination, long limit, CancellationToken token)
     {

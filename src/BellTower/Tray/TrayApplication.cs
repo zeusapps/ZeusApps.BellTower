@@ -86,6 +86,13 @@ public sealed class TrayApplication : ApplicationContext
         var installUpdate = new ToolStripMenuItem("Install update");
         installUpdate.Click += async (_, _) => await CheckUpdateAsync(true);
         menu.Items.Add(installUpdate);
+        var automaticUpdates = new ToolStripMenuItem("Check for updates automatically") { CheckOnClick = true };
+        automaticUpdates.Click += (_, _) =>
+        {
+            configuration.Update(c => c.Updates.Enabled = automaticUpdates.Checked);
+            config = configuration.Read();
+        };
+        menu.Items.Add(automaticUpdates);
         menu.Opening += (_, _) =>
         {
             var offer = updates.Hint();
@@ -167,6 +174,7 @@ public sealed class TrayApplication : ApplicationContext
             microphoneAwareVoice.Checked = config.MicrophoneAwareVoice;
             nativePresentation.Checked = config.NativePresentation;
             remindersEnabled.Checked = config.Reminders.Enabled;
+            automaticUpdates.Checked = config.Updates.Enabled;
             microphoneAwareVoice.ToolTipText = microphone.GetSnapshot().Reason;
             tones.Text = "Notification tone: " + (config.ToneName ?? "Event tones");
         };
