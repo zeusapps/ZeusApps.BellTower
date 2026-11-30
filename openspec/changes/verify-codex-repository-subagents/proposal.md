@@ -9,7 +9,7 @@
 - Run the deferred Codex native checks: role discovery, the TOML `model` and `model_reasoning_effort` values, and a native Codex review round on a target.
 - Run the mixed-client checks: Claude to Codex hand-off of one change, Claude and Codex orchestrators on two different changes at once with Bell Tower attention observed, and the same-change conflict.
 - Update or remove the "Documented, not yet natively verified" TOML comments and the matching note in `docs/agent-workflow.md`.
-- Correct the scope of the "Known client restrictions" note in `docs/agent-workflow.md`. After the restart in the previous change, Claude QA was also told not to write report files, so the restriction does not cover only the analyzer.
+- Correct the scope of the "Known client restrictions" note in `docs/agent-workflow.md`. After the restart in the previous change, Claude QA was also told not to write report files. (Revised 2026-11-30: QA was never refused; on Claude Code 2.1.332 QA writes succeeded and the analyzer write was refused again, so the restriction stays analyzer-only, with both versions recorded.)
 - Record any proven Codex restriction under the AGENTS.md restriction-evidence rules.
 
 ## Capabilities
