@@ -33,9 +33,9 @@ Read first: `proposal.md`, `design.md`, the delta spec, and `.agents/roles/proje
 
 - [x] 5.1 Run the Release build, the full .NET suite, the VS Code tests, format verification and `openspec validate simplify-d-hook-start-and-doctor --strict`, and record the results.
 - [x] 5.2 One QA review and one code-analyzer review of the stable implementation target. Fix blocking findings, and record suggestions as deferred.
-- [ ] 5.3 Installed check with the user's explicit authorization, on a dev build of this change:
+- [x] 5.3 Installed check with the user's explicit authorization, on a dev build of this change:
   1. Quit the tray with Exit, and confirm that a Claude Code hook doesn't start it.
-  2. Run `bell-tower start`, quit with Exit again, run `bell-tower start` to clear the stop, and close the tray from its menu.
+  2. Run `bell-tower start`, quit with Exit again, run `bell-tower start` to clear the stop, and end the tray process without Exit (Exit would record a new stop).
   3. Confirm that the next Codex hook after the stop was cleared starts the tray.
 
   Record the result, or "Not performed".
