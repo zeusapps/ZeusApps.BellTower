@@ -1,6 +1,5 @@
 name = "code-analyzer"
 description = "Use only for an orchestrator-assigned review of a stable implementation target. Independently analyzes duplication, simplification, complexity, architecture, and performance, and writes only the assigned change-local report and evidence."
-# Documented, not yet natively verified; see docs/agent-workflow.md.
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
