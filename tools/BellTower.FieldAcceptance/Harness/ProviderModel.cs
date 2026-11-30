@@ -33,14 +33,6 @@ public abstract class ProviderModel
     public abstract bool UsesSharedBackend(IReadOnlyList<string> arguments);
 
     /// <summary>
-    /// True when the provider may share a backend (<c>AgentModeClassifier.MayShareBackend</c>), so a startup whose hook captured no agent process arrives
-    /// in the fail-closed shared form (<c>NativeAdoption.Apply</c>) instead of as a direct capture. Since fix-null-process-hook-identity this no longer
-    /// changes the outcome: both providers resolve a process-less capture to the same stable per-session placeholder, and a later hook from the identifiable
-    /// process upgrades the session (<c>NativeAdoption.AsPlaceholder</c>, <c>SessionReducer</c>).
-    /// </summary>
-    public abstract bool UnclassifiedStartupFailsClosed { get; }
-
-    /// <summary>
     /// The real ways a user reaches this provider, as the hook sees them: the process arguments and whether Bell Tower's own launch set the
     /// attachment id (<c>BELLTOWER_ATTACHMENT</c>) and the dedicated-runtime marker (<c>BELLTOWER_DEDICATED=1</c>). Sources: <c>BellTower.psm1:40,52-58,97-106</c>
     /// and <c>AgentLauncher.cs:32-33</c>. A Bell Tower Codex launch sets the attachment id and the marker; with a user <c>--no-daemon</c> it runs standalone,
@@ -181,7 +173,6 @@ public abstract class ProviderModel
         public override string SettingsPath(InstanceLayout layout) => layout.ClaudeSettings;
         public override IReadOnlyList<string> AgentArguments => [];
         public override bool UsesSharedBackend(IReadOnlyList<string> arguments) => false;
-        public override bool UnclassifiedStartupFailsClosed => false;
         public override IReadOnlyList<LaunchKind> LaunchKinds { get; } =
         [
             new("managed", [], true, false, "claude started by a Bell Tower launch (the launch exports the attachment id)"),
@@ -212,7 +203,6 @@ public abstract class ProviderModel
         public override string SettingsPath(InstanceLayout layout) => layout.CodexHooks;
         public override IReadOnlyList<string> AgentArguments => ["--no-daemon"];
         public override bool UsesSharedBackend(IReadOnlyList<string> arguments) => !arguments.Contains("--no-daemon");
-        public override bool UnclassifiedStartupFailsClosed => true;
         public override IReadOnlyList<LaunchKind> LaunchKinds { get; } =
         [
             new("managed", ["--no-daemon"], true, true, "codex started by a Bell Tower launch with a user --no-daemon (standalone: --no-daemon, the attachment id and BELLTOWER_DEDICATED=1)"),

@@ -63,7 +63,7 @@ public sealed class CaptureHealthReporter(DataPaths paths)
                 .Select(session => new AttachmentStore(paths).Get(session.AttachmentId))
                 .Select(attachment => attachment is not null && NativeAdoption.IsPlaceholder(attachment) ? PlaceholderLabel : attachment?.Ownership ?? "unverified")
                 .GroupBy(mode => mode).ToDictionary(group => group.Key, group => group.Count()),
-            TranscriptTimeoutInspection = "opt-in doctor --transcript; Claude 2.1.306 hook_cancelled records supported; Codex 0.164.0 cli/exec does not persist structured timeout records in chat transcripts; capture health remains available",
+            TranscriptTimeoutInspection = $"opt-in doctor --transcript; Claude hook_cancelled records are read, {CapabilityMatrix.CodexVersion} persists none",
             NativeLatencyAcceptance = "requires packaged provider-shell benchmark"
         };
     }

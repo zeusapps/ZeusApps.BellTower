@@ -1,148 +1,77 @@
+
 namespace BellTower.Diagnostics;
 
-// Honest per-surface Claude Code / Codex capability status for doctor and docs/compatibility.md.
-// Status is one of:
-//   supported   implemented with automated coverage for this provider (live trials may still be listed as open)
-//   restricted  a proven, version-scoped provider restriction with Proof, Fallback and Regression filled in (AGENTS.md rules)
-//   unverified  unfinished or not yet proven either way; never a claim of restriction
-//   not applicable  the provider has no such mode or surface (for example Claude Code has no shared backend), stated with the reason
-public sealed record ProviderCapability(string Status, string Detail);
-
-public sealed record CapabilityRow(string Surface, ProviderCapability Claude, ProviderCapability Codex, string? Proof = null, string? Fallback = null, string? Regression = null);
-
+// Per-surface Claude Code / Codex capability status for doctor. One row per surface and provider, with a short reason; the evidence
+// (versions, fixtures, probes, limitations) lives only in docs/compatibility.md, whose matrix has a row of the same surface name.
+// State is one of:
+//   supported   implemented with automated coverage for this provider
+//   unverified  not proven either way; never a claim of restriction
+//   restricted  a proven, version-scoped provider restriction; the doc row holds its proof, fallback and regression coverage (AGENTS.md)
+//   unfinished  not built yet by a named decision; never a claim of restriction
+// A provider that has no such mode or surface has no row for it (the doc row says why).
 public static class CapabilityMatrix
 {
     public const string Supported = "supported";
-    public const string Restricted = "restricted";
     public const string Unverified = "unverified";
-    public const string NotApplicable = "not applicable";
-
-    /// <summary>What the user-operated 6.1 trial observed of exit restoration, and what it did not itemize; shared by the matrix, doctor and documentation.</summary>
-    public const string ExitResetEvidence = "Exit restoration observed in the user-operated 6.1 trial in Windows Terminal: plain claude (2026-11-22) and the mixed case 7 (2026-11-23, host mix not itemized) restored the prior title, reset the background to the terminal default and left other tabs unchanged. A VS Code-specific reset and a Codex-specific reset were not itemized, so they are not performed evidence (not a provider restriction)";
+    public const string Restricted = "restricted";
+    public const string Unfinished = "unfinished";
 
     public const string ClaudeVersion = "Claude Code 2.1.306 (Agent SDK 0.3.309)";
     public const string CodexVersion = "Codex 0.164.0";
 
-    // Version and mode evidence for the human-wait confirmation signals (doctor ConfirmationCoverage).
-    public const string ClaudeConfirmationEvidence = "Claude Code 2.1.310: Notification permission_prompt follows PermissionRequest by about 6.2 s in auto and default permission modes (isolated fixture captures); user-operated 2026-10-27 native trials passed Claude human and automatic approval scenarios, including a mixed-provider session; other permission modes remain open";
-    public const string CodexConfirmationEvidence = "Codex 0.164.0: owning-runtime waitingOnApproval status for managed local sessions; waitingOnUserInput status probe-verified for question dialogs in Plan mode and Default mode with default_mode_request_user_input; user-operated 2026-10-27 native trials passed managed human/automatic, --no-daemon fallback and mixed-provider scenarios; other modes remain open";
+    private static CapabilityRow[] Pair(string surface, string state, string claude, string codex) =>
+        [new(surface, "claude", state, claude), new(surface, "codex", state, codex)];
 
-    private static ProviderCapability Yes(string detail) => new(Supported, detail);
-    private static ProviderCapability Open(string detail) => new(Unverified, detail);
-    private static ProviderCapability Never(string detail) => new(NotApplicable, detail);
+    private static CapabilityRow[] Same(string surface, string state, string reason) => Pair(surface, state, reason, reason);
 
-    // The one text for the per-mode Codex native-name and runtime-status states. Doctor's Codex.NameSynchronization reports it, so
-    // the matrix, doctor and docs/compatibility.md cannot drift apart. The refusal labels are the constants the name status uses.
-    public static readonly string CodexNameModes =
-        "owned runtime (new managed local sessions): supported, name read and write and work status over authenticated loopback; " +
-        "shared backend (existing native backend of the resolved Codex home): supported as a non-owning observer, name read and write and work status, never resume or a turn; " +
-        "direct/embedded client (--no-daemon, remote, no runtime): unverified, no access (" + Sessions.CodexAccessStatus.NoRuntime + "), not a proven restriction; " +
-        "shared conversations whose backend is not the managed daemon and whose launching client exited: unverified, no shared access (unfinished by user scope decision 2026-11-13, not a provider restriction); " +
-        "a shared conversation of another Codex home: still read through the tray-home backend, which does not host it, so the answer is unverified and expected to surface as a shared-backend refusal; no name is written unless the read succeeds for the exact thread id, and per-conversation home routing is not built (same user scope decision 2026-11-13); " +
-        "fork or delegated threads: unverified, refused by a conservative policy (" + Sessions.CodexAccessStatus.Unverified + ") pending the task 6.1 probe; " +
-        "elevated shared backend: refused by scope (Bell Tower observes only a non-elevated backend); native /rename pauses writes";
+    private static CapabilityRow Claude(string surface, string state, string reason) => new(surface, "claude", state, reason);
+
+    private static CapabilityRow Codex(string surface, string state, string reason) => new(surface, "codex", state, reason);
 
     public static IReadOnlyList<CapabilityRow> Rows { get; } =
     [
-        new("Hook capture and lifecycle events",
-            Yes("shared NativeAOT capture protocol; setup executes the generated command through configured Git Bash (CLAUDE_CODE_GIT_BASH_PATH) or standard Git for Windows Bash with a synthetic SessionStart payload, and requires a durable capture before settings changes"),
-            Yes("shared NativeAOT capture protocol; Codex 0.164.0 inherits the turn shell; the generated Windows PowerShell call form delivered through PowerShell 7 in two tested environments. With PATH limited to System32 and both PowerShell directories denied in process-local MXC, the generated Cmd form produced a durable protocol-1 SessionStart capture whose HookShell matched its cmd.exe ancestor (including special-character helper/data paths; evidence 009). The pinned local Windows resolver selects PowerShell or ultimate cmd and has no Bash selection branch. External-host Bash and other versions/path-priority combinations remain unverified. Command-array form was rejected")),
-        new("Work evidence from successful edits",
-            Yes("Write, Edit, MultiEdit and NotebookEdit hooks through the shared classifier"),
-            Yes("apply_patch hook (tool_input.command) through the same classifier; a failed patch emits no PostToolUse at 0.164.0 (source-verified)")),
-        new("Work evidence from literal shell create commands",
-            Yes("Bash and PowerShell hooks through the bounded shell grammar"),
-            Yes("exec_command hook through the same grammar; other shell tools are not registered at 0.164.0 (source-verified), unverified for other versions")),
-        new("Work evidence from workflow-skill invocation",
-            Yes("Skill tool hook with literal change argument"),
-            Open("unverified: rust-v0.164.0 has no dedicated skill hook event, but UserPromptSubmit carries the prompt text (an explicit skill mention) and an implicit invocation reads the skill file through the shell tool that PreToolUse/PostToolUse expose; neither surface was probed. Closing evidence: a reproducible probe (explicit and implicit skill invocation, hooks enabled, 0.164.0) showing no usable signal, or an adapter fed by those payloads. Until then the same association comes from the successful patch, edit and literal shell-create evidence that the skill causes; inspection never selects")),
-        new("History recovery of work (bounded, incremental)",
-            Yes("JSONL tool_use/tool_result pairs; fixtures derived from the 2.1.306 envelope; no live tool transcript captured"),
-            Yes("exec_command and freeform apply_patch call/result pairs; shapes verified in rust-v0.164.0 sources and tests; no live capture of the installed binary")),
-        new("History recovery of the native title",
-            Yes("custom-title record (SDK probe against a disposable 2.1.306 transcript)"),
-            Open("not persisted in the rollout at 0.164.0 (kept in session_index.jsonl, an internal file); read through the thread name service for owned runtimes and for a shared backend of the resolved Codex home, where an externally set name pauses writes but is not promoted to a user title because whether it was typed by the user or generated is unverified. Closing evidence: a documented or supported read with name provenance")),
-        new("Native chat-name write (managed ownership)",
-            Open("unfinished: not implemented in this release; deferred to the sync-native-session-titles change (not a provider restriction). Claude's own surfaces (status line, managed tab, chip, speech) show the shared identity"),
-            Yes("dedicated authenticated runtime for new managed local sessions (isolated native TUI trial) and, as a non-owning observer, an existing shared backend of the resolved Codex home (stand-in and isolated native backend reads); explicit --no-daemon and remote sessions stay unavailable (no runtime access, not a proven restriction); the per-mode states are in the rows below")),
-        new("Native-name read, ownership and pause",
-            Open("no native write, so no ownership or pause state; only custom-title records that are neither Bell Tower's nor released count as user titles (generated ai-title records are ignored); Use Bell Tower name returns to the automatic name. Native sync switches refuse Claude"),
-            Yes("shipped pause-only policy: a name set outside Bell Tower pauses writes until the user takes ownership with Use Bell Tower name; Bell Tower never overwrites it")),
-        new("Native name and runtime status: Codex owned runtime",
-            Never("Claude Code has no Bell Tower runtime: its native-title write is the unfinished row above (sync-native-session-titles) and its wait signal is a hook"),
-            Yes("authenticated loopback runtime Bell Tower started: exact-conversation thread/read (name, waitingOnApproval, waitingOnUserInput) and thread/name/set through the shared pause and ownership policy; a read sends no resume or turn and discards previews, turns and tokens (CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens); only the owned manager ends the runtime")),
-        new("Native name and runtime status: Codex shared backend",
-            Never("Claude Code has no known shared-backend mode (design decision 4); retained evidence covers --print captures and launch-shape fixtures, and the interactive shape is a stated assumption"),
-            Yes("existing native backend of the resolved Codex home as a non-owning observer: one peer-verified connection, thread/read with includeTurns false for name and work status, thread/name/set under the same pause policy, never resume, turn or approval; the connection is the only thing Bell Tower closes (CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens)")),
-        new("Native name and runtime status: direct clients",
-            Open("Claude Code is treated as direct (no known shared-backend mode; the interactive shape is a stated assumption, see the shared backend row): the native title is read from custom-title records and its write is unfinished (Native chat-name write row, owned by sync-native-session-titles, not a provider restriction); its wait signal is a hook and needs no runtime"),
-            Open("unverified: a standalone or embedded Codex client (--no-daemon, remote) exposes no runtime Bell Tower reaches, so native-name read and write and runtime work status report " + Sessions.CodexAccessStatus.NoRuntime + " and tracking continues from hooks; absence of an access path is not a proven restriction. Closing evidence: a supported external endpoint for that mode, or a documented statement that none exists")),
-        new("Native name and runtime status: shared conversations not yet reached",
-            Never("Claude Code has no shared backend, so there is no such conversation"),
-            Open("unverified (unfinished, user scope decision 2026-11-13, not a provider restriction): a shared backend launched as the provider's managed daemon (app-server with --managed-daemon) is recognized however it was started (client, lifecycle command or updater restart), while any other app-server shape (or a daemon whose flag a later Codex renames) is recognized only while a Codex client is its direct parent and otherwise has an unknown mode and gets no shared access, and a conversation of another Codex home is still read through the tray-home backend, which does not host it: the backend's answer is unverified and expected to surface as a shared-backend refusal, and no name is written unless the read succeeds for the exact thread id (CodexSharedRuntimeServiceTests.AConversationTheTrayHomeBackendDoesNotHostIsRefusedAndNeverWritten pins a rejecting stand-in only); an unknown-mode conversation reports no access; both keep hook tracking. Closing evidence: a separate change that adds a client-endpoint binder and a per-conversation home record")),
-        new("Native name and runtime status: refused shared threads and backends",
-            Never("Claude Code has no shared backend or runtime thread to refuse"),
-            Open("unverified: fork, parent or delegated threads are refused by a conservative policy (" + Sessions.CodexAccessStatus.Unverified + ") because which session id their hooks carry is unobserved (task 6.1 probe); an elevated shared backend is refused with its own reason by the non-elevated scope decision, not by a provider restriction. Closing evidence: the 6.1 fork and delegated-thread hook probe, or an explicit scope decision for elevated backends")),
-        new("Observer read content handling",
-            Never("Claude Code has no observer runtime read; transcript history recovery is the separate history rows"),
-            Yes("an observer read keeps only the thread id check, the name and the work status flags; previews, turn and message contents and tokens in a response are discarded and never reach the local log, stored identity, attachment or session state, or status text (CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens)")),
-        new("Transcript read content handling",
-            Yes("the history reader (native custom title and work association) keeps only the verified title, work association and call ids; prompt, assistant and tool-result text never reach the data directory, serialized identity or status text (IdentityHistoryTests.TranscriptReadsKeepNoPromptAssistantOrToolContent, disposable transcript canaries)"),
-            Yes("the same history reader over a disposable rollout keeps only the verified work association and call ids; prompt, assistant and tool output text never reach the data directory, serialized identity or status text (IdentityHistoryTests.TranscriptReadsKeepNoPromptAssistantOrToolContent, disposable rollout canaries)")),
-        new("Fork, clear and resume",
-            Yes("a fork is a new conversation with its own identity and palette, resolved by the same rules as any other conversation (its copied history is read when the copied records carry the fork's session id, as in the SDK forkSession probe; interactive --fork-session and /branch are unverified, and copied records that keep the parent's id are ignored, so such a fork starts from the fallback name); clear restarts derived state; resume keeps pins and palette"),
-            Yes("the same shared rule: a forked thread is a new conversation, no parent is proven and nothing is inherited (synthetic fixture only, no live codex fork capture); clear and resume use the same shared derived-state reset; no Codex-specific clear or resume transcript captured")),
-        new("Presentation: badge, tab title, chip, speech",
-            Yes("bundled ANSI status line with a process-free Git fallback; tab, chip and speech from the shared derived record; user-confirmed badge"),
-            Yes("native footer thread-name and git-branch fields set reversibly; tab, chip and speech from the same record; native styling is retained")),
-        new("Checkout resolution and controls",
-            Yes("user pin > verified hook cwd > unique work mapping > launch directory; attach, clear, color and reset controls"),
-            Yes("identical policy and controls")),
-        new("Color and reset",
-            Yes("shared allocation and rename --color/--reset"),
-            Yes("identical; Codex footer styling stays native")),
-        new("Terminal navigation: adopted direct sessions (plain claude, codex --no-daemon)",
-            Yes("an adopted direct client (verified agent process and shell, no wrapper) is bound from process ancestry and host registration. Windows Terminal: window only while the tray setting \"Title and color native sessions\" is off or the provider owns the tab title in that session, the session's tab (selected through the managed title) while the setting is on and the provider's own title is in effect disabled for that session; VS Code: the registered terminal through the bridge, partial states reported as terminal only. A click that ends below an exact tab or terminal also states its reason (with the setting off, that the tab was not selected because the setting is off) in Bell Tower's own notice next to the chip strip or the Sessions window (shown regardless of Windows notification settings, and never taking keyboard focus); fixture-verified, live trial 6.1 open. doctor nativeSessions reports the setting state and both precisions"),
-            Yes("the same shared policy for a standalone client (--no-daemon, embedded runtime): window only with the setting off or while the provider owns the tab title, the tab with the setting on and the provider title in effect disabled for the session, in Windows Terminal; the registered terminal in VS Code; the same stated reason and delivery as Claude Code for a partial result; fixture-verified, live trial 6.1 open")),
-        new("Title and color: adopted direct sessions (plain claude, codex --no-daemon)",
-            Yes("supported by default behind the tray setting \"Title and color native sessions\" (on by default, switch it off in the tray): the identity palette background is written through the isolated helper after the first accepted hook (Claude Code sends its first hook at launch, so the color appears a few seconds after launch (about 4 s measured); Codex with `--no-daemon` sends none at launch, so its color appears a few seconds after the first prompt is submitted (about 4 s measured), during the first turn; no pre-launch coloring for native sessions), and the session title only while the provider's own terminal title is in effect disabled for that session (the disabling setting is in the provider's actual settings file, set by the opt-in step `setup --provider-titles` or by the user, and the session started after it took effect), because the provider rewrites its title otherwise (probe 2026-11-22: Codex 0.171.0 about 20 times a second during a turn, Claude Code 2.1.330 on its own schedule; with `[tui] terminal_title = []` or `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` neither wrote one). Without the step doctor reports the title as provider-owned and navigation as window only with the stated reason; exit, switch-off or loss of the verified agent or shell resets the colors to the terminal default with OSC 110/111 and gives back the prior title, only on the recorded shell (process identifier plus creation time); the prior color is never read. " + ExitResetEvidence + " Fixture-verified (NativePresentationTests)"),
-            Yes("identical for a --no-daemon or embedded Codex client (color a few seconds after its first accepted hook, which is the first prompt submitted because it sends none at launch), with the same single setting, the same opt-in title step (`[tui] terminal_title = []`, probe-verified on 0.171.0) and the same reset; fixture-verified (NativePresentationTests, ProviderTitleStepTests). " + ExitResetEvidence)),
-        new("Plain default codex (shared backend): tracking, alerts, name sync and permission status",
-            Never("Claude Code has no shared backend, so there is no plain default shared-backend session"),
-            Yes("hook tracking and completion, question and permission alerts; native name read and write and the owning-or-shared backend's waitingOnApproval status as a non-owning observer of the resolved Codex home (CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens); the shared backend confirms a human wait alongside the owning runtime")),
-        new("Plain default codex (shared backend): navigation, title and color",
-            Never("Claude Code has no shared backend, so there is no plain default shared-backend session"),
-            Open("unfinished: user scope decision 2026-11-13, not a provider restriction. A shared-backend conversation has no verified agent process or shell of its own, so a click states that limitation and names the two supported routes (shown in Bell Tower's own notice), the tab title and background are never written, and the native-presentation setting does not apply. Supported routes today: the Codex profile (Start-Codex, a dedicated runtime) and codex --no-daemon. Closing evidence: a separate change with a documented or reproducibly probed conversation-to-client binder")),
-        new("Human-wait confirmation (permission versus automatic approval)",
-            Yes("PermissionRequest is tracked as provisional and is never attention alone; Notification permission_prompt confirms it and is eligible on arrival because the shared five-second grace credits the provider's own delay (about 6.2 s observed; Claude documents about 6 s); timing-only evidence is unverified and never alerts, except that a session in which no permission_prompt has been observed (the provider can turn these notifications off, for example with CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS) shows the same silent, visibly unverified \"possibly waiting for approval\" chip after 15 seconds; fixture-verified at 2.1.310 in auto and default modes; user-operated native trials passed Claude's human and automatic approval scenarios on 2026-10-27"),
-            Yes("PermissionRequest is provisional; the owning runtime's waitingOnApproval status, or for a shared-backend conversation the shared backend's status read on the observer path, confirms it with the same shared policy and a five-second grace from the first runtime report; a fresh negative status suppresses a stale request; fixture and fake-runtime verified; user-operated native trials passed managed human/automatic, --no-daemon fallback and mixed-provider scenarios on 2026-10-27")),
-        new("Human-wait confirmation without an owning runtime",
-            Yes("the confirming signal is a hook, so no runtime is needed. A manual decline fires no hook (Claude Code 2.1.330 probe), so the wait clears from a bounded read of the end of the transcript: the rejected tool result (toolDenialKind user-rejected) for the wait's tool use, applied through the shared interrupt rule at the time it was recorded; fixture-verified, live trial 6.1 open"),
-            Yes("a direct --no-daemon, remote or otherwise runtime-less Codex session is confirmed from the transcript the hook names: the turn's turn_context records approvals_reviewer, user when a person decides (a held approval) and auto_review when Codex reviews automatically, and the confirmation takes the same stored transition as a runtime status; an automatically reviewed request is suppressed (no alert, no chip) and a request with no transcript evidence stays provisional (the silent 15-second \"possibly waiting for approval\" chip, never confirmed by time). The PermissionRequest payload names no reviewer (Codex 0.171.0 capture); a decline with Esc fires the Interrupt hook, which clears the wait. Probed on 0.171.0 with isolated homes (held, automatic review, decline); other versions and remote sessions are unverified; fixture-verified, live trial 6.1 open")),
-        new("Question-tool approval flows",
-            Yes("AskUserQuestion runs through the approval flow (PermissionRequest without tool_use_id, then permission_prompt about 6.2 s later) in auto and default modes at 2.1.310; both stay confirming evidence for the one question wait, never a permission wait; a question plus an uncorrelated permission makes an unattributed prompt ambiguous and it is never credited to the permission later by elimination (an isolated capture showed the question's own dialog emits that prompt and a following permission dialog is sequential and relies on its own prompt); a prompt cannot confirm a request younger than the documented notification delay (about 6 seconds, floor 5)"),
-            Yes("request_user_input emits PreToolUse and a correlated PostToolUse with no approval hook in Plan mode and in Default mode with default_mode_request_user_input; a Default-mode rejection clears at Stop; the owning runtime's waitingOnUserInput status (probe-verified) is read as confirmation evidence and never gates a question; request_user_input_async is not offered by 0.164.0 (hook shape unverified)")),
-        new("Setup, configuration, diagnostics and tray controls",
-            Yes("setup --clients, --status-line and --desktop; doctor; list; Sessions controls"),
-            Yes("identical commands and controls; reversible config.toml footer fields")),
-        // Candidate 0.1.11 release rows (task 5.3). Nothing below is a proven provider restriction: each gap is unfinished or unverified.
-        new("Explicit native name as an identity title tier",
-            Yes("custom-title records are read as the explicit native title tier and shown in Bell Tower, tab, chip and speech (installed harness native-title-tier check passed with a modeled record shape)"),
-            Open("unfinished open parity gap, not a proven restriction: a Codex name set outside Bell Tower is read only for owned runtimes and a shared backend, so the explicit native-title tier has no read side for other Codex conversations (harness-2.2 native-title-tier reported UNFINISHED, not a pass). Follow-up: Codex native-name provenance")),
-        new("Hook image after an update or a switch",
-            Yes("supported: the hook commands name one stable ingress file, and every update and `bell-tower use` replaces its bytes with the selected version's ingress, so a switch needs no setup rerun and sessions that are already running reach the new ingress from their next hook; doctor reports current, mismatch or per-hash (run setup once). `use` for a version built before the stable path existed leaves the newer ingress in place (doctor mismatch)"),
-            Yes("supported: the same stable path; Codex 0.172.0 keys hook trust on the command text, not on the bytes it runs (probe evidence in the simplify-a-install-and-switching change), so no re-trust follows a switch. The first setup after a release that used per-hash images rewrites the commands once: Codex asks to trust them once, and sessions started before that rerun need a restart")),
-        new("Conversation whose first hook cannot identify the agent process",
-            Yes("supported: a conversation whose first hook, or every hook, cannot identify the Claude Code process keeps one stable placeholder attachment derived from its provider and session (no process, host, terminal or presentation is claimed; doctor and the session diagnostics report it as agent process not yet identified), applies every event and shows its waits; a later hook that identifies the process upgrades the conversation to that process's own attachment, keeping its waits, turn and operations. A Bell Tower-launched Claude Code conversation is not a placeholder: its launch identifier is kept (Claude Code cannot share a backend), so it stays the incomplete managed attachment with its launch name and palette, is recaptured by a later identifying hook, and ends when its verified launch shell exits. A process-less hook after identification is applied to the existing attachment. This resolves ANALYSIS-242 (a fresh random id per hook, pre-existing since 0.1.9). Known limitation, unchanged from 0.1.11: a nested Claude Code agent started inside a Bell Tower Claude Code session, whose first hook cannot find its process, takes the launch's attachment and its later events are ignored. Fixture-verified (PlaceholderBindingTests, PlaceholderAdoptionTests, PlaceholderClassificationTests) and installed-harness verified (the null-process conversation of the five-conversations scenario, required pass)"),
-            Yes("supported: the same placeholder and upgrade rule through the same shared code (no Codex-specific policy): a Bell Tower-launched or plain conversation whose first hook, or every hook, cannot identify the Codex process keeps one stable placeholder attachment (agent process not yet identified) and is upgraded by a later hook that proves a direct process, keeping its waits, turn and operations; a Bell Tower launch is upgraded only after the launch proof and then shows its launch name, change and palette. This resolves the 0.1.11 regression ANALYSIS-265 and the plain Codex variant of ANALYSIS-241; an open conversation affected by 0.1.11 recovers at its next identified hook, with no setup rerun. A conversation bound to a proven shared backend is never upgraded by this rule, and an inherited launch identifier is still never ownership proof without the launch proof. Fixture-verified (PlaceholderBindingTests, PlaceholderAdoptionTests, PlaceholderClassificationTests) and installed-harness verified (the null-process conversation of the five-conversations scenario, required pass)")),
-        new("Release acceptance scope not run in the installed harness",
-            Open("unverified: stable-title and dead-target soak, bridge rename-failure and background-window fixtures, post-0.1.9 behavior in the installed candidate, auto-reviewed and human notification alerts, microphone and idle reminder fakes were descoped by user decision 2026-11-26 (tasks 2.5 to 2.7, 3.1, 3.2); covered by the unit suite and the maintainer's own testing of the installed build, not passed automated evidence"),
-            Open("unverified: the same descoped checks for Codex; covered by the unit suite and the maintainer's own testing, not passed automated evidence")),
-        new("Live checks (tasks 4.1, 4.2, 6.1 to 6.4)",
-            Open("unverified: the maintainer's live checks (foreground activation, resumed identities, real approvals, real microphone, hook captures, the two-session and five-conversation desktop trials) were closed by user decision 2026-11-27 as covered by the maintainer's own manual testing of the installed build: maintainer manual testing, no recorded evidence. Forks are new conversations for both providers, so there is no fork-time identity parity gap"),
-            Open("unverified: the same maintainer manual testing, no recorded evidence. Forks are new conversations, so there is no fork-time identity parity gap")),
-        new("Publisher-signed updates",
-            Open("unfinished: deferred to a later release by the 2026-11-22 decision (verify-signed-releases-and-update-policy); no signing is claimed. Updates are SHA-256-verified (DistributionTests), which is the only trust check"),
-            Open("unfinished: the same deferral; the update path is provider-neutral")),
+        .. Pair("Hook capture and lifecycle events", Supported,
+            "shared capture protocol; setup proves the hook command through Git Bash before changing settings",
+            "shared capture protocol; the generated Windows PowerShell or Cmd form is proven in tested environments"),
+        .. Same("Work evidence from successful edits", Supported, "edit and patch hooks through the shared classifier"),
+        .. Same("Work evidence from literal shell create commands", Supported, "shell hooks through the bounded shell grammar"),
+        Claude("Work evidence from workflow-skill invocation", Supported, "Skill tool hook with a literal change argument"),
+        Codex("Work evidence from workflow-skill invocation", Unverified, $"no dedicated skill hook in {CodexVersion} and no probe of explicit or implicit invocation"),
+        .. Same("History recovery of work (bounded, incremental)", Supported, "tool call and result pairs from fixtures; no live transcript captured"),
+        Claude("History recovery of the native title", Supported, "custom-title record, read from a disposable transcript probe"),
+        Codex("History recovery of the native title", Unverified, $"the title is not persisted in the rollout in {CodexVersion}; read only through a runtime"),
+        Claude("Native chat-name write (managed ownership)", Unfinished, "not implemented; deferred to the sync-native-session-titles change"),
+        Codex("Native chat-name write (managed ownership)", Supported, "owned runtime and shared-backend observer; direct and remote sessions have no access"),
+        Claude("Native-name read, ownership and pause", Unfinished, "no native write, so no ownership or pause state"),
+        Codex("Native-name read, ownership and pause", Supported, "a name set outside Bell Tower pauses writes until Use Bell Tower name"),
+        Codex("Native name and runtime status: Codex owned runtime", Supported, "authenticated loopback runtime Bell Tower started"),
+        Codex("Native name and runtime status: Codex shared backend", Supported, "non-owning observer of the existing backend of the resolved Codex home"),
+        Claude("Native name and runtime status: direct clients", Unverified, "treated as direct; the native title is read, its write is unfinished"),
+        Codex("Native name and runtime status: direct clients", Unverified, "a --no-daemon or remote client exposes no runtime Bell Tower reaches"),
+        Codex("Native name and runtime status: shared conversations not yet reached", Unfinished, "another app-server shape is recognized only with a Codex client as direct parent"),
+        Codex("Native name and runtime status: refused shared threads and backends", Unverified, "fork or delegated threads and an elevated backend are refused"),
+        Codex("Observer read content handling", Supported, "an observer read keeps only the thread id, name and work status flags"),
+        .. Same("Transcript read content handling", Supported, "the history reader keeps only the verified title, work association and call ids"),
+        .. Same("Fork, clear and resume", Supported, "a fork is a new conversation; clear and resume use the shared derived-state reset"),
+        Claude("Presentation: badge, tab title, chip, speech", Supported, "bundled status line badge; tab, chip and speech from the shared record"),
+        Codex("Presentation: badge, tab title, chip, speech", Supported, "native footer thread-name and git-branch fields; tab, chip and speech from the shared record"),
+        .. Same("Checkout resolution and controls", Supported, "user pin, verified hook cwd, work mapping, launch directory; attach, clear, color and reset"),
+        .. Same("Color and reset", Supported, "shared allocation and rename --color or --reset"),
+        .. Same("Terminal navigation: adopted direct sessions (plain claude, codex --no-daemon)", Supported, "window or tab in Windows Terminal, registered terminal in VS Code; live trial open"),
+        .. Same("Title and color: adopted direct sessions (plain claude, codex --no-daemon)", Supported, "behind the tray setting, from the first accepted hook; exit restores the prior title"),
+        Codex("Plain default codex (shared backend): tracking, alerts, name sync and permission status", Supported, "hook tracking, alerts, name sync and waitingOnApproval status as an observer"),
+        Codex("Plain default codex (shared backend): navigation, title and color", Unfinished, "no verified agent process or shell; decided out of scope on 2026-11-13"),
+        .. Same("Human-wait confirmation (permission versus automatic approval)", Supported, "a provisional request is confirmed by the provider's own signal with a five-second grace"),
+        .. Same("Human-wait confirmation without an owning runtime", Supported, "confirmed from the transcript the hook names; live trial open"),
+        .. Same("Question-tool approval flows", Supported, "question waits confirmed by the question tool's own events, never as a permission wait"),
+        .. Same("Hook start of a stopped tray", Supported, "child of the desktop shell, once per interval, no second route; Exit suppresses it for the sign-in"),
+        .. Same("Setup, configuration, diagnostics and tray controls", Supported, "identical commands and controls for both providers"),
+        Claude("Explicit native name as an identity title tier", Supported, "custom-title records are the explicit native title tier"),
+        Codex("Explicit native name as an identity title tier", Unfinished, "a name set outside Bell Tower is read only for owned runtimes and a shared backend"),
+        .. Same("Hook image after an update or a switch", Supported, "hook commands name one stable ingress file that every update and switch replaces"),
+        .. Same("Conversation whose first hook cannot identify the agent process", Supported, "one stable placeholder attachment, upgraded by a later hook that proves the process"),
+        .. Same("Release acceptance scope not run in the installed harness", Unverified, "descoped by user decision 2026-11-26; covered by the unit suite"),
+        .. Same("Live checks (tasks 4.1, 4.2, 6.1 to 6.4)", Unverified, "closed by user decision 2026-11-27 as covered by the maintainer's own testing"),
+        .. Same("Publisher-signed updates", Unfinished, "deferred by the 2026-11-22 decision; updates are SHA-256-verified only"),
     ];
 }

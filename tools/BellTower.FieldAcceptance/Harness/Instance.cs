@@ -203,20 +203,11 @@ public sealed class Instance : IDisposable
 
     // ---- Cleanup -------------------------------------------------------------------------------------------------
 
-    /// <summary>The on-demand tray start task setup registers for this data directory (a per-user Task Scheduler entry, the one effect outside the sandbox).</summary>
-    public string TaskPath => BellTower.Protocol.HookStartTask.TaskPath(Layout.Data);
-
-    public bool TaskExists()
-    {
-        var result = Run(Tools.Schtasks, ["/query", "/tn", TaskPath], record: false, timeoutMilliseconds: 15000);
-        return result.ExitCode == 0;
-    }
-
     private int disposed;
 
     /// <summary>
-    /// Stops this instance's tray, removes its scheduled task and ends any process still running from the sandbox. Never touches anything
-    /// outside it. Safe to call more than once and from the interrupt handlers; each step is isolated so one failure cannot skip the rest.
+    /// Stops this instance's tray and ends any process still running from the sandbox. Never touches anything
+    /// outside it. Safe to call more than once; each step is isolated so one failure cannot skip the rest.
     /// </summary>
     public void Dispose()
     {
@@ -258,13 +249,6 @@ public sealed class Instance : IDisposable
             if (File.Exists(Layout.Launcher))
             {
                 Tower("exit");
-            }
-        });
-        Step(() =>
-        {
-            if (TaskExists())
-            {
-                Run(Tools.Schtasks, ["/delete", "/tn", TaskPath, "/f"], record: false, timeoutMilliseconds: 15000);
             }
         });
         Step(() => LeftoverSweep.KillProcessesUnder(Layout.Root, System.Environment.ProcessId));

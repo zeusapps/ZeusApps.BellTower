@@ -4,18 +4,17 @@ namespace BellTower.FieldAcceptance.Harness;
 /// The few system executables a sandboxed run may use outside its own directories, resolved once to absolute paths.
 /// <see cref="Pwsh"/> is PowerShell 7 at its fixed installation path (null when it is not installed).
 /// </summary>
-public sealed record SystemTools(string GitBash, string WindowsPowerShell, string Schtasks, string Cmd, string? Pwsh = null)
+public sealed record SystemTools(string GitBash, string WindowsPowerShell, string Cmd, string? Pwsh = null)
 {
-    public IReadOnlyCollection<string> All => Pwsh is null ? [GitBash, WindowsPowerShell, Schtasks, Cmd] : [GitBash, WindowsPowerShell, Schtasks, Cmd, Pwsh];
+    public IReadOnlyCollection<string> All => Pwsh is null ? [GitBash, WindowsPowerShell, Cmd] : [GitBash, WindowsPowerShell, Cmd, Pwsh];
 
     public static SystemTools Resolve()
     {
         var system = Environment.SystemDirectory;
         var powershell = Path.Combine(system, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var schtasks = Path.Combine(system, "schtasks.exe");
         var cmd = Path.Combine(system, "cmd.exe");
         var pwsh = CodexShell.FixedPwsh(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
-        return new(ResolveGitBash(), powershell, schtasks, cmd, File.Exists(pwsh) ? pwsh : null);
+        return new(ResolveGitBash(), powershell, cmd, File.Exists(pwsh) ? pwsh : null);
     }
 
     // The same order the product probe uses for Claude's Windows hook runner: the documented override, then Git for Windows, then PATH.

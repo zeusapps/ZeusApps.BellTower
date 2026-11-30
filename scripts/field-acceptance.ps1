@@ -24,7 +24,7 @@ try {
     $active = $null
     if ([System.Threading.Mutex]::TryOpenExisting('Local\BellTower.FieldAcceptance', [ref]$active)) {
         $active.Dispose()
-        [Console]::Error.WriteLine('Another field acceptance run is active on this machine; wait for it to finish (only one run can use the preflight sweep and the production comparison).')
+        [Console]::Error.WriteLine('Another field acceptance run is active on this machine; wait for it to finish (only one run can use the preflight sweep).')
         $global:LASTEXITCODE = 2
         exit 2
     }

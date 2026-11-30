@@ -42,32 +42,4 @@ public sealed class PlaceholderDiagnosticsTests
         Assert.Contains("agent process not yet identified", CaptureHealthReporter.PlaceholderLabel);
         Assert.DoesNotContain("shared", CaptureHealthReporter.PlaceholderLabel);
     }
-
-    [Fact]
-    public void TheCapabilityMatrixStatesTheRepairedBehaviorForBothProvidersAndNoLongerCallsItARegression()
-    {
-        var row = CapabilityMatrix.Rows.Single(item => item.Surface == "Conversation whose first hook cannot identify the agent process");
-        foreach (var provider in new[] { row.Claude, row.Codex })
-        {
-            Assert.Equal(CapabilityMatrix.Supported, provider.Status);
-            Assert.Contains("placeholder", provider.Detail);
-            Assert.Contains("agent process not yet identified", provider.Detail);
-            Assert.DoesNotContain("known 0.1.11 regression", provider.Detail);
-            Assert.DoesNotContain("restart the conversation", provider.Detail, StringComparison.OrdinalIgnoreCase);
-        }
-        Assert.Contains("ANALYSIS-265", row.Codex.Detail);
-        Assert.Contains("ANALYSIS-242", row.Claude.Detail);
-        Assert.Null(row.Proof);
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ZeusApps.BellTower.slnx")))
-        {
-            directory = directory.Parent;
-        }
-        var document = File.ReadAllText(Path.Combine(directory!.FullName, "docs", "compatibility.md"));
-        var line = document.Split('\n').Single(text => text.StartsWith("| Conversation whose first hook cannot identify the agent process |", StringComparison.Ordinal));
-        Assert.Contains("agent process not yet identified", line);
-        Assert.DoesNotContain("known 0.1.11 regression", line);
-        Assert.Contains("supported", line.Split('|')[2]);
-        Assert.Contains("supported", line.Split('|')[3]);
-    }
 }

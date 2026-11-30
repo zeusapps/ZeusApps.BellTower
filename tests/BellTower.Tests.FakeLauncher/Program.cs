@@ -64,11 +64,7 @@ internal static class Program
         {
             return RunJobHost(args);
         }
-        if (args.Length >= 1 && args[0] == "/run")
-        {
-            return SchtasksStandIn(args);
-        }
-        // Exactly the arguments every payload has always accepted: a payload that rejects unknown options still starts (ANALYSIS-4702).
+        // Exactly the arguments every payload accepts.
         var valid = args is ["tray", "--data-dir", _];
         if (!valid)
         {
@@ -92,6 +88,10 @@ internal static class Program
         var record = Path.Combine(folder, Environment.ProcessId + ".txt");
         File.WriteAllLines(record + ".tmp", lines);
         File.Move(record + ".tmp", record);
+        if (!created)
+        {
+            return 0; // Like the real tray: a second tray exits on the tray-instance mutex.
+        }
         var release = Path.Combine(folder, "release");
         var deadline = DateTime.UtcNow.AddSeconds(90);
         while (!File.Exists(release) && DateTime.UtcNow < deadline)
@@ -99,19 +99,6 @@ internal static class Program
             Thread.Sleep(50);
         }
         return 0;
-    }
-
-    // Stands in for schtasks.exe /run: records the call and, per the mode file next to it, exits at once (ok, fail) or only after a while (slow).
-    private static int SchtasksStandIn(string[] args)
-    {
-        var folder = AppContext.BaseDirectory;
-        File.AppendAllText(Path.Combine(folder, "schtasks-calls.txt"), string.Join("|", args) + Environment.NewLine);
-        var mode = File.Exists(Path.Combine(folder, "schtasks-mode.txt")) ? File.ReadAllText(Path.Combine(folder, "schtasks-mode.txt")).Trim() : "ok";
-        if (mode == "slow")
-        {
-            Thread.Sleep(1500);
-        }
-        return mode == "fail" ? 1 : 0;
     }
 
     private static int RunJobHost(string[] args)

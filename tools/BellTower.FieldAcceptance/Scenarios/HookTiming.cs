@@ -3,15 +3,12 @@ namespace BellTower.Tools;
 /// <summary>One timed hook call: its number, the elapsed milliseconds and whether it was accepted.</summary>
 public sealed record TimingSample(int Sample, double Milliseconds, bool Success);
 
-public sealed record SampleDuration(int Sample, double Milliseconds, bool Success);
-
 public sealed record TimingSummary(string Mode, int Samples, int FirstSampleCount, int ParallelSamples, int Parallelism,
     double FirstSampleMilliseconds, double MeanMilliseconds, double MedianMilliseconds, double P95Milliseconds,
-    double P99Milliseconds, double MaximumMilliseconds, int FailedCalls, int OverThreeSeconds, SampleDuration[] Timings);
+    double P99Milliseconds, double MaximumMilliseconds, int FailedCalls, int OverThreeSeconds, TimingSample[] Timings);
 
 /// <summary>
-/// The hook timing sampling plan and statistics shared by <c>tools/BellTower.Ingress.Bench</c> and the field acceptance harness
-/// (compiled into both, so there is one implementation): one serial first sample, then concurrent batches of the parallelism size
+/// The hook timing sampling plan and statistics of the field acceptance harness: one serial first sample, then concurrent batches of the parallelism size
 /// whose legs alternate, and the percentile rule (nearest rank, <c>ceil(q * n) - 1</c>).
 /// </summary>
 public static class HookTiming
@@ -20,10 +17,7 @@ public static class HookTiming
     public static IReadOnlyList<int[]> Batches(int parallelSamples, int parallelism) =>
         [.. Enumerable.Range(0, parallelSamples / parallelism).Select(batch => Enumerable.Range(1 + batch * parallelism, parallelism).ToArray())];
 
-    /// <summary>True when the baseline leg goes first in this batch. The legs alternate so long-term machine drift cannot favor one of them.</summary>
-    public static bool BaselineFirst(int batch, int legOffset) => (batch + legOffset) % 2 == 0;
-
-    /// <summary>The legs of one batch in rotated order, so with more than two legs each leg also takes every position over the run (the three-leg form of <see cref="BaselineFirst"/>).</summary>
+    /// <summary>The legs of one batch in rotated order, so with more than two legs each leg also takes every position over the run.</summary>
     public static IReadOnlyList<T> Rotate<T>(IReadOnlyList<T> legs, int batch, int legOffset)
     {
         var start = (batch + legOffset) % legs.Count;
@@ -51,6 +45,6 @@ public static class HookTiming
             ordered[^1],
             measured.Count(item => !item.Success),
             measured.Count(item => item.Milliseconds >= 3000),
-            measured.Select(item => new SampleDuration(item.Sample, item.Milliseconds, item.Success)).ToArray());
+            measured);
     }
 }

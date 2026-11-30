@@ -4,8 +4,8 @@ namespace BellTower.Setup;
 
 public sealed class IntegrationSetup(DataPaths paths, string executable, string? userHome = null)
 {
-    /// <summary>A seam for a test to replace the task removal with one that fails; null uses the real Task Scheduler.</summary>
-    internal Func<string, SetupAction>? RemoveTaskAction { get; init; }
+    /// <summary>A seam for a test to run another executable in place of PowerShell for the leftover task removal; null uses PowerShell and the real Task Scheduler.</summary>
+    internal string? RemoveTaskExecutable { get; init; }
 
     /// <summary>A seam for a test to name the ingress its hooks run without a package; nothing is provisioned or verified.</summary>
     internal string? HookIngress { get; init; }
@@ -70,11 +70,6 @@ public sealed class IntegrationSetup(DataPaths paths, string executable, string?
         if (ingress is not null)
         {
             notes.Add("Provision verified immutable ingress: " + ingress.Target);
-            if (ingress.Launcher is not null)
-            {
-                notes.Add("Register the on-demand per-user tray start task " + BellTower.Protocol.HookStartTask.TaskPath(paths.Root) +
-                    " (no trigger, limited interactive principal, one instance). It never runs by itself: only a hook whose start from the user's shell failed runs it, and removing the last hook deletes it.");
-            }
             if (ingress.CodexShell is { } codexShell)
             {
                 notes.Add("Codex hook shell selected by isolated native probe: " + codexShell + ". Apply re-verifies this exact shell and target before writing settings.");
@@ -146,23 +141,12 @@ public sealed class IntegrationSetup(DataPaths paths, string executable, string?
                 !(desktopBridgeRequested || nativeBridgeRequested), actions, notes);
         }
 
-        if (remove && !removeProject && ownership.Handlers.Count == 0)
+        if (!removeProject && (remove ? ownership.Handlers.Count == 0 : hooks) &&
+            HookStartTaskSetup.RemoveLeftover(paths.Root, RemoveTaskExecutable) is { } leftover)
         {
-            var state = BellTower.Protocol.HookStartTask.RecordState(paths.Root);
-            if (state == "valid")
-            {
-                // The task goes first and its record is deleted only after that succeeded, so a failed removal can be retried.
-                var recordedTask = BellTower.Protocol.HookStartTask.Recorded(paths.Root)!;
-                actions.Add(RemoveTaskAction?.Invoke(recordedTask) ?? HookStartTaskSetup.RemoveAction(recordedTask, paths.Root));
-                notes.Add("Remove the on-demand tray start task " + recordedTask + ".");
-            }
-            else if (state == "invalid")
-            {
-                // A record that is not a Bell Tower task path never names a task to remove; only the record itself goes.
-                var record = BellTower.Protocol.HookStartTask.RecordPath(paths.Root);
-                changes.Add(new(record, File.ReadAllText(record), null));
-                notes.Add("Ignored the tray start task record because it is not a Bell Tower task path; the record was removed and no task was touched.");
-            }
+            // The task goes first and its record is deleted only after that succeeded, so a failed removal can be retried.
+            actions.Add(leftover);
+            notes.Add("Remove the tray start task left by an earlier version.");
         }
 
         var manifestBefore = File.Exists(ManifestPath) ? File.ReadAllText(ManifestPath) : null;

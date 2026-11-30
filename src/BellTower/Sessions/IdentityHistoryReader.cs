@@ -18,15 +18,6 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
     public const int ResultLimit = 64;
     public const int CheckpointBytes = 64 * 1024;
 
-    // Honest adapter status for diagnostics. Nothing here is a provider restriction.
-    public const string Capabilities =
-        "claude: verified custom-title record and tool_use/tool_result pairs (Claude 2.1.306 envelope fixture, Messages API content blocks); " +
-        "codex: verified response_item function_call(exec_command)/function_call_output with 'Process exited with code N' header (openai/codex primary sources; no live capture yet); " +
-        "codex: verified custom_tool_call(apply_patch)/custom_tool_call_output with the 'Exit code: 0 ... Success. Updated the following files:' result (openai/codex rust-v0.164.0 sources and tests; no live capture yet); " +
-        "codex native title in history: not persisted in rollouts at 0.164.0 (kept in session_index.jsonl, an internal file), so it is read only through the thread name service for managed runtimes, unverified for unmanaged sessions; " +
-        "codex shell tools other than exec_command: not registered at 0.164.0, unverified for other versions; " +
-        "codex hooks: PostToolUse fires only for a successful tool result at 0.164.0 (core/src/tools/registry.rs success gate), so a failed apply_patch produces no live hook evidence";
-
     private sealed record Harvest(List<(long Offset, string Title)> Titles, List<HistoryWork> Calls, List<HistoryResult> Results);
 
     private sealed record Window(List<(long Offset, byte[] Bytes)> Lines, long NextBack, long NextForward);

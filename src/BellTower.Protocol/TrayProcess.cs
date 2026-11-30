@@ -13,12 +13,7 @@ internal static class TrayProcess
     private const uint TokenDuplicate = 0x0002;
     private const uint TokenImpersonate = 0x0004;
     private const int TokenStatistics = 10;
-    private const int TokenElevationType = 18;
-    private const int TokenLinkedToken = 19;
     private const int TokenElevation = 20;
-    private const int TokenTypePrimary = 1;
-    private const int SecurityImpersonation = 2;
-    private const uint TokenAssignPrimary = 0x0001;
     private const uint CreateNewProcessGroup = 0x00000200;
     private const uint CreateUnicodeEnvironment = 0x00000400;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
@@ -26,9 +21,6 @@ internal static class TrayProcess
     private const uint CreateSuspended = 0x00000004;
     private const uint CreateNoWindow = 0x08000000;
     private const uint StartfUseShowWindow = 0x00000001;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct LinkedToken { public IntPtr Token; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct StartupInfo
@@ -109,6 +101,7 @@ internal static class TrayProcess
     [DllImport("secur32.dll")]
     private static extern uint LsaFreeReturnBuffer(IntPtr buffer);
 
+    /// <summary>The current process token's logon session id and that session's logon time (no linked-token lookup).</summary>
     public static string? SignInToken()
     {
         if (!OperatingSystem.IsWindows() || IntPtr.Size != 8)
@@ -116,55 +109,18 @@ internal static class TrayProcess
             return null;
         }
         var token = IntPtr.Zero;
-        var linked = IntPtr.Zero;
         try
         {
-            if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out token))
-            {
-                return null;
-            }
-            var elevationType = ReadTokenElevationType(token);
-            var tokenElevated = ReadTokenIsElevated(token);
-            if (elevationType is null || tokenElevated is null)
-            {
-                return null;
-            }
-            var currentIdentity = TokenIdentity(token);
-            if (currentIdentity is null)
-            {
-                return null;
-            }
-
-            string? linkedIdentity = null;
-            if (elevationType == 2 && tokenElevated == true)
-            {
-                if (!TryGetLinkedToken(token, out linked) || linked == IntPtr.Zero || ReadTokenElevationType(linked) != 3 ||
-                    ReadTokenIsElevated(linked) != false || (linkedIdentity = TokenIdentity(linked)) is null)
-                {
-                    return null;
-                }
-            }
-            return SelectSignInIdentity(elevationType.Value, tokenElevated.Value, currentIdentity, linkedIdentity);
+            return OpenProcessToken(GetCurrentProcess(), TokenQuery, out token) ? TokenIdentity(token) : null;
         }
         finally
         {
-            if (linked != IntPtr.Zero)
-            {
-                CloseHandle(linked);
-            }
             if (token != IntPtr.Zero)
             {
                 CloseHandle(token);
             }
         }
     }
-
-    internal static string? SelectSignInIdentity(int? elevationType, bool? elevated, string currentIdentity, string? linkedIdentity) => (elevationType, elevated) switch
-    {
-        (1, false) or (1, true) or (3, false) => currentIdentity,
-        (2, true) => linkedIdentity,
-        _ => null
-    };
 
     private static string? TokenIdentity(IntPtr token)
     {
@@ -223,7 +179,6 @@ internal static class TrayProcess
         var command = IntPtr.Zero;
         var attributes = IntPtr.Zero;
         var parentValue = IntPtr.Zero;
-        var marked = IntPtr.Zero;
         try
         {
             if (shell.Problem is not null)
@@ -244,7 +199,6 @@ internal static class TrayProcess
                 return (HookStartOutcome.Failed, "environment-block:" + Marshal.GetLastPInvokeError());
             }
             var line = Quote(launcher) + " tray --data-dir " + Quote(root);
-            marked = WithVariable(environment, HookTrayStart.HookStartVariable, "1");
             command = Marshal.StringToHGlobalUni(line);
             var directory = Path.GetDirectoryName(launcher)!;
 
@@ -268,7 +222,7 @@ internal static class TrayProcess
             info.Startup.ShowWindow = 0;
             info.Startup.Size = (uint)Marshal.SizeOf<StartupInfoEx>();
             var flags = CreateNewProcessGroup | CreateUnicodeEnvironment | CreateNoWindow | ExtendedStartupInfoPresent | CreateSuspended;
-            if (!CreateProcessExW(launcher, command, IntPtr.Zero, IntPtr.Zero, false, flags, marked, directory, ref info, out var process))
+            if (!CreateProcessExW(launcher, command, IntPtr.Zero, IntPtr.Zero, false, flags, environment, directory, ref info, out var process))
             {
                 return (HookStartOutcome.Failed, "create-process:" + Marshal.GetLastPInvokeError());
             }
@@ -323,10 +277,6 @@ internal static class TrayProcess
             {
                 Marshal.FreeHGlobal(command);
             }
-            if (marked != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(marked);
-            }
             if (environment != IntPtr.Zero)
             {
                 DestroyEnvironmentBlock(environment);
@@ -339,32 +289,6 @@ internal static class TrayProcess
         }
     }
 
-    /// <summary>
-    /// A copy of an environment block with one variable added, sorted the way Windows requires (case-insensitive by name) and ended by two
-    /// terminators. The caller frees the copy with <see cref="Marshal.FreeHGlobal"/>.
-    /// </summary>
-    internal static IntPtr WithVariable(IntPtr block, string name, string value)
-    {
-        var entries = new List<string>();
-        for (var offset = 0; ;)
-        {
-            var entry = Marshal.PtrToStringUni(block + offset * sizeof(char)) ?? "";
-            if (entry.Length == 0)
-            {
-                break;
-            }
-            offset += entry.Length + 1;
-            if (!entry.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
-            {
-                entries.Add(entry);
-            }
-        }
-        entries.Add(name + "=" + value);
-        entries.Sort((left, right) => string.Compare(left[..Math.Max(1, left.IndexOf('=', 1))], right[..Math.Max(1, right.IndexOf('=', 1))], StringComparison.OrdinalIgnoreCase));
-        var text = string.Concat(entries.Select(entry => entry + "\0")) + "\0";
-        return Marshal.StringToHGlobalUni(text);
-    }
-
     private static (HookStartOutcome Outcome, string Detail) StopSuspended(ProcessInformation process, string reason)
     {
         if (!TerminateProcess(process.Process, 1))
@@ -372,19 +296,6 @@ internal static class TrayProcess
             return (HookStartOutcome.Failed, reason + ";terminate:" + Marshal.GetLastPInvokeError());
         }
         return (HookStartOutcome.Failed, reason);
-    }
-
-    private static int? ReadTokenElevationType(IntPtr token)
-    {
-        var buffer = Marshal.AllocHGlobal(sizeof(int));
-        try
-        {
-            return GetTokenInformation(token, TokenElevationType, buffer, sizeof(int), out _) ? Marshal.ReadInt32(buffer) : null;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
     }
 
     private static bool? ReadTokenIsElevated(IntPtr token)
@@ -397,25 +308,6 @@ internal static class TrayProcess
                 return null;
             }
             return Marshal.ReadInt32(buffer) != 0;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    private static bool TryGetLinkedToken(IntPtr token, out IntPtr linked)
-    {
-        var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<LinkedToken>());
-        try
-        {
-            if (!GetTokenInformation(token, TokenLinkedToken, buffer, (uint)Marshal.SizeOf<LinkedToken>(), out _))
-            {
-                linked = IntPtr.Zero;
-                return false;
-            }
-            linked = Marshal.PtrToStructure<LinkedToken>(buffer).Token;
-            return linked != IntPtr.Zero;
         }
         finally
         {

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using BellTower.FieldAcceptance.Evidence;
-using BellTower.FieldAcceptance.Isolation;
 using Xunit;
 
 namespace BellTower.Tests.FieldAcceptance;
@@ -11,7 +10,7 @@ public sealed class RunReportTests
     {
         var report = new RunReport { Command = "scripts/field-acceptance.ps1 -Scenario demo" };
         report.Candidate = new("fixture-version candidate", "0.1.11", "bell-tower-0.1.11-win-x64.zip", "bb", "scripts/package.ps1 -FixtureVersion 0.1.11");
-        report.Isolation = new([], [], [], [@"C:\Users\someone\.claude"], [new SnapshotChange("file", @"C:\Users\someone\.claude\settings.json", "length changed", true)], isolationPassed, "note");
+        report.Isolation = new([], [], [], [@"C:\Users\someone\.claude"], isolationPassed, "note");
         report.Checks.Add(new("demo", "one", ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "accepted 7 of 7"));
         report.Checks.Add(new("demo", "two", ProviderNames.Codex, EvidenceLabel.InstalledHarness, true, "a | pipe\nline"));
         report.Checks.Add(new("demo", "three", ProviderNames.Mixed, EvidenceLabel.Fixture, true, "mixed"));

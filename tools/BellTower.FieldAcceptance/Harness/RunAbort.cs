@@ -5,8 +5,7 @@ public sealed class RunInterruptedException(string reason) : Exception(reason);
 
 /// <summary>
 /// The run-wide stop request. Interrupt handlers only call <see cref="Request"/> (and end in-flight sandbox children); every place that
-/// starts new work calls <see cref="ThrowIfRequested"/>, so the one main thread unwinds through its own cleanup, production comparison and
-/// result file instead of racing a second thread that does the same.
+/// starts new work calls <see cref="ThrowIfRequested"/>, so the one main thread unwinds through its own cleanup and result file.
 /// </summary>
 public sealed class RunAbort
 {

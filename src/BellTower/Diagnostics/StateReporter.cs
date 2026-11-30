@@ -43,7 +43,7 @@ public sealed class StateReporter(DataPaths paths, TimeProvider? time = null)
                 Bytes = bytes
             },
             Sessions = sessions ?? "unavailable (no readable state file)",
-            Retention = $"an ended session is compacted after {(int)StateStore.SettleInterval.TotalMinutes} minutes, at most {StateStore.MaxEndedSessions} ended sessions are kept (oldest removed first) with the {(int)StateStore.EndedRetention.TotalDays}-day limit; live sessions are never removed",
+            Retention = $"ended sessions are compacted after {(int)StateStore.SettleInterval.TotalMinutes} minutes; at most {StateStore.MaxEndedSessions} ended sessions are kept for {(int)StateStore.EndedRetention.TotalDays} days",
             Refresh = record is null
                 ? (object)"no refresh failure recorded (no refresh-health.json)"
                 : new

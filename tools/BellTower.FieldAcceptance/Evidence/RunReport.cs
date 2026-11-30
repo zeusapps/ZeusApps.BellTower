@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using BellTower.FieldAcceptance.Isolation;
 
 namespace BellTower.FieldAcceptance.Evidence;
 
@@ -9,7 +8,7 @@ public sealed record CandidateProvenance(string Label, string Version, string Ar
 
 public sealed record IsolationReport(
     IReadOnlyList<string> LayoutViolations, IReadOnlyList<string> EnvironmentViolations, IReadOnlyList<string> RemovedPathEntries,
-    IReadOnlyList<string> ProductionLocations, IReadOnlyList<SnapshotChange> ProductionChanges, bool Passed, string Note, IReadOnlyList<string>? PreflightRemovals = null);
+    IReadOnlyList<string> ProductionLocations, bool Passed, string Note, IReadOnlyList<string>? PreflightRemovals = null);
 
 public sealed class RunReport
 {
@@ -84,16 +83,12 @@ public sealed class RunReport
         text.AppendLine();
         if (Isolation is { } isolation)
         {
-            text.AppendLine("- Result: **" + (isolation.Passed ? "no production change observed" : "FAILED") + "**. " + isolation.Note);
+            text.AppendLine("- Result: **" + (isolation.Passed ? "no isolation violation observed" : "FAILED") + "**. " + isolation.Note);
             text.AppendLine("- Guarded locations: " + string.Join("; ", isolation.ProductionLocations.Select(location => "`" + location + "`")));
             text.AppendLine("- Layout violations: " + (isolation.LayoutViolations.Count == 0 ? "none" : string.Join("; ", isolation.LayoutViolations)));
             text.AppendLine("- Environment violations: " + (isolation.EnvironmentViolations.Count == 0 ? "none" : string.Join("; ", isolation.EnvironmentViolations)));
             text.AppendLine("- PATH entries removed from child environments: " + isolation.RemovedPathEntries.Count);
             text.AppendLine("- Preflight sweep of harness-owned leftovers from earlier interrupted runs: " + (isolation.PreflightRemovals is { Count: > 0 } removals ? string.Join("; ", removals) : "none found"));
-            foreach (var change in isolation.ProductionChanges)
-            {
-                text.AppendLine("- " + (change.Gating ? "CHANGED" : "info") + " " + change.Kind + ": `" + change.Subject + "` " + change.Detail);
-            }
         }
         else
         {

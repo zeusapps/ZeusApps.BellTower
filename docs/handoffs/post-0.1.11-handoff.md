@@ -86,7 +86,7 @@ These carry forward without action unless a change needs them. Don't count them 
 These live in `docs/follow-ups.md` under `bound-ended-session-state`, `recover-unready-dev-operation`, `adopt-native-sessions-from-hooks`, `distinct-session-colors` and `fix-null-process-hook-identity`. Delete an entry when F removes the code it concerns (`bound-ended-session-state` in change B, `recover-unready-dev-operation` in change A). Otherwise reconsider each one only when a change touches that code.
 
 
-### F. Simplification of the whole codebase (next)
+### F. Simplification of the whole codebase (done; D awaits its review and archive)
 
 The user asked for this on 2026-11-27. The inventory was made and discussed in an explore session on 2026-11-28, and every decision below is the user's. It is a quality change, not a bug hunt: no behavior the user relies on changes. Every removal keeps Claude Code and Codex matched.
 
@@ -209,14 +209,14 @@ Sizes are approximate.
 
 **Area 7. Leftovers.**
 
-- 7.1 ANALYSIS-005:
+- 7.1 ANALYSIS-005 (done in D; `LossPredicates.FreshIdLoss` was already gone before D):
   - `LossPredicates.FreshIdLoss` and `ProviderModel.UnclassifiedStartupFailsClosed`, used only by their own tests;
   - the unused `bool` returned by `IdentityStore.ApplyLaunchAtUpgrade`;
   - the repeated check in `NativeAdoption.AsPlaceholder`.
-- 7.2 ANALYSIS-006: reuse `IdentityPath`.
-- 7.3 Doctor reports short facts (`supported`, `unverified` or `restricted`, with a reason). The evidence text lives only in `docs/compatibility.md`. This affects `CapabilityMatrix`, `IdentityHistoryReader.Capabilities`, the paragraphs in `DiagnosticsReporter`, and the tests that pin that text.
-- 7.4 Delete `docs/handoffs/next-release-plan.md`, `docs/handoffs/claude-field-reports-0.1.8.md` and the 0.1.8 history in `docs/distribution-validation.md`.
-- 7.5 Delete the `docs/follow-ups.md` entries for removed code as each change lands.
+- 7.2 ANALYSIS-006: reuse `IdentityPath` (done in D).
+- 7.3 (done in D) Doctor reports short facts (`supported`, `unverified` or `restricted`, with a reason). The evidence text lives only in `docs/compatibility.md`. This affects `CapabilityMatrix`, `IdentityHistoryReader.Capabilities`, the paragraphs in `DiagnosticsReporter`, and the tests that pin that text.
+- 7.4 (done in D) Delete `docs/handoffs/next-release-plan.md`, `docs/handoffs/claude-field-reports-0.1.8.md` and the 0.1.8 history in `docs/distribution-validation.md`.
+- 7.5 (done in D) Delete the `docs/follow-ups.md` entries for removed code as each change lands.
 
 **Tests.** The user does not want redundant tests: they cost a lot of time and tokens in the last release. Each change applies the test rules in `project-facts.md` to its area. It deletes the tests of removed code, then merges the remaining tests into one test per behavior, with provider theories. The target is test code about the size of product code. That's a guide, not a quota.
 
@@ -230,7 +230,7 @@ All four are proposed (2026-11-28) with proposal, specs, design and tasks, and e
 | A | `simplify-a-install-and-switching` | Area 1, the stable ingress path (5.5, with the Codex trust probe as task 1.1), the CI smoke, the removal of the harness upgrade and rollback scenarios, and the `install-dev-build` skill. |
 | B | `simplify-b-compatibility-layers` | Areas 3 and 4, plus 5.1 and 5.4. A closer look changed one thing: the compaction of settled ended sessions stays, because it is what keeps the state small; only the byte budget goes. |
 | C | `simplify-c-session-identity` | Area 2. |
-| D | `simplify-d-hook-start-and-doctor` | 5.6, Area 7, `Ingress.Bench`, `ProductionSnapshot` and the run control. 5.2 (`ProviderHookProbe`) is out of scope: the `standalone-setup` spec requires setup to verify each hook through the provider's real shell. |
+| D | `simplify-d-hook-start-and-doctor` | 5.6, Area 7, `Ingress.Bench`, `ProductionSnapshot` and the run control. 5.2 (`ProviderHookProbe`) is out of scope: the `standalone-setup` spec requires setup to verify each hook through the provider's real shell. **Done** (implemented 2026-11-30; the review and archive follow). |
 
 Apply them in order with `/opsx:apply <change>`.
 

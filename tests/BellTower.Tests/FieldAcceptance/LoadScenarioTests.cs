@@ -41,9 +41,6 @@ public sealed class LoadScenarioTests
         Assert.Equal(15, batches.Count);
         Assert.Equal(Enumerable.Range(1, 120), batches.SelectMany(batch => batch));
         Assert.All(batches, batch => Assert.Equal(8, batch.Select(number => number % 8).Distinct().Count()));
-        Assert.True(HookTiming.BaselineFirst(0, 0));
-        Assert.False(HookTiming.BaselineFirst(1, 0));
-        Assert.False(HookTiming.BaselineFirst(0, 1));
     }
 
     [Fact]

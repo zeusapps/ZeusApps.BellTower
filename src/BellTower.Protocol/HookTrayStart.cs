@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using BellTower.IO;
 
 namespace BellTower.Protocol;
@@ -24,40 +23,17 @@ public static class HookTrayStart
 {
     public const string TrayArea = "tray-instance";
     public const string LauncherName = "bell-tower.exe";
-    /// <summary>
-    /// The marker a hook puts in the environment of the tray it starts, so the tray checks its own job. It is an environment variable
-    /// and not an argument: a tray from before this contract ignores it, so a rollback or switch to an older payload still starts. The
-    /// tray removes it from its own environment at once, so nothing it launches inherits it.
-    /// </summary>
-    public const string HookStartVariable = "BELLTOWER_HOOK_START";
-
-    public static string JobRefusalRecord(string root) => Path.Combine(StateDirectory(root), "tray-job.txt");
-
-    /// <summary>The time a hook-started tray refused its job, or null. Cleared when a tray takes the instance mutex.</summary>
-    public static DateTimeOffset? JobRefusalAt(string root) => ReadRecord(JobRefusalRecord(root))?.Split('\t') is { Length: 2 } parts &&
-        DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
-
-    public static void ClearJobRefusal(string root)
-    {
-        try
-        {
-            File.Delete(JobRefusalRecord(root));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) { }
-    }
     // Long enough that a slow tray start (it consumes the queue only after it shows) is not retried by every hook of a busy
     // session, short enough that a start that failed is retried within a minute of the next hook.
     public static readonly TimeSpan AttemptInterval = TimeSpan.FromSeconds(30);
     // The update marker is honored for as long as the update transaction itself honors it (UpdateTransaction.RestartPending).
     private static readonly TimeSpan UpdateWindow = TimeSpan.FromMinutes(10);
     private const int RecordLimit = 2048;
-    private static readonly TimeSpan RefusalBinding = TimeSpan.FromMinutes(10);
 
     public static string StateDirectory(string root) => Path.Combine(root, "hook-start");
     public static string LauncherRecord(string root) => Path.Combine(StateDirectory(root), "launcher.txt");
     public static string UserStopRecord(string root) => Path.Combine(StateDirectory(root), "user-stop.txt");
     public static string LastAttemptRecord(string root) => Path.Combine(StateDirectory(root), "last-attempt.txt");
-    private static string AttemptRecord(string root, long bucket) => Path.Combine(StateDirectory(root), "attempt-" + bucket.ToString(CultureInfo.InvariantCulture) + ".lock");
 
     /// <summary>The one named-object computation for a data directory, shared by the tray, the CLI and this ingress.</summary>
     public static string MutexName(string root, string area) =>
@@ -92,11 +68,10 @@ public static class HookTrayStart
         return shell.Problem;
     }
 
-    public static HookStartOutcome TryStart(string root, DateTimeOffset? at = null) => TryStart(root, at, null, null);
+    public static HookStartOutcome TryStart(string root) => TryStart(root, null, null);
 
-    /// <summary>The routes are injectable only so a test can prove the fallback is chosen solely when the shell start fails.</summary>
-    internal static HookStartOutcome TryStart(string root, DateTimeOffset? at, Func<string, string, (HookStartOutcome Outcome, string Detail)>? shellStart,
-        Func<string, (HookStartOutcome Outcome, string Detail)>? taskStart)
+    /// <summary>The start is injectable only so a test can supply a failing or recording shell start and a clock.</summary>
+    internal static HookStartOutcome TryStart(string root, DateTimeOffset? at, Func<string, string, (HookStartOutcome Outcome, string Detail)>? shellStart)
     {
         try
         {
@@ -123,22 +98,8 @@ public static class HookTrayStart
             {
                 return HookStartOutcome.Throttled;
             }
-            // A tray started by an earlier hook that refused its job (after the last attempt) is not retried through the shell: the next
-            // start goes to the recorded task, or fails with a stated reason, so a false trigger cannot keep the tray down.
-            // The refusal binds until a tray takes the instance (which clears it) or, for a stale record nobody cleared, for ten minutes.
-            var refused = JobRefusalAt(root) is { } refusedAt && (LastAttempt(root) is not { } previousAttempt || refusedAt >= previousAttempt.At || now - refusedAt < RefusalBinding);
-            var (outcome, detail) = refused ? (HookStartOutcome.Failed, "shell-route-refused") : (shellStart ?? TrayProcess.Start)(launcher, root);
-            // Only a failed shell start falls back, and only to the task setup recorded; a started tray never takes a second route.
-            if (outcome == HookStartOutcome.Failed && HookStartTask.Recorded(root) is not null)
-            {
-                var (taskOutcome, taskDetail) = (taskStart ?? HookStartTask.Run)(root);
-                (outcome, detail) = taskOutcome == HookStartOutcome.Started ? (taskOutcome, taskDetail) : (HookStartOutcome.Failed, detail + ";" + taskDetail);
-            }
-            try
-            {
-                WriteRecord(LastAttemptRecord(root), now.ToString("O", CultureInfo.InvariantCulture) + "\t" + outcome + "\t" + detail);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            var (outcome, detail) = (shellStart ?? TrayProcess.Start)(launcher, root);
+            RecordAttempt(root, now, outcome.ToString(), detail);
             return outcome;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -180,8 +141,8 @@ public static class HookTrayStart
         return reason.Length == 0 ? recorded : null;
     }
 
-    /// <summary>Null when the path is an absolute local path to an existing regular file named bell-tower.exe with no reparse point on the way.</summary>
-    public static string? LauncherProblem(string path)
+    /// <summary>Null when the path is an absolute local path to an existing regular file named bell-tower.exe.</summary>
+    internal static string? LauncherProblem(string path)
     {
         try
         {
@@ -198,13 +159,6 @@ public static class HookTrayStart
             if ((attributes & (FileAttributes.Directory | FileAttributes.Device)) != 0)
             {
                 return "recorded path is not a regular file";
-            }
-            for (var current = path; current is not null; current = Path.GetDirectoryName(current))
-            {
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                {
-                    return "recorded path crosses a reparse point";
-                }
             }
             return null;
         }
@@ -260,56 +214,32 @@ public static class HookTrayStart
         }
     }
 
-    // ---- Burst control -------------------------------------------------------------------------------------------------
+    // ---- Attempt record ------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// At most one attempt per fixed interval: the winner of an exclusive create of the interval's record. A hook also yields
-    /// when the previous interval's record is younger than the interval, so a burst across a boundary does not start twice.
-    /// The tray-instance mutex still guarantees one tray.
+    /// At most one attempt per interval: a hook proceeds when the last attempt is missing or older than the interval, and records
+    /// the attempt before it starts. Two hooks racing can both start a process; the tray-instance mutex keeps one tray.
     /// </summary>
-    public static bool TryClaimAttempt(string root, DateTimeOffset now)
+    private static bool TryClaimAttempt(string root, DateTimeOffset now)
+    {
+        if (LastAttempt(root) is { } previous && now - previous.At < AttemptInterval)
+        {
+            return false;
+        }
+        return RecordAttempt(root, now, "Claimed", "");
+    }
+
+    private static bool RecordAttempt(string root, DateTimeOffset at, string outcome, string detail)
     {
         try
         {
-            Directory.CreateDirectory(StateDirectory(root));
-            var bucket = now.UtcTicks / AttemptInterval.Ticks;
-            if (ReadRecord(AttemptRecord(root, bucket - 1)) is { } earlier && long.TryParse(earlier, NumberStyles.None, CultureInfo.InvariantCulture, out var at) &&
-                now.UtcTicks - at < AttemptInterval.Ticks)
-            {
-                return false;
-            }
-            try
-            {
-                using var stream = new FileStream(AttemptRecord(root, bucket), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                stream.Write(Encoding.ASCII.GetBytes(now.UtcTicks.ToString(CultureInfo.InvariantCulture)));
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-            Prune(root, bucket);
+            WriteRecord(LastAttemptRecord(root), at.ToString("O", CultureInfo.InvariantCulture) + "\t" + outcome + "\t" + detail);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return false;
         }
-    }
-
-    private static void Prune(string root, long bucket)
-    {
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(StateDirectory(root), "attempt-*.lock").Take(64))
-            {
-                var name = Path.GetFileNameWithoutExtension(file)["attempt-".Length..];
-                if (long.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number < bucket - 1)
-                {
-                    File.Delete(file);
-                }
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     // ---- Diagnostics ----------------------------------------------------------------------------------------------------

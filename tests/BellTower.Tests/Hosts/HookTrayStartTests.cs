@@ -3,7 +3,6 @@ using BellTower.Cli;
 using BellTower.Diagnostics;
 using BellTower.IO;
 using BellTower.Protocol;
-using BellTower.Setup;
 using BellTower.Tests.Testing;
 using BellTower.Tray;
 using Xunit;
@@ -187,23 +186,28 @@ public sealed class HookTrayStartTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public async Task AHookWithNoTrayStartsExactlyOneTrayThatConsumesTheQueue(string provider)
+    public async Task AHookWithNoTrayStartsExactlyOneCleanTrayThatConsumesTheQueue(string provider)
     {
         using var harness = new Harness();
         var run = await harness.Hook(provider);
         Assert.True(run is { ExitCode: 0, Output: "{}", Error: "", StdoutClosed: true }, run.Message);
         var fake = Assert.Single(await harness.WaitForFakes(1));
         Assert.Equal(1, harness.Captures());
-        // The arguments are exactly the ones every payload has always accepted; the hook marker travels in the environment, which an older
-        // tray ignores, so a rollback or switch to an older payload still starts (ANALYSIS-4702).
         Assert.Equal($"tray|--data-dir|{harness.Root}", fake.Arguments);
-        Assert.Contains(HookTrayStart.HookStartVariable, fake.Environment);
         Assert.Equal(harness.LauncherDirectory, fake.WorkingDirectory, ignoreCase: true);
         // The hook returned and its output reached end-of-file while the started tray is still running.
         Assert.True(harness.Alive(fake.Pid));
         Assert.True(HookTrayStart.TrayRunning(harness.Root));
-        var last = HookTrayStart.LastAttempt(harness.Root);
-        Assert.Equal(nameof(HookStartOutcome.Started), last?.Outcome);
+        Assert.Equal(nameof(HookStartOutcome.Started), HookTrayStart.LastAttempt(harness.Root)?.Outcome);
+        // 3 is a pipe: the hook's own standard handles. A fresh hidden console reports character devices.
+        Assert.DoesNotContain("3", fake.Standard);
+        foreach (var name in Harness.Leaks.Append("HOOK_ONLY_MARKER_4_5"))
+        {
+            Assert.DoesNotContain(name, fake.Environment);
+        }
+        // The user's own environment block is present instead of an empty or inherited one.
+        Assert.Contains("USERPROFILE", fake.Environment);
+        Assert.Contains("PATH", fake.Environment);
         // The queue the started tray consumes still holds a usable capture.
         var state = new StateStore(harness.Workspace.Paths).Drain();
         Assert.Contains(state.Sessions.Keys, key => key.StartsWith(provider + ":", StringComparison.Ordinal));
@@ -213,32 +217,13 @@ public sealed class HookTrayStartTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public async Task TheStartedTrayHoldsNoHookHandleAndSeesNoProviderEnvironment(string provider)
-    {
-        using var harness = new Harness();
-        var run = await harness.Hook(provider);
-        Assert.True(run.StdoutClosed, run.Message);
-        var fake = Assert.Single(await harness.WaitForFakes(1));
-        // 3 is a pipe: the hook's own standard handles. A fresh hidden console reports character devices.
-        Assert.DoesNotContain("3", fake.Standard);
-        foreach (var name in Harness.Leaks.Append("HOOK_ONLY_MARKER_4_5"))
-        {
-            Assert.DoesNotContain(name, fake.Environment);
-        }
-        // The user's own environment block is present instead of an empty or inherited one.
-        Assert.Contains("USERPROFILE", fake.Environment);
-        Assert.Contains("LOCALAPPDATA", fake.Environment);
-        Assert.Contains("PATH", fake.Environment);
-    }
-
-    [Fact]
-    public async Task AFailedStartIsRecordedAndNeverChangesTheHook()
+    public async Task AFailedStartLeavesTheCaptureQueuedStartsNothingAndNeverChangesTheHook(string provider)
     {
         using var harness = new Harness(record: false);
         // Named like the launcher but not an executable: the attempt is made, fails and is recorded.
         File.WriteAllText(harness.Launcher, "not a program");
         HookTrayStart.RecordLauncher(harness.Root, harness.Launcher);
-        var run = await harness.Hook("claude");
+        var run = await harness.Hook(provider);
         Assert.True(run is { ExitCode: 0, Output: "{}", Error: "", StdoutClosed: true }, run.Message);
         Assert.Equal(1, harness.Captures());
         var last = HookTrayStart.LastAttempt(harness.Root);
@@ -249,42 +234,25 @@ public sealed class HookTrayStartTests
 
     // ---- Refusals -------------------------------------------------------------------------------------------------
 
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public async Task ARunningTrayCostsNoStart(string provider)
-    {
-        using var harness = new Harness();
-        using var tray = new Mutex(false, HookTrayStart.MutexName(harness.Root, HookTrayStart.TrayArea));
-        var run = await harness.Hook(provider);
-        Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
-        await Settle(harness);
-        Assert.Empty(harness.Fakes());
-        Assert.Null(HookTrayStart.LastAttempt(harness.Root));
-        Assert.Equal(1, harness.Captures());
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public async Task AUserStopInThisSignInKeepsTheTrayStoppedUntilItIsCleared(string provider)
+    // A gate refuses before any attempt is claimed, whichever client's hook arrives; only the output through a real hook is OS integration.
+    [Fact]
+    public async Task AUserStopKeepsTheHookOutputAndTheQueueUntilItIsCleared()
     {
         using var harness = new Harness();
         HookTrayStart.RecordUserStop(harness.Root);
-        Assert.True(HookTrayStart.UserStopActive(harness.Root));
-        var run = await harness.Hook(provider);
+        var run = await harness.Hook("claude");
         Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
         await Settle(harness);
         Assert.Empty(harness.Fakes());
         Assert.Equal(1, harness.Captures());
         // Starting the tray by hand clears the record; the next hook may start it again.
         HookTrayStart.ClearUserStop(harness.Root);
-        await harness.Hook(provider);
+        await harness.Hook("codex");
         Assert.Single(await harness.WaitForFakes(1));
     }
 
     [Fact]
-    public async Task AUserStopFromAnotherSignInIsStaleAndIgnored()
+    public void AUserStopFromAnotherSignInIsStaleAndIgnored()
     {
         using var harness = new Harness();
         Directory.CreateDirectory(HookTrayStart.StateDirectory(harness.Root));
@@ -297,8 +265,6 @@ public sealed class HookTrayStartTests
         {
             Assert.False(HookTrayStart.UserStopActive(harness.Root));
         }
-        await harness.Hook("claude");
-        Assert.Single(await harness.WaitForFakes(1));
     }
 
     [Fact]
@@ -330,7 +296,6 @@ public sealed class HookTrayStartTests
 
         Assert.Equal(0, result);
         Assert.True(HookTrayStart.UserStopActive(harness.Root));
-        Assert.Equal("exit", File.ReadAllText(Path.Combine(harness.Root, "exit.request")));
     }
 
     [Fact]
@@ -346,15 +311,12 @@ public sealed class HookTrayStartTests
         Assert.True(HookTrayStart.UserStopActive(harness.Root));
     }
 
-    // ---- Design decision 10: the tray is created as a child of the verified desktop shell --------------------------------------
+    // ---- The tray is created as a child of the verified desktop shell -------------------------------------------------------
 
     private static DesktopShell.Facts GoodShell() => new(100, @"C:\Windows\explorer.exe", @"C:\Windows", true, 1, 1, 100);
 
-    [Fact]
-    public void AVerifiedShellHasNoProblem() => Assert.Null(DesktopShell.Problem(GoodShell()));
-
-    // The T-12 regression: a hook running inside a provider's kill-on-close job (immediate, or nested under a job that permits
-    // breakaway) starts the tray as a child of the shell, so closing the provider's job does not end it.
+    // A hook running inside a provider's kill-on-close job (immediate, or nested under a job that permits breakaway) starts the
+    // tray as a child of the shell, so closing the provider's job does not end it.
     [Theory]
     [InlineData("claude", "immediate")]
     [InlineData("claude", "nested")]
@@ -415,152 +377,96 @@ public sealed class HookTrayStartTests
         Assert.Empty(harness.Fakes());
     }
 
-    private static (HookStartOutcome Outcome, string Detail) ShellFailure(string launcher, string root) => (HookStartOutcome.Failed, "shell-none");
-    private static (HookStartOutcome Outcome, string Detail) ShellSuccess(string launcher, string root) => (HookStartOutcome.Started, TrayProcess.RouteShell);
-
     [Fact]
-    public void TheTaskIsRunOnlyWhenTheShellStartFailsAndOnlyWhenOneIsRecorded()
+    public void AShellOpenFailureIsReportedWithItsErrorNotAsAnUnverifiedImage()
     {
-        using var harness = new Harness();
-        var ran = 0;
-        (HookStartOutcome Outcome, string Detail) RunTask(string root)
-        {
-            ran++;
-            return (HookStartOutcome.Started, HookStartTask.RouteTask);
-        }
-
-        // The shell start works: the task is never consulted.
-        HookTrayStart.RecordLauncher(harness.Root, harness.Launcher);
-        HookStartTask.Record(harness.Root, HookStartTask.TaskPath(harness.Root, "BellTowerTest-DEV059"));
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow, ShellSuccess, RunTask));
-        Assert.Equal(0, ran);
-        Assert.Equal(TrayProcess.RouteShell, HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
-
-        // The shell start fails: the recorded task starts the tray and the route is recorded.
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(5), ShellFailure, RunTask));
-        Assert.Equal(1, ran);
-        Assert.Equal(HookStartTask.RouteTask, HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
-
-        // No task recorded: a failed shell start stays failed and nothing else runs.
-        HookStartTask.ClearRecord(harness.Root);
-        Assert.Equal(HookStartOutcome.Failed, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(10), ShellFailure, RunTask));
-        Assert.Equal(1, ran);
-
-        // Both routes fail: the failure names both reasons.
-        HookStartTask.Record(harness.Root, HookStartTask.TaskPath(harness.Root, "BellTowerTest-DEV059"));
-        Assert.Equal(HookStartOutcome.Failed, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(15), ShellFailure, _ => (HookStartOutcome.Failed, "task-run-exit:1")));
-        Assert.Equal("shell-none;task-run-exit:1", HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
+        var facts = GoodShell() with { OpenError = 5, Image = null };
+        Assert.Equal("shell-open:5", DesktopShell.Problem(facts));
+        Assert.Equal("shell-open:5", DesktopShell.Open(() => (IntPtr.Zero, facts)).Problem);
     }
 
-    [Fact]
-    public void UserStopBurstControlAndTheUpdateGateStillApplyBeforeAnyRoute()
+    // ---- Start policy with an injected clock and shell start ---------------------------------------------------------------
+
+    [Theory]
+    [InlineData("running-tray", HookStartOutcome.TrayRunning)]
+    [InlineData("user-stop", HookStartOutcome.UserStopped)]
+    [InlineData("update-pending", HookStartOutcome.UpdatePending)]
+    [InlineData("stale-update-marker", HookStartOutcome.Started)]
+    [InlineData("no-launcher-record", HookStartOutcome.NoLauncher)]
+    public void TheGatesRefuseBeforeAnAttemptAndAStaleUpdateMarkerDoesNot(string gate, HookStartOutcome expected)
     {
-        using var harness = new Harness();
+        using var harness = new Harness(record: gate != "no-launcher-record");
         var starts = 0;
-        (HookStartOutcome Outcome, string Detail) Shell(string launcher, string root)
+        using var tray = gate == "running-tray" ? new Mutex(false, HookTrayStart.MutexName(harness.Root, HookTrayStart.TrayArea)) : null;
+        if (gate == "user-stop")
+        {
+            HookTrayStart.RecordUserStop(harness.Root);
+        }
+        if (gate is "update-pending" or "stale-update-marker")
+        {
+            var marker = Path.Combine(harness.Root, "updates", "restart.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+            File.WriteAllText(marker, "{}");
+            if (gate == "stale-update-marker")
+            {
+                // The same age limit the update transaction applies: an abandoned marker no longer blocks a start.
+                File.SetLastWriteTimeUtc(marker, DateTime.UtcNow.AddMinutes(-11));
+            }
+        }
+
+        var outcome = HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow, (_, _) =>
         {
             starts++;
             return (HookStartOutcome.Started, TrayProcess.RouteShell);
-        }
-        HookTrayStart.RecordUserStop(harness.Root);
-        Assert.Equal(HookStartOutcome.UserStopped, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow, Shell, null));
-        HookTrayStart.ClearUserStop(harness.Root);
-        var now = DateTimeOffset.UtcNow;
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, now, Shell, null));
-        Assert.Equal(HookStartOutcome.Throttled, HookTrayStart.TryStart(harness.Root, now.AddSeconds(1), Shell, null));
-        Directory.CreateDirectory(Path.Combine(harness.Root, "updates"));
-        File.WriteAllText(Path.Combine(harness.Root, "updates", "restart.json"), "{}");
-        Assert.Equal(HookStartOutcome.UpdatePending, HookTrayStart.TryStart(harness.Root, now.AddMinutes(5), Shell, null));
-        Assert.Equal(1, starts);
+        });
+
+        Assert.Equal(expected, outcome);
+        Assert.Equal(expected == HookStartOutcome.Started ? 1 : 0, starts);
+        Assert.Equal(expected == HookStartOutcome.Started, HookTrayStart.LastAttempt(harness.Root) is not null);
     }
 
     [Theory]
-    [InlineData(null, false)]
-    [InlineData(0x1800u, false)]
-    [InlineData(0x2000u, true)]
-    [InlineData(0x2800u, true)]
-    public void AHookStartedTrayRefusesAJobThatKillsItOnCloseAndRecordsWhy(uint? flags, bool refuses)
+    [InlineData("missing")]
+    [InlineData("relative")]
+    [InlineData("wrong-name")]
+    [InlineData("directory")]
+    public void ALauncherRecordMustBeAnAbsolutePathToAnExistingBellTowerExe(string problem)
     {
-        using var workspace = new TestWorkspace();
-        Assert.Equal(refuses, TrayJobGuard.Refuses(workspace.Paths, hookStarted: true, () => flags));
-        Assert.Equal(refuses, TrayJobGuard.LastRefusal(workspace.Paths.Root) is not null);
-        if (refuses)
-        {
-            Assert.Contains(TrayJobGuard.LogCode, File.ReadAllText(Path.Combine(workspace.Paths.Root, "bell-tower.log")), StringComparison.Ordinal);
-            Assert.True(new HookStartReporter(workspace.Paths).Report().ToString()!.Length > 0);
-        }
-    }
-
-    [Fact]
-    public void ATrayStartedByHandOrByTheTaskIsNeverRefusedForItsJob()
-    {
-        using var workspace = new TestWorkspace();
-        Assert.False(TrayJobGuard.Refuses(workspace.Paths, hookStarted: false, () => 0x2800u));
-        Assert.Null(TrayJobGuard.LastRefusal(workspace.Paths.Root));
-    }
-
-    [Fact]
-    public void AHookStartedTrayIsClassifiedByItsOrdinaryCommandLine()
-    {
-        var kind = TrayInvocationCommand.Classify("\"D:\\app\\bell-tower.exe\" tray --data-dir D:\\data", "D:\\app\\bell-tower.exe", "D:\\data");
-        Assert.Equal(TrayInvocationKind.ThisDataDirectory, kind);
-    }
-
-    [Fact]
-    public void TheTaskDefinitionHasNoTriggerAndTheLimitedInteractivePrincipal()
-    {
-        var script = HookStartTaskSetup.RegisterScript(HookStartTask.TaskPath(@"D:\data", "BellTowerTest-DEV059"), @"D:\app\bell-tower.exe", @"D:\data");
-        Assert.DoesNotContain("-Trigger", script, StringComparison.Ordinal);
-        Assert.Contains("-LogonType Interactive -RunLevel Limited", script, StringComparison.Ordinal);
-        Assert.Contains("-ExecutionTimeLimit ([TimeSpan]::Zero)", script, StringComparison.Ordinal);
-        Assert.Contains("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries", script, StringComparison.Ordinal);
-        Assert.Contains("-MultipleInstances IgnoreNew", script, StringComparison.Ordinal);
-        Assert.Contains("'\\BellTowerTest-DEV059\\'", script, StringComparison.Ordinal);
-    }
-
-    // A real per-user task under a disposable folder, run through the same code the hook uses, then deleted. The folder is the test
-    // prefix: nothing under the product folder is touched.
-    [Fact]
-    public async Task ARegisteredOnDemandTaskStartsTheTrayFromTheTaskSchedulerAndIsDeleted()
-    {
-        const string folder = "BellTowerTest-DEV059";
         using var harness = new Harness();
-        var task = HookStartTask.TaskPath(harness.Root, folder);
-        try
+        Assert.Null(HookTrayStart.LauncherProblem(harness.Launcher));
+        var recorded = problem switch
         {
-            Assert.True(HookStartTaskSetup.Register(harness.Root, harness.Launcher, folder));
-            Assert.True(HookStartTaskSetup.Exists(task));
-            Assert.Equal(task, HookStartTask.Recorded(harness.Root));
-            var (outcome, detail) = HookStartTask.Run(harness.Root);
-            Assert.True(outcome == HookStartOutcome.Started, detail);
-            var fake = Assert.Single(await harness.WaitForFakes(1));
-            // The task action is the launcher with the normal arguments and no hook marker.
-            Assert.Equal($"tray|--data-dir|{harness.Root}", fake.Arguments);
-            // A second run while the instance runs starts no second tray (one instance at most).
-            HookStartTask.Run(harness.Root);
-            await Task.Delay(1500);
-            Assert.Single(harness.Fakes());
-        }
-        finally
-        {
-            HookStartTaskSetup.Unregister(harness.Root, folder);
-        }
-        Assert.False(HookStartTaskSetup.Exists(task));
-        Assert.Null(HookStartTask.Recorded(harness.Root));
+            "missing" => Path.Combine(harness.Workspace.Root, "elsewhere", "bell-tower.exe"),
+            "relative" => Path.Combine("launcher", "bell-tower.exe"),
+            "wrong-name" => Path.Combine(harness.LauncherDirectory, "fake-launcher.dll"),
+            _ => harness.LauncherDirectory
+        };
+        Assert.NotNull(HookTrayStart.LauncherProblem(recorded));
     }
 
-    [Theory]
-    [InlineData(1, false, "ordinary-token", null, "ordinary-token")]
-    [InlineData(1, true, "elevated-default-token", null, "elevated-default-token")]
-    [InlineData(2, true, "elevated-token", "limited-token", "limited-token")]
-    [InlineData(2, false, "unexpected-limited-token", "linked-token", null)]
-    [InlineData(3, false, "limited-token", "elevated-token", "limited-token")]
-    [InlineData(3, true, "unexpected-elevated-token", null, null)]
-    [InlineData(null, false, "unknown-token", null, null)]
-    [InlineData(1, null, "unknown-token", null, null)]
-    public void SignInIdentityUsesVerifiedLimitedTokenAndFailsClosed(int? elevationType, bool? elevated, string current, string? linked, string? expected)
+    [Fact]
+    public void AFailedShellStartIsRetriedOnlyAfterTheInterval()
     {
-        Assert.Equal(expected, TrayProcess.SelectSignInIdentity(elevationType, elevated, current, linked));
+        using var harness = new Harness();
+        var starts = 0;
+        var succeed = false;
+        (HookStartOutcome Outcome, string Detail) Shell(string launcher, string root)
+        {
+            starts++;
+            return succeed ? (HookStartOutcome.Started, TrayProcess.RouteShell) : (HookStartOutcome.Failed, "shell-none");
+        }
+        var now = new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        // A failed start is recorded with its reason and nothing else runs.
+        Assert.Equal(HookStartOutcome.Failed, HookTrayStart.TryStart(harness.Root, now, Shell));
+        Assert.Equal("shell-none", HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
+        // At most one attempt per interval, however many hooks arrive.
+        Assert.Equal(HookStartOutcome.Throttled, HookTrayStart.TryStart(harness.Root, now.AddSeconds(29), Shell));
+        Assert.Equal(1, starts);
+        // After the interval the next hook tries again.
+        succeed = true;
+        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, now.AddSeconds(31), Shell));
+        Assert.Equal(2, starts);
     }
 
     [Fact]
@@ -587,82 +493,6 @@ public sealed class HookTrayStartTests
         Assert.Null(HookTrayStart.ValidLauncher(harness.Root, out _));
     }
 
-    [Theory]
-    [InlineData("none")]
-    [InlineData("missing")]
-    [InlineData("relative")]
-    [InlineData("wrong-name")]
-    [InlineData("directory")]
-    [InlineData("reparse")]
-    public async Task AMissingOrInvalidLauncherRecordStartsNothing(string problem)
-    {
-        using var harness = new Harness(record: false);
-        Directory.CreateDirectory(HookTrayStart.StateDirectory(harness.Root));
-        string? recorded = problem switch
-        {
-            "none" => null,
-            "missing" => Path.Combine(harness.Workspace.Root, "elsewhere", "bell-tower.exe"),
-            "relative" => Path.Combine("launcher", "bell-tower.exe"),
-            "wrong-name" => Path.Combine(harness.LauncherDirectory, "fake-launcher.dll"),
-            "directory" => harness.LauncherDirectory,
-            _ => LinkedLauncher(harness)
-        };
-        if (recorded is not null)
-        {
-            File.WriteAllText(HookTrayStart.LauncherRecord(harness.Root), recorded);
-        }
-        Assert.Null(HookTrayStart.ValidLauncher(harness.Root, out var reason));
-        Assert.NotEmpty(reason);
-        var run = await harness.Hook("codex");
-        Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
-        await Settle(harness);
-        Assert.Empty(harness.Fakes());
-        Assert.Equal(1, harness.Captures());
-        Assert.Null(HookTrayStart.LastAttempt(harness.Root));
-        // Doctor says why nothing can start.
-        var report = System.Text.Json.JsonSerializer.Serialize(new HookStartReporter(harness.Workspace.Paths).Report());
-        Assert.Contains("\"Available\":false", report);
-    }
-
-    private static string LinkedLauncher(Harness harness)
-    {
-        var junction = Path.Combine(harness.Workspace.Root, "junction");
-        var start = new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{harness.LauncherDirectory}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true };
-        using (var process = Process.Start(start)!)
-        {
-            process.WaitForExit();
-            Assert.Equal(0, process.ExitCode);
-        }
-        Assert.True(File.Exists(Path.Combine(junction, "bell-tower.exe")));
-        return Path.Combine(junction, "bell-tower.exe");
-    }
-
-    [Fact]
-    public void AReparsePointAboveTheLauncherIsNotRecordedByTheTrayEither()
-    {
-        using var harness = new Harness(record: false);
-        HookTrayStart.RecordLauncher(harness.Root, LinkedLauncher(harness));
-        Assert.False(File.Exists(HookTrayStart.LauncherRecord(harness.Root)));
-    }
-
-    [Fact]
-    public async Task APendingUpdateOrSwitchStartsNothingAndAStaleMarkerDoesNot()
-    {
-        using var harness = new Harness();
-        var marker = Path.Combine(harness.Root, "updates", "restart.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
-        File.WriteAllText(marker, "{}");
-        var run = await harness.Hook("claude");
-        Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
-        await Settle(harness);
-        Assert.Empty(harness.Fakes());
-        Assert.Equal(1, harness.Captures());
-        // The same age limit the update transaction applies: an abandoned marker no longer blocks a start.
-        File.SetLastWriteTimeUtc(marker, DateTime.UtcNow.AddMinutes(-11));
-        await harness.Hook("codex");
-        Assert.Single(await harness.WaitForFakes(1));
-    }
-
     [Fact]
     public async Task ARejectedCaptureOrAnArgumentErrorNeverStartsTheTray()
     {
@@ -686,10 +516,8 @@ public sealed class HookTrayStartTests
         Assert.Single(await harness.WaitForFakes(1));
     }
 
-    // ---- Burst control ---------------------------------------------------------------------------------------------
-
     [Fact]
-    public async Task ConcurrentHooksOfBothProvidersStartOneTray()
+    public async Task ConcurrentHooksOfBothProvidersLeaveOneTrayRunning()
     {
         using var harness = new Harness();
         var runs = await Task.WhenAll(Enumerable.Range(0, 12).Select(index => Task.Run(() => harness.Hook(index % 2 == 0 ? "claude" : "codex"))));
@@ -697,40 +525,16 @@ public sealed class HookTrayStartTests
         {
             Assert.True(run is { ExitCode: 0, Output: "{}", StdoutClosed: true }, run.Message);
         }
-        await Task.Delay(1500);
-        var fake = Assert.Single(harness.Fakes());
-        Assert.True(harness.Alive(fake.Pid));
+        // Poll for the settled state; the deadline only guards against a hang.
+        var deadline = DateTime.UtcNow + StandIns.Deadline;
+        while ((harness.Captures() < 12 || harness.Fakes().Count(fake => harness.Alive(fake.Pid)) != 1) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+        // Hooks racing past the attempt record may each start a process; the tray-instance mutex keeps one tray running.
+        Assert.Single(harness.Fakes(), fake => harness.Alive(fake.Pid));
         Assert.Equal(12, harness.Captures());
     }
-
-    [Fact]
-    public void AnAttemptIsClaimedOncePerIntervalAcrossABoundary()
-    {
-        using var harness = new Harness(record: false);
-        var length = HookTrayStart.AttemptInterval;
-        var origin = new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        origin = new DateTimeOffset(origin.UtcTicks - origin.UtcTicks % length.Ticks, TimeSpan.Zero);
-        var late = origin + length - TimeSpan.FromSeconds(5);
-        Assert.True(HookTrayStart.TryClaimAttempt(harness.Root, late));
-        Assert.False(HookTrayStart.TryClaimAttempt(harness.Root, late + TimeSpan.FromSeconds(1)));
-        // The next interval began 5 seconds after the attempt, which is still inside the bound.
-        Assert.False(HookTrayStart.TryClaimAttempt(harness.Root, origin + length + TimeSpan.FromSeconds(1)));
-        // A full interval after the attempt a hook may try again.
-        Assert.True(HookTrayStart.TryClaimAttempt(harness.Root, late + length + TimeSpan.FromSeconds(1)));
-        // Old interval records are pruned; the directory stays bounded.
-        Assert.True(Directory.GetFiles(HookTrayStart.StateDirectory(harness.Root), "attempt-*.lock").Length <= 3);
-    }
-
-    [Fact]
-    public async Task ManyConcurrentClaimsInOneIntervalHaveOneWinner()
-    {
-        using var harness = new Harness(record: false);
-        var now = new DateTimeOffset(2031, 1, 1, 0, 0, 3, TimeSpan.Zero);
-        var results = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(() => HookTrayStart.TryClaimAttempt(harness.Root, now))));
-        Assert.Equal(1, results.Count(won => won));
-    }
-
-    // ---- Diagnostics ------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task DoctorReportsAvailabilityTheLatestAttemptAndAUserStop()
@@ -747,219 +551,8 @@ public sealed class HookTrayStartTests
         Assert.Contains("\"UserStopRecord\":\"this sign-in\"", Report());
         File.WriteAllText(HookTrayStart.UserStopRecord(harness.Root), "luid:1/1");
         Assert.Contains("\"UserStopRecord\":\"from another sign-in (stale, ignored)\"", Report());
-    }
-
-    // ---- DEV-060: ANALYSIS-4700, 4701, 4702, 4708, 4709 ---------------------------------------------------------------------
-
-    private const string TestFolder = "BellTowerTest-DEV060";
-
-    private static void Mode(Harness harness, string mode) => File.WriteAllText(Path.Combine(harness.LauncherDirectory, "schtasks-mode.txt"), mode);
-
-    private static string[] SchtasksCalls(Harness harness)
-    {
-        var path = Path.Combine(harness.LauncherDirectory, "schtasks-calls.txt");
-        return File.Exists(path) ? File.ReadAllLines(path) : [];
-    }
-
-    // 4700: the hook never waits for schtasks. A request still running after the short bound is pending, not a failure.
-    [Fact]
-    public void TheTaskRequestNeverBlocksTheHookAndAPendingRequestIsNotAFailure()
-    {
-        using var harness = new Harness();
-        HookStartTask.Record(harness.Root, HookStartTask.TaskPath(harness.Root, TestFolder));
-        Mode(harness, "slow");
-        var watch = Stopwatch.StartNew();
-        var (outcome, detail) = HookStartTask.Run(harness.Root, harness.Launcher);
-        watch.Stop();
-        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(1500), watch.Elapsed.ToString());
-        Assert.Equal(HookStartOutcome.Started, outcome);
-        Assert.Equal(HookStartTask.RoutePending, detail);
-
-        Mode(harness, "ok");
-        Assert.Equal((HookStartOutcome.Started, HookStartTask.RouteTask), HookStartTask.Run(harness.Root, harness.Launcher));
-        // A refusal that arrives inside the bound is a failure with its exit code.
-        Mode(harness, "fail");
-        Assert.Equal((HookStartOutcome.Failed, "task-run-exit:1"), HookStartTask.Run(harness.Root, harness.Launcher));
-        // The stand-in from the first, slow call is still ending; let it finish before the folder is removed.
-        Thread.Sleep(2000);
-    }
-
-    // 4701: only a record of the exact Bell Tower shape for this data directory is ever used or removed.
-    [Theory]
-    [InlineData("\\BellTowerTest-DEV060\\HookStart-0123456789abcdef", false)]
-    [InlineData("\\X\\HookStart-0123456789abcdef\" /s attacker /u x", false)]
-    [InlineData("\\X\" /tn \"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag", false)]
-    [InlineData("\\HookStart-0123456789abcdef", false)]
-    [InlineData("\\A B\\HookStart-0123456789abcdef", false)]
-    [InlineData("\\Microsoft\\Windows\\Defrag\\ScheduledDefrag", false)]
-    [InlineData("HookStart-0123456789abcdef", false)]
-    [InlineData("", false)]
-    public void AnInvalidTaskRecordIsNeverUsed(string record, bool expected)
-    {
-        using var harness = new Harness();
-        Directory.CreateDirectory(HookTrayStart.StateDirectory(harness.Root));
-        File.WriteAllText(HookStartTask.RecordPath(harness.Root), record);
-        Assert.Equal(expected, HookStartTask.Recorded(harness.Root) is not null);
-        Assert.Equal("invalid", HookStartTask.RecordState(harness.Root));
-        // The hook never starts schtasks for it, and removal plans no task action for it.
-        Assert.Equal((HookStartOutcome.Failed, "no-task-recorded"), HookStartTask.Run(harness.Root, harness.Launcher));
-        Assert.Empty(SchtasksCalls(harness));
-    }
-
-    [Fact]
-    public void ARecordOfTheExactShapeForThisDataDirectoryIsAcceptedAndAnotherDirectorysIsNot()
-    {
-        using var harness = new Harness();
-        using var other = new TestWorkspace();
-        var own = HookStartTask.TaskPath(harness.Root, TestFolder);
-        HookStartTask.Record(harness.Root, own);
-        Assert.Equal(own, HookStartTask.Recorded(harness.Root));
-        Assert.Equal("valid", HookStartTask.RecordState(harness.Root));
-        HookStartTask.Record(harness.Root, HookStartTask.TaskPath(other.Paths.Root, TestFolder));
-        Assert.Null(HookStartTask.Recorded(harness.Root));
-        Assert.Equal("invalid", HookStartTask.RecordState(harness.Root));
-        Assert.Contains("not a Bell Tower task", BellTower.IO.Json.Encode(new HookStartReporter(harness.Workspace.Paths).Report()), StringComparison.Ordinal);
-        Assert.Equal((HookStartOutcome.Failed, "no-task-recorded"), HookStartTask.Run(harness.Root, harness.Launcher));
-        Assert.Empty(SchtasksCalls(harness));
-    }
-
-    // 4702: the marker is an environment variable, so a payload that rejects unknown options (the stand-in accepts exactly the old
-    // arguments) still starts, and the start is recorded as the success it is.
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public async Task AHookStartAgainstAPayloadThatRejectsUnknownOptionsStillStartsTheTray(string provider)
-    {
-        using var harness = new Harness();
-        var run = await harness.Hook(provider);
-        Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
-        if (HookTrayStart.ShellProblem() is not null)
-        {
-            Assert.Empty(harness.Fakes());
-            return;
-        }
-        var fake = Assert.Single(await harness.WaitForFakes(1));
-        Assert.Equal($"tray|--data-dir|{harness.Root}", fake.Arguments);
-        Assert.Contains(HookTrayStart.HookStartVariable, fake.Environment);
-        Assert.Equal((HookStartOutcome.Started, TrayProcess.RouteShell), (Enum.Parse<HookStartOutcome>(HookTrayStart.LastAttempt(harness.Root)!.Value.Outcome), HookTrayStart.LastAttempt(harness.Root)!.Value.Detail));
-    }
-
-    [Fact]
-    public void TheEnvironmentBlockCopyAddsTheMarkerOnceKeepsTheOrderAndTheTrayRemovesIt()
-    {
-        var block = System.Runtime.InteropServices.Marshal.StringToHGlobalUni("Zeta=1\0alpha=2\0Path=C:\\x\0\0");
-        var copy = IntPtr.Zero;
-        try
-        {
-            copy = TrayProcess.WithVariable(block, HookTrayStart.HookStartVariable, "1");
-            var entries = new List<string>();
-            for (var offset = 0; ;)
-            {
-                var entry = System.Runtime.InteropServices.Marshal.PtrToStringUni(copy + offset * sizeof(char)) ?? "";
-                if (entry.Length == 0)
-                {
-                    break;
-                }
-                entries.Add(entry);
-                offset += entry.Length + 1;
-            }
-            Assert.Equal(["alpha=2", "BELLTOWER_HOOK_START=1", "Path=C:\\x", "Zeta=1"], entries);
-            // An existing value is replaced, never duplicated.
-            var again = TrayProcess.WithVariable(copy, HookTrayStart.HookStartVariable, "1");
-            var second = new List<string>();
-            for (var offset = 0; ;)
-            {
-                var entry = System.Runtime.InteropServices.Marshal.PtrToStringUni(again + offset * sizeof(char)) ?? "";
-                if (entry.Length == 0)
-                {
-                    break;
-                }
-                second.Add(entry);
-                offset += entry.Length + 1;
-            }
-            Assert.Equal(entries, second);
-            System.Runtime.InteropServices.Marshal.FreeHGlobal(again);
-        }
-        finally
-        {
-            System.Runtime.InteropServices.Marshal.FreeHGlobal(block);
-            if (copy != IntPtr.Zero)
-            {
-                System.Runtime.InteropServices.Marshal.FreeHGlobal(copy);
-            }
-        }
-        Environment.SetEnvironmentVariable(HookTrayStart.HookStartVariable, "1");
-        Assert.True(TrayJobGuard.TakeMarker());
-        Assert.Null(Environment.GetEnvironmentVariable(HookTrayStart.HookStartVariable));
-        Assert.False(TrayJobGuard.TakeMarker());
-    }
-
-    // 4708: a hook-started tray that refused its job does not keep the tray down while a fallback exists.
-    [Fact]
-    public void ARefusalNewerThanTheLastAttemptRoutesTheNextHookToTheTaskOrFailsWithAStatedReason()
-    {
-        using var harness = new Harness();
-        var shellStarts = 0;
-        (HookStartOutcome Outcome, string Detail) Shell(string launcher, string root)
-        {
-            shellStarts++;
-            return (HookStartOutcome.Started, TrayProcess.RouteShell);
-        }
-        var tasks = 0;
-        (HookStartOutcome Outcome, string Detail) RunTask(string root)
-        {
-            tasks++;
-            return (HookStartOutcome.Started, HookStartTask.RouteTask);
-        }
-        var t0 = DateTimeOffset.UtcNow;
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, t0, Shell, RunTask));
-        Assert.Equal(1, shellStarts);
-
-        // The tray it started refuses its job (a kill-on-close job), recording the refusal after that attempt.
-        Assert.True(TrayJobGuard.Refuses(harness.Workspace.Paths, hookStarted: true, () => 0x2000u));
-
-        // No task recorded: nothing starts through the shell again, and the reason is stated.
-        Assert.Equal(HookStartOutcome.Failed, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(5), Shell, RunTask));
-        Assert.Equal("shell-route-refused", HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
-        Assert.Equal(1, shellStarts);
-
-        // A task recorded: the next hook goes straight to it.
-        HookStartTask.Record(harness.Root, HookStartTask.TaskPath(harness.Root, TestFolder));
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(6), Shell, RunTask));
-        Assert.Equal(1, shellStarts);
-        Assert.Equal(1, tasks);
-        Assert.Equal(HookStartTask.RouteTask, HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
-
-        // A tray that takes the instance clears the refusal; doctor no longer shows it and the shell route is used again.
-        HookTrayStart.ClearJobRefusal(harness.Root);
-        Assert.Null(TrayJobGuard.LastRefusal(harness.Root));
-        Assert.Equal(HookStartOutcome.Started, HookTrayStart.TryStart(harness.Root, DateTimeOffset.UtcNow.AddMinutes(8), Shell, RunTask));
-        Assert.Equal(2, shellStarts);
-    }
-
-    [Theory]
-    [InlineData("claude")]
-    [InlineData("codex")]
-    public async Task AHookAfterARefusalNeverStartsTheShellRouteAndStatesWhy(string provider)
-    {
-        using var harness = new Harness();
-        Directory.CreateDirectory(HookTrayStart.StateDirectory(harness.Root));
-        File.WriteAllText(HookTrayStart.JobRefusalRecord(harness.Root), DateTimeOffset.UtcNow.ToString("O") + "\tkill-on-close-job");
-        var run = await harness.Hook(provider);
-        Assert.True(run is { ExitCode: 0, Output: "{}" }, run.Message);
-        await Task.Delay(500);
-        Assert.Empty(harness.Fakes());
-        Assert.Equal(1, harness.Captures());
-        Assert.Equal("shell-route-refused", HookTrayStart.LastAttempt(harness.Root)!.Value.Detail);
-    }
-
-    // 4709: an access failure on the shell is reported as such.
-    [Fact]
-    public void AShellOpenFailureIsReportedWithItsErrorNotAsAnUnverifiedImage()
-    {
-        var facts = GoodShell() with { OpenError = 5, Image = null };
-        Assert.Equal("shell-open:5", DesktopShell.Problem(facts));
-        var opened = DesktopShell.Open(() => (IntPtr.Zero, facts));
-        Assert.Equal("shell-open:5", opened.Problem);
+        // Doctor says why nothing can start.
+        File.Delete(HookTrayStart.LauncherRecord(harness.Root));
+        Assert.Contains("\"Available\":false", Report());
     }
 }

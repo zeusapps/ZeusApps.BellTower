@@ -38,7 +38,7 @@ public sealed class SurfaceAndGateTests
     public void AnUnfinishedItemIsCountedAsItsOwnOutcomeAndIsNeverAPass()
     {
         var report = new RunReport();
-        report.Isolation = new([], [], [], [], [], true, "note");
+        report.Isolation = new([], [], [], [], true, "note");
         report.Checks.Add(new("s", "ok", ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "fine"));
         report.Checks.Add(new("s", "gap", ProviderNames.Codex, EvidenceLabel.InstalledHarness, false, "open", Unfinished: true));
         Assert.Equal(1, report.UnfinishedItems);
@@ -69,7 +69,7 @@ public sealed class SurfaceAndGateTests
     public void ARunWithoutUnfinishedItemsIsAPlainPassWithExitCodeZero()
     {
         var report = new RunReport();
-        report.Isolation = new([], [], [], [], [], true, "note");
+        report.Isolation = new([], [], [], [], true, "note");
         report.Checks.Add(new("s", "ok", ProviderNames.Claude, EvidenceLabel.InstalledHarness, true, "fine"));
         Assert.Equal("PASSED", report.Verdict);
         Assert.Equal(0, report.ExitCode);
