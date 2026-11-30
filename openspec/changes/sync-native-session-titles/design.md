@@ -35,6 +35,10 @@ Ingress prints `{"hookSpecificOutput":{"hookEventName":"<event>","sessionTitle":
 - Why: Claude Code applies the title in-process, exactly like `/rename`, so the running client refreshes it. That needs no Node runtime (~90 MB), no SDK, and no outside write to a transcript a live client is appending to.
 - Alternatives: SDK `renameSession` (rejected: runtime size, unproven live refresh, concurrent file writer). Typing `/rename` into the terminal (rejected earlier as unsafe). Appending `custom-title` ourselves (rejected: no direct transcript writes).
 - The "never emits provider decisions" rule is narrowed, not dropped. A session title is presentation, not a permission or blocking decision, and ingress still never emits `decision`, `reason`, context or payloads.
+- **Synchronous registration for these two events (added 2026-11-30 after the live check).** Claude Code ignores everything but `additionalContext` and `systemMessage` from an `async: true` hook (hooks docs, "How async hooks execute"). Setup therefore registers the Claude `SessionStart` and `UserPromptSubmit` hooks without `async`. All other Claude events and all Codex hooks stay as they are. `doctor` reports an async registration of either event as out of date, so an existing installation is noticed and corrected by the normal explicit setup step.
+  - Cost: the installed ingress measured about 46 ms per synchronous run (7 runs: 94, 47, 46, 78, 46, 46, 46 ms), added to each prompt submission. The existing 3 s hook timeout bounds the worst case. On timeout or error the prompt proceeds without a title.
+  - Alternative: keep the hooks async and deliver the title some other way (rejected: no async output field sets the title).
+  - Known limitation: the first prompt after a tray restart (for example, a version switch) gets no title, because the restarted tray only re-learns a running session from that prompt's own hook. The next prompt carries the title.
 
 ### 2. Ingress reads a tray-published name; the tray stays the only policy owner
 

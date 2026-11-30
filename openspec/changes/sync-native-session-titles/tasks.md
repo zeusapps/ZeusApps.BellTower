@@ -21,11 +21,13 @@
 - [x] 4.1 Add the optional `NativeName` field to the presentation snapshot. The tray publishes it for Claude sessions and records intent before publication. Verify with a test that the snapshot carries the name for a change-associated Claude session and null for a fallback one, and that an older snapshot without the field reads as null.
 - [x] 4.2 Ingress: for Claude `SessionStart` (`startup`/`resume`) and `UserPromptSubmit`, print `hookSpecificOutput.sessionTitle` from a fresh snapshot, and print `{}` otherwise, for Codex, and on any error or stale snapshot. Verify with ingress process tests for emit, stale, missing and Codex cases.
 - [x] 4.3 History reader: treat a `custom-title` that is ours as confirmation (`Confirm`), and a foreign one as a native user title that pauses sync, following the probe's branch from 1.1. Verify with a test for each case.
+- [x] 4.4 Setup: register the Claude `SessionStart` and `UserPromptSubmit` hooks synchronously (no `async`), leave the other Claude events and Codex unchanged, and make `doctor` report an async registration of either event as out of date (design decision 1). Verify with one setup test for the written registration and one for the doctor status, and confirm that a setup preview of an existing async installation shows the change.
 
 ## 5. Surfaces and documentation
 
 - [x] 5.1 Enable the tray menu items and `bell-tower native-sync` for Claude sessions. Verify with a CLI test that Claude no longer gets the "unfinished" refusal.
 - [x] 5.2 Update `CapabilityMatrix.cs`, `docs/compatibility.md`, `docs/session-titles.md` and `docs/session-identity.md`: Claude native write is supported through hooks with the minimum version, the next-prompt timing and the last-turn limitation are documented, no fallback push happens for either client, the recent-name `/rename` limitation is noted, and the Codex footer consequence is stated. Verify the capability matrix test and doc consistency.
+- [x] 5.3 Document the synchronous registration and its measured per-prompt cost, the setup re-apply needed by existing installations, and the first-prompt-after-tray-restart limitation in `docs/compatibility.md`, `docs/session-titles.md` and the capability matrix row. Verify doc consistency.
 
 ## 6. Acceptance
 

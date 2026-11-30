@@ -40,7 +40,7 @@ public static class CapabilityMatrix
         .. Same("History recovery of work (bounded, incremental)", Supported, "tool call and result pairs from fixtures; no live transcript captured"),
         Claude("History recovery of the native title", Supported, "custom-title record, read from a disposable transcript probe"),
         Codex("History recovery of the native title", Unverified, $"the title is not persisted in the rollout in {CodexVersion}; read only through a runtime"),
-        Claude("Native chat-name write (managed ownership)", Supported, "tray-published name returned as the hook sessionTitle at each prompt, and at start or resume only while the tray's snapshot is under 30 s old; headless probe on Claude Code 2.1.332, minimum 2.1.152"),
+        Claude("Native chat-name write (managed ownership)", Supported, "hook sessionTitle, sync hooks (~46 ms/prompt), at prompts; re-apply setup on old installs; none on first prompt after tray restart; 2.1.332 headless, min 2.1.152"),
         Codex("Native chat-name write (managed ownership)", Supported, "owned runtime and shared-backend observer; direct and remote sessions have no access"),
         Claude("Native-name read, ownership and pause", Supported, "a custom-title Bell Tower did not recently publish pauses writes until Use Bell Tower name"),
         Codex("Native-name read, ownership and pause", Supported, "a name set outside Bell Tower pauses writes until Use Bell Tower name"),

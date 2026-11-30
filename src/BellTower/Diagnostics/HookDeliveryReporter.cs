@@ -44,11 +44,39 @@ public sealed class HookDeliveryReporter(DataPaths paths, string? claudeConfigDi
                 ? "Preview: bell-tower setup --clients codex --migrate-edited-hooks; review the changes, then add --apply to write backups."
                 : null,
             SelectedShell = codexShell,
+            SessionTitleHooks = provider == "claude" && configuredHooks > 0 ? SessionTitleHookStatus(settingsPath, ownership) : null,
             SettingsReadable = readable,
             Delivered = deliveredAt is not null,
             LastDeliveredAt = deliveredAt,
             Status = status
         };
+    }
+
+    /// <summary>The Claude SessionStart and UserPromptSubmit hooks must be synchronous for the session title to apply.</summary>
+    private static string SessionTitleHookStatus(string path, HashSet<string> owned)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { MaxDepth = 32 });
+            if (document.RootElement.TryGetProperty("hooks", out var hooks) && hooks.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var name in new[] { "SessionStart", "UserPromptSubmit" })
+                {
+                    if (hooks.TryGetProperty(name, out var groups) && groups.ValueKind == JsonValueKind.Array && groups.EnumerateArray().Any(group =>
+                        group.TryGetProperty("hooks", out var handlers) && handlers.ValueKind == JsonValueKind.Array && handlers.EnumerateArray().Any(handler =>
+                            handler.ValueKind == JsonValueKind.Object && handler.TryGetProperty("command", out var command) && command.ValueKind == JsonValueKind.String &&
+                            owned.Contains(command.GetString()!) && handler.TryGetProperty("async", out var async) && async.ValueKind == JsonValueKind.True)))
+                    {
+                        return "out of date: " + name + " is registered async, so the title is dropped; preview setup --clients claude, then add --apply";
+                    }
+                }
+            }
+            return "current";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return "unverified; settings unreadable";
+        }
     }
 
     private object CodexShellStatus()
