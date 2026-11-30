@@ -66,6 +66,9 @@ public sealed record SessionIdentity : System.Text.Json.Serialization.IJsonOnDes
     // Name Bell Tower is about to write (or just wrote) to the provider; recorded before the write so that a
     // concurrent history pass never mistakes Bell Tower's own title for a user rename.
     public string? NativePendingName { get; set; }
+    // The last few names published for the session (NativeNamePolicy.RecentLimit), so a name that lands after the change
+    // has already moved on is still recognized as Bell Tower's own.
+    public List<string> NativeRecentNames { get; set; } = [];
     public string NativeSyncStatus { get; set; } = "unavailable";
     public required Palette Palette { get; set; }
     // Where Palette came from: derived (allocated when the identity was created), launch (a Bell Tower launch's prepared palette) or user
@@ -80,5 +83,9 @@ public sealed record SessionIdentity : System.Text.Json.Serialization.IJsonOnDes
     public string? WorkSubject => PinnedChange ?? ActiveWork;
     public string Subject => WorkSubject ?? AutomaticSubject ?? DefaultName;
     public string Name => ManualName ?? NativeTitle ?? Subject;
+    // Where Name comes from: manual, native-user, pinned-change, a work source, or fallback (directory, branch or ticket).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Provenance => ManualName is not null ? "manual" : NativeTitle is not null ? "native-user" :
+        PinnedChange is not null ? "pinned-change" : ActiveWork is not null ? WorkSource ?? "work" : "fallback";
     public string Checkout(string fallback) => CheckoutPin ?? WorkingCheckout ?? LaunchDirectory ?? fallback;
 }

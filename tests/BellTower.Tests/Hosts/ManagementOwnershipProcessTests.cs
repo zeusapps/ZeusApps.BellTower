@@ -379,6 +379,8 @@ public sealed class ManagementOwnershipProcessTests : IDisposable
                 AttachmentId = attachment,
                 Directory = workspace.Root
             });
+            // A fallback name is never written, so the Codex sessions carry a Bell Tower name for the tray to synchronize.
+            new IdentityStore(workspace.Paths).Update(provider + ":" + session, workspace.Root, value => { value.ManualName = "Named"; return true; });
         }
     }
 

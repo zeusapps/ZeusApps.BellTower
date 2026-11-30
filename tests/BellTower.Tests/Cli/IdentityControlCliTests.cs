@@ -92,6 +92,8 @@ public sealed class IdentityControlCliTests
         { Register(workspace, provider, workspace.Root); }
         new StateStore(workspace.Paths).Drain();
         {
+            // A Bell Tower name is what Codex would write; a fallback name is never written.
+            Assert.Equal(0, Run(workspace, "rename", "--session", "codex:one", "--name", "Named").Code);
             var disabled = Run(workspace, "native-sync", "--session", "codex:one", "--mode", "disable");
             Assert.Equal(0, disabled.Code);
             Assert.Equal("disabled", disabled.Output.Trim());
@@ -99,12 +101,11 @@ public sealed class IdentityControlCliTests
             var enabled = Run(workspace, "native-sync", "--session", "codex:one", "--mode", "enable");
             Assert.Equal(0, enabled.Code);
             Assert.StartsWith("unavailable", enabled.Output.Trim());
-            // Claude has no native write yet: the switches refuse instead of pretending to work.
-            foreach (var mode in new[] { "enable", "disable" })
+            foreach (var (mode, status) in new[] { ("disable", "disabled"), ("enable", "pending") })
             {
-                var refused = Run(workspace, "native-sync", "--session", "claude:one", "--mode", mode);
-                Assert.NotEqual(0, refused.Code);
-                Assert.Contains("sync-native-session-titles", refused.Output + refused.Error);
+                var claude = Run(workspace, "native-sync", "--session", "claude:one", "--mode", mode);
+                Assert.Equal(0, claude.Code);
+                Assert.Equal(status, claude.Output.Trim());
             }
             // The shared "use Bell Tower name" control works for both clients.
             foreach (var provider in new[] { "claude", "codex" })
@@ -114,7 +115,7 @@ public sealed class IdentityControlCliTests
         var rows = list.EnumerateArray().ToDictionary(row => Prop(row, "Key")!);
         Assert.Equal(2, rows.Count);
         Assert.Equal("pending", Prop(rows["codex:one"], "NativeNameSynchronization"));
-        Assert.StartsWith("unfinished", Prop(rows["claude:one"], "NativeNameSynchronization"));
+        Assert.Equal("pending", Prop(rows["claude:one"], "NativeNameSynchronization"));
         foreach (var row in rows.Values)
         {
             Assert.False(string.IsNullOrEmpty(Prop(row, "NativePresentationName")));

@@ -71,6 +71,58 @@ public sealed class IdentityHistoryTests : IDisposable
     }
 
     [Fact]
+    public void APublishedClaudeTitleReadBackConfirmsTheSynchronization()
+    {
+        IdentityFixtures.Write(transcript, IdentityFixtures.Claude.Title(Id, "PM: change-a"));
+        var session = Bind();
+        store.Update(session.Key, workspace.Root, identity =>
+        {
+            NativeNamePolicy.RecordIntent(identity, "PM: change-a");
+            identity.NativeSyncStatus = NativeNamePolicy.ClaudePendingStatus;
+            return true;
+        });
+        Tick(session);
+        var identity = Get(session);
+        Assert.Null(identity.NativeTitle);
+        Assert.Equal("PM: change-a", identity.NativeLastName);
+        Assert.Null(identity.NativePendingName);
+        Assert.Equal("synchronized", identity.NativeSyncStatus);
+        Assert.True(identity.NativeSyncEnabled);
+    }
+
+    [Fact]
+    public void ARepeatedPublishedTitleDoesNotConfirmAPausedClaudeSession()
+    {
+        IdentityFixtures.Write(transcript, IdentityFixtures.Claude.Title(Id, "PM: change-a"));
+        var session = Bind();
+        store.Update(session.Key, workspace.Root, identity => { NativeNamePolicy.RecordIntent(identity, "PM: change-a"); return true; });
+        Tick(session);
+        Assert.Equal("synchronized", Get(session).NativeSyncStatus);
+        NativeNameControl.SetEnabled(workspace.Paths, session, false);
+        IdentityFixtures.Append(transcript, IdentityFixtures.Claude.Title(Id, "PM: change-a"));
+        Tick(session);
+        var identity = Get(session);
+        Assert.Equal("disabled", identity.NativeSyncStatus);
+        Assert.False(identity.NativeSyncEnabled);
+        Assert.Null(identity.NativeTitle);
+    }
+
+    [Fact]
+    public void AClaudeRenameBellTowerDidNotPublishBecomesTheUserTitleAndPausesWrites()
+    {
+        IdentityFixtures.Write(transcript, IdentityFixtures.Claude.Title(Id, "PM: change-a"));
+        var session = Bind();
+        store.Update(session.Key, workspace.Root, identity => { NativeNamePolicy.RecordIntent(identity, "PM: change-a"); return true; });
+        Tick(session);
+        IdentityFixtures.Append(transcript, IdentityFixtures.Claude.Title(Id, "My own name"));
+        Tick(session);
+        var identity = Get(session);
+        Assert.Equal("My own name", identity.NativeTitle);
+        Assert.False(identity.NativeSyncEnabled);
+        Assert.StartsWith("paused", identity.NativeSyncStatus);
+    }
+
+    [Fact]
     public void LatestTitleWinsAcrossResumeAndOlderChunksCannotOverrideIt()
     {
         var lines = new List<string> { IdentityFixtures.Claude.Title(Id, "Old title") };

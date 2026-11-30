@@ -8,19 +8,17 @@ public sealed class IdentityPresentationStore(DataPaths paths)
     // older than Staleness, which is two full heartbeats: one missed write never makes a healthy tray look stale,
     // while a stopped or wedged tray is noticed within 30 s and readers use the process-free Git fallback.
     public static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(15);
-    public static readonly TimeSpan Staleness = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan Staleness = BellTower.Protocol.HookOutput.SnapshotStaleness;
 
     private string FilePath(string key) => Path.Combine(paths.Root, "presentations", ContentHash.Compute(key) + ".json");
 
     // Returns whether a snapshot was written. Identical content is not rewritten between heartbeats.
-    public bool Save(SessionIdentity identity, GitContext git, DateTimeOffset? now = null)
+    public bool Save(SessionIdentity identity, GitContext git, DateTimeOffset? now = null, string? nativeName = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;
         var projection = new IdentityPresentation(identity.Key, at, identity.Name, identity.Subject,
             identity.Palette, identity.Checkout(identity.LaunchDirectory ?? ""), git,
-            identity.ManualName is not null ? "manual" : identity.NativeTitle is not null ? "native-user" :
-            identity.PinnedChange is not null ? "pinned-change" : identity.ActiveWork is not null ? identity.WorkSource ?? "work" :
-            "fallback");
+            identity.Provenance, nativeName);
         var path = FilePath(identity.Key);
         try
         {

@@ -25,8 +25,6 @@ public sealed class OverviewForm : Form
     {
         Width = 210
     };
-    // Native-name switches act on Codex only: Claude's native title write is unfinished (sync-native-session-titles).
-    private Button[] nativeSwitches = [];
     private readonly Label status = new()
     {
         AutoSize = true,
@@ -125,7 +123,6 @@ public sealed class OverviewForm : Form
                 status.Text = "Native title released; Bell Tower name in use";
             }
         };
-        nativeSwitches = [enableNative, pauseNative];
         enableNative.Click += (_, _) => SetNative(true);
         pauseNative.Click += (_, _) => SetNative(false);
         var configure = new Button { Text = "Apply checkout/color", AutoSize = true };
@@ -201,8 +198,6 @@ public sealed class OverviewForm : Form
             return;
         }
 
-        foreach (var button in nativeSwitches)
-        { button.Enabled = value.State.Provider == "codex"; }
         var changed = editing != key;
         if (changed || name.Text == originalName)
         {

@@ -42,7 +42,11 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
         try
         {
             var (working, process) = git ?? Contexts(identity, session.Directory, new GitReader());
-            var desired = SessionPresentation.CodexName(identity.Name, working, process);
+            if (SessionPresentation.NativeName(identity, working, process) is not { } desired)
+            {
+                // A fallback or native user name is never written.
+                return;
+            }
             if (schedule is not null && !schedule.Due(session.Key, desired, identity.NativeSyncTakeOwnership || identity.NativeSyncStatus == "pending"))
             {
                 return;
@@ -76,7 +80,7 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
                 client.SetNameAsync(session.SessionId, desired, timeout.Token).GetAwaiter().GetResult();
             }
             // Preserve a concurrent user request to disable synchronization.
-            identities.Update(session.Key, session.Directory, value => value.NativeSyncEnabled && NativeNamePolicy.Confirm(value, desired));
+            identities.Update(session.Key, session.Directory, value => NativeNamePolicy.Confirm(value, desired));
             schedule?.Succeeded(session.Key, desired);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or WebSocketException or

@@ -183,8 +183,13 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             { continue; }
             // Bell Tower's own titles and a title the user released with "use Bell Tower name" are not user overrides;
             // as the newest title they do replace an earlier user title in the conversation.
-            // NativeNamePolicy.Ours is reserved for the deferred native-title write (sync-native-session-titles).
-            var ignored = NativeNamePolicy.Ours(value, title) || value.NativeTitleReleased is not null && IdentityText.Optional(title) == value.NativeTitleReleased;
+            // A title Bell Tower published is read back as confirmation; one set outside Bell Tower is a user title and pauses writes.
+            var ours = NativeNamePolicy.Ours(value, title);
+            var ignored = ours || value.NativeTitleReleased is not null && IdentityText.Optional(title) == value.NativeTitleReleased;
+            if (ours)
+            { NativeNamePolicy.ConfirmRead(value, title); }
+            else if (!ignored && value.NativeSyncEnabled && IdentityText.Optional(title) is not null)
+            { NativeNamePolicy.Pause(value, title); }
             value.NativeTitle = ignored ? null : IdentityText.Optional(title);
             value.NativeTitleSource = ignored ? null : HistoryState.ClaudeTitleSource;
             if (!ignored)

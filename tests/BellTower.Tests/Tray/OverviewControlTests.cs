@@ -39,8 +39,7 @@ public sealed class OverviewControlTests
     [Fact]
     public void NativeStatusAndWordingAreTheSameForBothClients()
     {
-        Assert.StartsWith("Claude Code native name: unfinished", OverviewForm.NativeStatus(Row("claude")));
-        Assert.Contains("sync-native-session-titles", OverviewForm.NativeStatus(Row("claude")));
+        Assert.StartsWith("Claude Code native name: synchronized", OverviewForm.NativeStatus(Row("claude")));
         Assert.StartsWith("Codex native name: synchronized", OverviewForm.NativeStatus(Row("codex")));
         Assert.Contains("checkout (unique-work): C:\\Code\\D360-worktrees\\DEP-7070", OverviewForm.NativeStatus(Row("claude")));
         var pinned = Row("codex");
@@ -61,7 +60,7 @@ public sealed class OverviewControlTests
             var configure = new List<(string Key, string? Checkout, string? Color, bool Reset)>();
             form.SetNativeSync += (key, enabled) => native.Add((key, enabled));
             form.ConfigureIdentity += (key, checkout, color, reset) => configure.Add((key, checkout, color, reset));
-            form.RefreshRows([Row("claude", "unavailable: supported Claude metadata API"), Row("codex", "paused: native chat name was set outside Bell Tower")], DateTimeOffset.UtcNow);
+            form.RefreshRows([Row("claude", "paused: native chat name was set outside Bell Tower"), Row("codex", "paused: native chat name was set outside Bell Tower")], DateTimeOffset.UtcNow);
 
             var buttons = All<Button>(form).ToDictionary(button => button.Text);
             Assert.DoesNotContain(buttons.Keys, text => text.Contains("Codex", StringComparison.Ordinal));
@@ -74,20 +73,15 @@ public sealed class OverviewControlTests
             Assert.DoesNotContain(All<Label>(form), label => label.Text == "Role");
             var checkout = texts[2];
             var color = texts[3];
-            foreach (var (index, key, expected) in new[] { (0, "claude:one", "Claude Code native name: unfinished"), (1, "codex:one", "Codex native name: paused") })
+            foreach (var (index, key, expected) in new[] { (0, "claude:one", "Claude Code native name: paused"), (1, "codex:one", "Codex native name: paused") })
             {
                 Select(form, index);
                 Assert.StartsWith(expected, form.StatusText);
-                // Claude's native title write is unfinished, so its native switches are disabled; Use Bell Tower name is shared.
-                var codex = key.StartsWith("codex", StringComparison.Ordinal);
-                Assert.Equal(codex, buttons["Pause native names"].Enabled);
-                Assert.Equal(codex, buttons["Use name in native chat"].Enabled);
+                Assert.True(buttons["Pause native names"].Enabled);
+                Assert.True(buttons["Use name in native chat"].Enabled);
                 Assert.True(buttons["Use Bell Tower name"].Enabled);
-                if (codex)
-                {
-                    Click(buttons["Pause native names"]);
-                    Click(buttons["Use name in native chat"]);
-                }
+                Click(buttons["Pause native names"]);
+                Click(buttons["Use name in native chat"]);
                 Click(buttons["Use Bell Tower name"]);
                 Assert.Equal(key, released[^1]);
                 checkout.Text = @"C:\Code\D360-worktrees\DEP-7070";
@@ -96,10 +90,7 @@ public sealed class OverviewControlTests
                 Click(buttons["Clear checkout"]);
                 Click(buttons["Random color"]);
                 Click(buttons["Reset pins"]);
-                if (codex)
-                { Assert.Equal(new[] { (key, false), (key, true) }, native.TakeLast(2).ToArray()); }
-                else
-                { Assert.DoesNotContain(native, item => item.Key == key); }
+                Assert.Equal(new[] { (key, false), (key, true) }, native.TakeLast(2).ToArray());
                 Assert.Equal((key, @"C:\Code\D360-worktrees\DEP-7070", "red", false), configure[^4]);
                 Assert.Equal((key, "", null, false), configure[^3]);
                 Assert.Equal((key, null, "random", false), configure[^2]);

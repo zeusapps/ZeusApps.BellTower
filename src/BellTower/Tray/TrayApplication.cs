@@ -32,6 +32,7 @@ public sealed class TrayApplication : ApplicationContext
     private readonly IdentityHistoryReader history;
     private readonly TerminalTitlePump titles;
     private readonly NativeNamePump nativeNames;
+    private readonly ClaudeNameService claudeNames;
     private readonly CodexPermissionPump permissions;
     private readonly ClaudeDeclineWatcher declines;
     private readonly AlertPolicy policy = new(DateTimeOffset.UtcNow);
@@ -72,6 +73,7 @@ public sealed class TrayApplication : ApplicationContext
         // One runtime opener: both services use the same access selection and share the shared-backend backoff.
         var codexRuntime = new CodexRuntimeOpener(paths);
         nativeNames = new(paths, checkout, opener: codexRuntime);
+        claudeNames = new(paths);
         permissions = new(paths, opener: codexRuntime);
         declines = new(paths);
         config = configuration.Read();
@@ -213,7 +215,7 @@ public sealed class TrayApplication : ApplicationContext
                     {
                         NativeNameControl.SetEnabled(paths, session, enabled);
                     }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or NotSupportedException)
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
                         new LocalLog(paths).Write("native-name-control-failed");
                     }
@@ -351,7 +353,16 @@ public sealed class TrayApplication : ApplicationContext
             {
                 await Task.Run(() => history.Refresh(session), updateCancellation.Token);
                 var git = await identityResolver.RefreshAsync(session, updateCancellation.Token);
-                new IdentityPresentationStore(paths).Save(identities.Get(session.Key, session.Directory), git);
+                var identity = identities.Get(session.Key, session.Directory);
+                string? nativeName = null;
+                if (session.Provider == "claude")
+                {
+                    // Intent is recorded before the snapshot carries the name, so the history reader recognizes it as ours.
+                    var process = await checkout.ReadAsync(session.Directory);
+                    nativeName = claudeNames.Prepare(session, git, process);
+                    identity = identities.Get(session.Key, session.Directory);
+                }
+                new IdentityPresentationStore(paths).Save(identity, git, nativeName: nativeName);
                 details.Add((session.Key, git));
             }
             if (disposed)

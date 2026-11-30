@@ -3,9 +3,9 @@ using BellTower.IO;
 
 namespace BellTower.Sessions;
 
-// Drives the shipped Codex native-name synchronization. The service is long-lived and change-driven through its
-// NativeNameSchedule, so an idle session costs a local file read and nothing else. Claude has no native write in
-// this release (deferred to sync-native-session-titles), so Claude sessions are not visited.
+// Drives the Codex native-name synchronization. The service is long-lived and change-driven through its
+// NativeNameSchedule, so an idle session costs a local file read and nothing else. Claude names need no runtime write:
+// the tray publishes them in the presentation snapshot (ClaudeNameService), so Claude sessions are not visited here.
 public sealed class NativeNamePump : IDisposable
 {
     private readonly DataPaths paths;

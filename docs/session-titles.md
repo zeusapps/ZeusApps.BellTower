@@ -45,10 +45,10 @@ Updated local **Start-Codex** launches create one dedicated app-server with a ra
 
 Existing sessions and explicit remote connections are unchanged, except that a conversation served by an existing shared backend is read and named as a non-owning observer (see [compatibility](compatibility.md)). An explicit `--no-daemon` agent argument retains standalone operation, whose native name cannot be updated externally. Dedicated-startup failures fall back to standalone tracking. Native executables and the official npm bootstrap are supported; custom shims may require standalone mode.
 
-A pre-existing explicit native name or native `/rename` pauses automatic writes. **Sessions > Use name in native chat** (or **Use Bell Tower name**) explicitly takes ownership/resumes; **Pause native names** disables writes. These switches act on Codex sessions only; Claude Code's native title write is deferred to `sync-native-session-titles`. CLI equivalents:
+A pre-existing explicit native name or native `/rename` pauses automatic writes. **Sessions > Use name in native chat** (or **Use Bell Tower name**) explicitly takes ownership/resumes; **Pause native names** disables writes. These switches act on both Claude Code and Codex sessions. Claude Code receives the name through the hook session title at each user prompt (and at start or resume only when the tray's snapshot is under 30 s old), so it appears at the next prompt (a change first selected in a final reply is not applied before the session is closed); Codex is written immediately through its runtime. Only a manual Bell Tower name or a change association is written, never a directory, branch or ticket fallback, so a Codex session without a change keeps its current native name and its footer no longer shows the project directory. A `/rename` to exactly a recently published name counts as Bell Tower's own, and a `/rename` followed by a prompt within about 2 s (before the next tray refresh) can be overwritten by Bell Tower's title. Codex 0.172.0's resume picker lists the thread name (source reading, no live trial). CLI equivalents:
 
 ```text
-bell-tower native-sync --session "codex:SESSION_ID" --mode enable
+bell-tower native-sync --session "claude:SESSION_ID" --mode enable
 bell-tower native-sync --session "codex:SESSION_ID" --mode disable
 ```
 

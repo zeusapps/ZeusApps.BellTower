@@ -6,8 +6,13 @@ public static class SessionPresentation
     private const int ContextLimit = 40;
     private const int SuffixLimit = 80;
 
-    // The context never takes more than SuffixLimit, so the name keeps room. Codex's native branch field describes the process folder, so the name carries the working branch only when it differs.
-    public static string CodexName(string name, GitContext working, GitContext process)
+    // The one name both clients write natively: null when the name is a directory, branch or ticket fallback or a native user
+    // title (neither is written), or when synchronization is off for the session.
+    public static string? NativeName(SessionIdentity identity, GitContext working, GitContext process) =>
+        !identity.NativeSyncEnabled || identity.Provenance is "fallback" or "native-user" ? null : Compose(identity.Name, working, process);
+
+    // The context never takes more than SuffixLimit, so the name keeps room. The native branch field describes the process folder, so the name carries the working branch only when it differs.
+    public static string Compose(string name, GitContext working, GitContext process)
     {
         var clean = IdentityText.Clean(name);
         var worktree = IdentityText.Optional(working.Worktree);

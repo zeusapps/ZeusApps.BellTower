@@ -32,7 +32,7 @@ public sealed class SessionCatalog
             {
                 AttachmentHealth = session.AttachmentHealth,
                 // Both clients expose the same native-name status; only the displayed text differs by adapter.
-                NativePresentationName = session.Provider == "codex" ? CodexName(identity, session.Directory, git) : identity.Name,
+                NativePresentationName = ComposedName(identity, session.Directory, git),
                 NativeNameSynchronization = NativeNamePolicy.StatusFor(session.Provider, identity),
                 Checkout = identity.Checkout(session.Directory),
                 CheckoutSource = identity.CheckoutPin is null ? identity.CheckoutSource : CheckoutPolicy.User
@@ -40,10 +40,10 @@ public sealed class SessionCatalog
         }).ToArray();
     }
 
-    private static string CodexName(SessionIdentity identity, string directory, GitReader git)
+    private static string ComposedName(SessionIdentity identity, string directory, GitReader git)
     {
         var (working, process) = CodexNameService.Contexts(identity, directory, git);
-        return SessionPresentation.CodexName(identity.Name, working, process);
+        return SessionPresentation.Compose(identity.Name, working, process);
     }
 
     public SessionIdentity Rename(string key, string? name, string? change)

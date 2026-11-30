@@ -25,16 +25,16 @@ public sealed class PresentationTests
     [InlineData("main", "main", null, "Task")]
     public void CodexNameCarriesTheWorkingBranchOnlyWhenTheProcessFolderIsOnAnotherBranch(string branch, string processBranch, string? worktree, string expected)
     {
-        Assert.Equal(expected, SessionPresentation.CodexName("Task", new(branch, worktree), new(processBranch)));
+        Assert.Equal(expected, SessionPresentation.Compose("Task", new(branch, worktree), new(processBranch)));
     }
 
     [Fact]
     public void CodexNameStaysWithinTheLimitByShorteningTheNameBeforeTheContext()
     {
-        var name = SessionPresentation.CodexName(new string('n', 100), new(new string('b', 90), new string('w', 90)), new("main"));
+        var name = SessionPresentation.Compose(new string('n', 100), new(new string('b', 90), new string('w', 90)), new("main"));
         Assert.Equal(100, name.Length);
         Assert.StartsWith(new string('n', 20) + " | worktree: " + new string('w', 40) + " | branch: b", name);
-        Assert.DoesNotContain('\u001b', SessionPresentation.CodexName("Task\u001b", new("b", "tree\n"), new("main")));
+        Assert.DoesNotContain('\u001b', SessionPresentation.Compose("Task\u001b", new("b", "tree\n"), new("main")));
     }
 
     [Fact]
