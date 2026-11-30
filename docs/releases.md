@@ -6,7 +6,7 @@ Build packages with PowerShell 7, .NET 10, MSVC x64/x86 build tools and the Wind
 
 Setup copies the selected payload's verified ingress to one stable path under the data root (`integrations/provider-ingress/bell-tower-ingress.exe`); the provider hook commands name that path and never change. Every update and switch replaces the file's bytes with the selected version's ingress (Windows allows renaming a running image, so a hook running at that moment finishes on the old bytes; leftover `.old-*` copies are removed at a later swap). Codex keys hook trust on the command text, not on the bytes it runs (probe at Codex 0.172.0 recorded in the `simplify-a-install-and-switching` change evidence), so no re-trust follows an update. [Contract and acceptance evidence](hook-ingress.md) includes isolated benchmarks and lifecycle trials. Unverified provider transcript schemas and authenticated field acceptance remain explicitly open.
 
-Bell Tower is distributed from [zeusapps/ZeusApps.BellTower](https://github.com/zeusapps/ZeusApps.BellTower). The primary branch is main. Pushes to every branch and pull requests run Windows validation, which installs the pinned Codex CLI 0.172.0 for the hook shell-selection probe. A matching immutable vMAJOR.MINOR.PATCH tag calls the same validation before publishing its exact checked ZIP, SHA-256 file, and small release-metadata JSON sidecar. Automatic application checks never publish source or install an update.
+Bell Tower is distributed from [zeusapps/ZeusApps.BellTower](https://github.com/zeusapps/ZeusApps.BellTower). The primary branch is main. Pushes to every branch and pull requests run Windows validation, which installs the pinned Codex CLI 0.172.0 for the hook shell-selection probe. A matching immutable vMAJOR.MINOR.PATCH tag calls the same validation before publishing its exact checked ZIP, SHA-256 file, small release-metadata JSON sidecar and the sidecar's detached publisher signature (`.release.json.sig`, see [Publisher signature](#publisher-signature)). Automatic application checks never publish source or install an update.
 
 ## Install a versioned release
 
@@ -18,7 +18,7 @@ Run setup --desktop without --apply first to review integration changes, then ap
 
 ## Check and install
 
-The installed tray checks the official stable feed in the background, at most once per day for processes sharing a data directory. Checks use bounded requests, coordinated cache state, server retry guidance, and seven-day notice expiry. They transmit application identification and HTTP metadata, not session contents, paths, or runtime tokens. Disable automatic checks by setting updates.enabled to false in the selected data directory's config.json. Source builds do not start automatic discovery.
+The installed tray checks the official stable feed in the background, at most once per day for processes sharing a data directory. Checks use bounded requests, coordinated cache state, server retry guidance, and seven-day notice expiry. They transmit application identification and HTTP metadata, not session contents, paths, or runtime tokens. Turn automatic checks off with the tray item "Check for updates automatically" (it writes `updates.enabled` in the selected data directory's config.json; editing the file works too). Check for updates and Install update stay available. Source builds do not start automatic discovery.
 
 Use Check for updates in the tray or:
 
@@ -35,6 +35,33 @@ bell-tower use VERSION
 During activation, only the tray for the selected data directory restarts. Claude/Codex agents, terminal hosts, dedicated runtime managers/backends, and other data-directory trays remain running. Hooks still write captures to the spool through the stable ingress. The new tray reloads state and verified runtime endpoints. Existing due waits restore silently; names, palettes, episode timing, dismissal, and viewed timers survive. If no tray was running when a CLI update started, activation leaves it stopped.
 
 Owned shell functions and the owned bridge are refreshed without enabling other providers or adopting unowned extensions. New shells load refreshed functions. Reload VS Code when convenient to load a new extension. User edits can leave integration refresh pending; status reports that partial result. Editors, shells, and agent sessions are never restarted automatically.
+
+## Publisher signature
+
+The publish job signs the exact bytes of `bell-tower-VERSION-win-x64.release.json` with ECDSA P-256 / SHA-256 (DER signature) and uploads the result as `bell-tower-VERSION-win-x64.release.json.sig`. The private key is the `RELEASE_SIGNING_KEY` secret of the protected `release` environment; validation never receives it, and a release without the secret fails instead of publishing unsigned. A client verifies the feed's descriptor against the public key built into the running version before it reads the descriptor; a missing or invalid signature gives a trust error and no offer. `update --from` and `use` do not need a signature. The hash, inventory and activation checks run as before.
+
+Public key (the same file is embedded in the application and read by the workflow): [release-signing-key.pub.pem](release-signing-key.pub.pem)
+
+~~~
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF/cWLRR86RFY5ipm/WcjHV2RPpJ3
+rtdSoarn0VVU7Li6NQnvQnlMoBU0z8O7Cr8P2g7s9w/OaTZoYvdYFQ+xaA==
+-----END PUBLIC KEY-----
+~~~
+
+SHA-256 fingerprint of the DER public key: `aed78a780a942f5c6d2d952615e3186c9285e96d8b2fd9cd9b4e481311b8d76d`
+
+**Pending:** this is a placeholder whose private key was discarded. The maintainer replaces the key file, this block and the fingerprint (`openssl pkey -pubin -in release-signing-key.pub.pem -outform DER | openssl dgst -sha256`) with the real release key, and stores the private key as the `RELEASE_SIGNING_KEY` secret of the `release` environment, before the first signed release.
+
+Manual check of a downloaded release (a successful check prints `Verified OK`):
+
+~~~
+openssl dgst -sha256 -verify release-signing-key.pub.pem -signature bell-tower-VERSION-win-x64.release.json.sig bell-tower-VERSION-win-x64.release.json
+~~~
+
+Key change: publish a release signed with the old key that carries the new key. Known limitation: a client that skips that release rejects a later release signed only by the new key and its user installs the bridging release by hand.
+
+Bootstrap limit: 0.1.11 and older clients do not know `.sig`, so they install the first signed release by its hash only; every release after that is verified by the client.
 
 ## Compatibility, switching, and retained versions
 
@@ -66,6 +93,6 @@ A separate installation directory is an alternative: extract the new complete re
 2. Select an unpublished version and synchronize Directory.Build.props and vscode/package.json. Never reuse/move a public tag. Run locked restore, Release build/test, JavaScript tests, formatting, package creation, and scripts/update-acceptance.ps1.
 3. The first acceptance baseline is current source compiled separately with fixture version 0.1.7; it proves two compiled versions and the new layout/process contracts, not historical compatibility with the legacy executable-only 0.1.7. On later releases, CI downloads the previous official stable version as the baseline. Locally pass -BaselineArchive to test that real package.
 4. Commit and push main, observe validation, then push the matching version tag. The release workflow validates the exact tag and downloads the already validated artifact for publication; its publisher alone receives contents-write permission.
-5. The maintained notes for 0.1.11 are in [release-notes-0.1.11.md](release-notes-0.1.11.md); the workflow only generates notes with --generate-notes, so paste or replace the body. Independently download all three public assets, verify hashes/contracts, extract and run --version and --distribution-info through the launcher, and check update --check against isolated data. Confirm the latest stable endpoint and record release/workflow links plus actual evidence before declaring the release complete.
+5. The maintained notes for 0.1.11 are in [release-notes-0.1.11.md](release-notes-0.1.11.md); the workflow only generates notes with --generate-notes, so paste or replace the body. Independently download all four public assets, verify hashes/contracts and the `.sig` with the openssl command above, extract and run --version and --distribution-info through the launcher, and check update --check against isolated data. Confirm the latest stable endpoint and record release/workflow links plus actual evidence before declaring the release complete.
 
 Packaged acceptance uses disposable hidden Windows consoles, a fixture authenticated loopback backend (no model calls), a real dedicated runtime manager, a live fake agent/launch process, and isolated state. It exercises version activation, reconnection, event delivery, state preservation, stopped-tray activation, and a second package installed with `update --from` without a setup rerun, with hooks delivered through the stable ingress. The fixture terminates only its own processes during cleanup. Existing authenticated provider/host acceptance gaps remain documented separately.
