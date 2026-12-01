@@ -266,7 +266,51 @@ public sealed class FastHookSetupTests
         var settings = JsonNode.Parse(editor.Edit(provider, "settings.json", null, new([], []), ownership, false, false))!;
         Assert.True(settings["hooks"]!["Stop"]![0]!["hooks"]![0]!["async"]!.GetValue<bool>());
         Assert.Null(settings["hooks"]!["SessionEnd"]![0]!["hooks"]![0]!["async"]);
+        // Claude's title hooks are synchronous, because an async hook cannot return a session title; Codex has none.
+        foreach (var name in new[] { "SessionStart", "UserPromptSubmit" })
+        {
+            Assert.Equal(provider == "codex", settings["hooks"]![name]![0]!["hooks"]![0]!["async"] is not null);
+        }
         Assert.NotEmpty(ownership.Handlers["settings.json"]);
+    }
+
+    [Fact]
+    public void AnAsyncClaudeTitleHookInstallIsReplacedByTheSynchronousRegistrationAndDoctorReportsItOutOfDate()
+    {
+        using var workspace = new TestWorkspace();
+        var claudeHome = Path.Combine(workspace.Root, "claude-home");
+        Directory.CreateDirectory(claudeHome);
+        var path = Path.Combine(claudeHome, "settings.json");
+        var editor = new ProviderSettingsEditor(new HookCommandBuilder("unused", workspace.Paths, "D:/fixture/helper.exe"));
+        var ownership = new IntegrationOwnership([], []);
+        var settings = JsonNode.Parse(editor.Edit("claude", path, null, new([], []), ownership, false, false))!;
+        // The earlier shipped registration: every event but SessionEnd async.
+        foreach (var name in new[] { "SessionStart", "UserPromptSubmit" })
+        { settings["hooks"]![name]![0]!["hooks"]![0]!["async"] = true; }
+        ownership.Handlers[path] = ownership.Handlers[path].Select(owned => owned.Event is "SessionStart" or "UserPromptSubmit"
+            ? owned with { Handler = AsAsync(owned.Handler) } : owned).ToList();
+        File.WriteAllText(path, settings.ToJsonString());
+        AtomicFile.Write(Path.Combine(workspace.Paths.Root, "integration.json"), Json.Encode(ownership));
+        string Status() => Json.Encode(new BellTower.Diagnostics.HookDeliveryReporter(workspace.Paths, claudeHome, null).Report());
+
+        Assert.Contains("out of date", Status());
+        var notes = new List<string>();
+        var next = new IntegrationOwnership(new(ownership.Commands), []) { Handlers = new(ownership.Handlers) };
+        var updated = JsonNode.Parse(editor.Edit("claude", path, File.ReadAllText(path), ownership, next, false, false, notes: notes))!;
+        Assert.Contains(notes, note => note.StartsWith("Replace owned SessionStart", StringComparison.Ordinal));
+        foreach (var name in new[] { "SessionStart", "UserPromptSubmit" })
+        { Assert.Null(updated["hooks"]![name]![0]!["hooks"]![0]!["async"]); }
+        Assert.True(updated["hooks"]!["Stop"]![0]!["hooks"]![0]!["async"]!.GetValue<bool>());
+        File.WriteAllText(path, updated.ToJsonString());
+        AtomicFile.Write(Path.Combine(workspace.Paths.Root, "integration.json"), Json.Encode(next));
+        Assert.Contains("\"sessionTitleHooks\":\"current\"", Status().Replace(" ", ""));
+    }
+
+    private static string AsAsync(string handler)
+    {
+        var node = JsonNode.Parse(handler)!;
+        node["async"] = true;
+        return node.ToJsonString();
     }
 
     [Theory]

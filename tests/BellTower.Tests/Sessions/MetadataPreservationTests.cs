@@ -51,15 +51,8 @@ public sealed class MetadataPreservationTests
             var session = states.Read().Sessions[key];
             catalog.Rename(key, "Manual title", "dep-7070-fix");
             catalog.Configure(key, seven, null, false);
-            if (provider == "codex")
-            {
-                catalog.SetNativeNames(key, false);
-                catalog.SetNativeNames(key, true);
-            }
-            else
-            {
-                Assert.Throws<NotSupportedException>(() => catalog.SetNativeNames(key, true));
-            }
+            catalog.SetNativeNames(key, false);
+            catalog.SetNativeNames(key, true);
             catalog.UseBellTowerName(key);
             await resolver.RefreshAsync(session);
             new IdentityPresentationStore(workspace.Paths).Save(identities.Get(key, family.Main), new GitContext("DEP-7070-login", "DEP-7070"));

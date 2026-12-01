@@ -103,24 +103,20 @@ public sealed class SessionDetailViewModelTests
     }
 
     [Theory]
-    [InlineData("claude", false)]
-    [InlineData("codex", true)]
-    public void NativeTitleControlsFollowTheCapabilityWhileOtherSectionsMatch(string provider, bool supported)
+    [InlineData("claude", "Claude Code")]
+    [InlineData("codex", "Codex")]
+    public void NativeTitleControlsMatchForBothClients(string provider, string client)
     {
         var (detail, actions, reports) = Open(provider);
-        Assert.Equal(supported, detail.NativeSupported);
-        Assert.Equal(!supported, detail.NativeStatus == NativeNameCapability.ClaudeUnsupported);
-        Assert.Equal(supported, detail.CanUseBellTowerName);
+        Assert.True(detail.NativeSupported);
+        Assert.True(detail.CanUseBellTowerName);
         Assert.Equal(Palette.Series.Count, detail.Swatches.Count);
         Assert.Equal(@"C:\Code\Project-worktrees\DEP-1", detail.Checkout);
-        if (supported)
-        {
-            detail.UseNativeNameCommand.Execute(null);
-            detail.PauseNativeNamesCommand.Execute(null);
-            detail.UseBellTowerNameCommand.Execute(null);
-            Assert.Equal([$"native {provider}:one True", $"native {provider}:one False", $"release {provider}:one"], actions.Calls);
-            Assert.Equal("Codex native name update requested", reports[0]);
-        }
+        detail.UseNativeNameCommand.Execute(null);
+        detail.PauseNativeNamesCommand.Execute(null);
+        detail.UseBellTowerNameCommand.Execute(null);
+        Assert.Equal([$"native {provider}:one True", $"native {provider}:one False", $"release {provider}:one"], actions.Calls);
+        Assert.Equal(client + " native name update requested", reports[0]);
     }
 
     [Theory]

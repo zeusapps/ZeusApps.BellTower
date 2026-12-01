@@ -46,14 +46,12 @@ public sealed class SessionPresentationTests
     }
 
     [Theory]
-    [InlineData("claude", false)]
-    [InlineData("codex", true)]
-    public void NativeTitleSupportComesFromOneCapability(string provider, bool supported)
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void NativeTitleSupportComesFromOneCapability(string provider)
     {
         var support = NativeNameCapability.For(provider);
-        Assert.Equal(supported, support.Supported);
-        Assert.Equal(supported, support.Reason is null);
-        if (!supported)
-        { Assert.Equal("Writing Claude Code native titles is not supported yet", support.Reason); }
+        Assert.True(support.Supported);
+        Assert.Null(support.Reason);
     }
 }

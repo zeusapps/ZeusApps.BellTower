@@ -7,7 +7,7 @@ namespace BellTower.Cli;
 
 internal sealed class NativeSyncCommand : Command
 {
-    public NativeSyncCommand(Option<string?> dataDirectory) : base("native-sync", "Enable or pause Bell Tower's native chat-name updates (Codex; Claude Code's native title write is unfinished).")
+    public NativeSyncCommand(Option<string?> dataDirectory) : base("native-sync", "Enable or pause Bell Tower's native chat-name updates for a Claude Code or Codex session.")
     {
         var session = CommonOptions.Text("--session", "Provider-qualified session ID (claude:... or codex:...).", true);
         var mode = CommonOptions.Text("--mode", "enable takes ownership of the current native name; disable pauses updates.", true);
@@ -21,10 +21,7 @@ internal sealed class NativeSyncCommand : Command
             {
                 throw new ArgumentException("A live registered Claude Code or Codex session is required.");
             }
-            try
-            { NativeNameControl.SetEnabled(paths, state, result.GetValue(mode) == "enable"); }
-            catch (NotSupportedException error)
-            { throw new ArgumentException(error.Message); }
+            NativeNameControl.SetEnabled(paths, state, result.GetValue(mode) == "enable");
             new CodexNameService(paths).Sync(state);
             result.InvocationConfiguration.Output.WriteLine(NativeNamePolicy.StatusFor(state.Provider, new IdentityStore(paths).Get(state.Key, state.Directory)));
         });

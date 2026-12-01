@@ -129,7 +129,9 @@ public sealed class ProviderSettingsEditor(HookCommandBuilder commands)
             }
 
             var handler = new JsonObject { ["type"] = "command", ["command"] = command, ["timeout"] = 3 };
-            if (eventName != "SessionEnd")
+            // SessionEnd is synchronous by design. Claude's SessionStart and UserPromptSubmit are synchronous too: an async hook
+            // delivers only additionalContext and systemMessage, so the session title Bell Tower returns would be dropped.
+            if (eventName != "SessionEnd" && !(provider == "claude" && eventName is "SessionStart" or "UserPromptSubmit"))
             {
                 handler["async"] = true;
             }

@@ -183,17 +183,83 @@ public sealed class NativeNameTests : IDisposable
         Assert.Equal("First", codexClient.Names[codex.SessionId]);
     }
 
-    [Fact]
-    public void ClaudeHasNoNativeWriteSoTheSyncSwitchesRefuseItAndTheStatusIsHonest()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void PauseAndResumeActOnBothClientsForThatSessionOnly(string provider)
     {
-        var claude = ClaudeSession();
-        Assert.Throws<NotSupportedException>(() => NativeNameControl.SetEnabled(workspace.Paths, claude, true));
-        Assert.Throws<NotSupportedException>(() => NativeNameControl.SetEnabled(workspace.Paths, claude, false));
-        var identity = Identities.Get(claude.Key, workspace.Root);
-        Assert.True(identity.NativeSyncEnabled);
-        Assert.Contains("sync-native-session-titles", NativeNamePolicy.StatusFor("claude", identity));
-        Assert.Contains("not a provider restriction", NativeNamePolicy.StatusFor("claude", identity));
-        Assert.Equal(identity.NativeSyncStatus, NativeNamePolicy.StatusFor("codex", identity));
+        var session = provider == "claude" ? ClaudeSession() : CodexSession();
+        var other = provider == "claude" ? CodexSession("two") : ClaudeSession("two");
+        NativeNameControl.SetEnabled(workspace.Paths, session, false);
+        var paused = Identities.Get(session.Key, workspace.Root);
+        Assert.False(paused.NativeSyncEnabled);
+        Assert.Equal("disabled", NativeNamePolicy.StatusFor(provider, paused));
+        NativeNameControl.SetEnabled(workspace.Paths, session, true);
+        var resumed = Identities.Get(session.Key, workspace.Root);
+        Assert.True(resumed.NativeSyncEnabled);
+        Assert.True(resumed.NativeSyncTakeOwnership);
+        Assert.Equal("pending", NativeNamePolicy.StatusFor(provider, resumed));
+        Assert.True(Identities.Get(other.Key, workspace.Root).NativeSyncEnabled);
+    }
+
+    [Theory]
+    [InlineData("manual", true)]
+    [InlineData("pinned-change", true)]
+    [InlineData("fallback", false)]
+    [InlineData("native-user", false)]
+    [InlineData("disabled", false)]
+    public void TheDesiredNativeNameIsNullForFallbackNativeUserOrDisabledSessions(string case_, bool written)
+    {
+        var identity = new SessionIdentity { Key = "claude:one", DefaultName = "Repo", Palette = Palette.Create() };
+        switch (case_)
+        {
+            case "manual":
+                identity.ManualName = "Mine";
+                break;
+            case "pinned-change":
+                ChangeOrigin.Pin(identity, "change-a");
+                break;
+            case "native-user":
+                identity.NativeTitle = "Typed";
+                break;
+            case "disabled":
+                identity.ManualName = "Mine";
+                identity.NativeSyncEnabled = false;
+                break;
+        }
+        var name = SessionPresentation.NativeName(identity, new GitContext("main", "wt"), new GitContext("main", null));
+        Assert.Equal(written, name is not null);
+        if (written)
+        { Assert.Equal(identity.Name + " | worktree: wt", name); }
+    }
+
+    [Fact]
+    public void ANameSwitchedAwayFromBeforeItWasReadBackStaysOursWhileADifferentNamePauses()
+    {
+        var identity = new SessionIdentity { Key = "claude:one", Palette = Palette.Create() };
+        NativeNamePolicy.RecordIntent(identity, "A");
+        NativeNamePolicy.RecordIntent(identity, "B");
+        Assert.False(NativeNamePolicy.Conflict(identity, "A"));
+        Assert.False(NativeNamePolicy.Conflict(identity, "B"));
+        Assert.True(NativeNamePolicy.Conflict(identity, "User"));
+        foreach (var name in new[] { "C", "D", "E" })
+        { NativeNamePolicy.RecordIntent(identity, name); }
+        Assert.Equal(NativeNamePolicy.RecentLimit, identity.NativeRecentNames.Count);
+        Assert.True(NativeNamePolicy.Conflict(identity, "A"));
+    }
+
+    [Fact]
+    public void ACodexSessionWithAFallbackNameIssuesNoWriteWhileAChangeNamedOneStillDoes()
+    {
+        var fallback = CodexSession("fallback");
+        Identities.Update(fallback.Key, workspace.Root, value => { value.ManualName = null; return true; });
+        var named = CodexSession("named");
+        var (service, _) = Codex();
+        service.Sync(fallback, (new GitContext(), new GitContext()));
+        Assert.Equal(0, codexClient.Writes);
+        service.Sync(named, (new GitContext(), new GitContext()));
+        Assert.Equal(1, codexClient.Writes);
+        Assert.Equal("First", codexClient.Names[named.SessionId]);
     }
 
     [Fact]

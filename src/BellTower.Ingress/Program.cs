@@ -16,6 +16,7 @@ public static class Program
         }
         string? root = null;
         var persisted = false;
+        var output = HookOutput.Neutral;
         try
         {
             // The installed adapter has exactly these arguments; parsing never starts the desktop CLI.
@@ -51,13 +52,15 @@ public static class Program
                 CaptureSpool.Write(root, envelope);
             }
             persisted = true;
+            output = HookOutput.For(root, provider, input.RootElement, at);
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
         {
             CaptureSpool.RecordRejection(root, exception);
         }
-        // This boundary never emits provider decisions, payloads or exception messages.
-        Console.WriteLine("{}");
+        // This boundary never emits provider decisions, payloads or exception messages. The one non-neutral output is a Claude
+        // session title (presentation), and only a snapshot the tray published; every failure keeps the neutral output.
+        Console.WriteLine(output);
         // Decision 9: after the capture is durable (or a benign event needs none) and the neutral output is out, a stopped tray is
         // started detached. It never waits, never throws and is skipped after a rejected capture or an argument error.
         if (persisted && root is not null)

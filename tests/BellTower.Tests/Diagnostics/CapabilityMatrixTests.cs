@@ -64,7 +64,7 @@ public sealed class CapabilityMatrixTests
     }
 
     [Fact]
-    public void DoctorReportsTheRowsTheDeferredClaudeNativeWriteAndTheIdentityDocument()
+    public void DoctorReportsTheRowsTheClaudeNativeWriteAndTheIdentityDocument()
     {
         using var workspace = new TestWorkspace();
         using var report = JsonDocument.Parse(Json.Encode(new DiagnosticsReporter(workspace.Paths).Report()));
@@ -73,7 +73,7 @@ public sealed class CapabilityMatrixTests
         Assert.Equal(CapabilityMatrix.Rows.Count, matrix.GetProperty(Name(matrix, "rows")).GetArrayLength());
         var claude = root.GetProperty(Name(root, "claude"));
         var naming = claude.GetProperty(Name(claude, "nameSynchronization")).GetString()!;
-        Assert.Contains("sync-native-session-titles", naming);
+        Assert.Contains("sessionTitle", naming);
         Assert.Equal("docs/session-identity.md", root.GetProperty(Name(root, "identityDocumentation")).GetString());
     }
 
