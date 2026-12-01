@@ -110,6 +110,9 @@ public sealed class SessionState
     public bool PossiblyWaiting(DateTimeOffset now) => !Ended && AttachmentHealth != "unavailable" && Reason is null && Episode is not null &&
         Episode != AcknowledgedEpisode && UnverifiedSince is { } since && since + UnverifiedGrace <= now;
 
+    // The user navigated to the current episode's terminal: its reminders go quiet and it is listed as Idle. RequiresAttention is unchanged so the chip stays.
+    public bool IsViewed => Episode is not null && ViewedEpisode == Episode;
+
     public bool RequiresAttention(DateTimeOffset now) => !Ended && AttachmentHealth != "unavailable" && Episode != AcknowledgedEpisode && Due is { } due && due <= now;
     public string Activity => Ended ? "ended" : AttachmentHealth == "unavailable" ? "unavailable" : Background.Count != 0 ? "background work" : ForegroundStopped ? "idle" : "working";
 }

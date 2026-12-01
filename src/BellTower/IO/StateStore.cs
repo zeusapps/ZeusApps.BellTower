@@ -42,7 +42,7 @@ public sealed class StateStore
         using var gate = new DataLock(paths, "state");
         var state = snapshots.Read();
         var current = actionable.Where(session => IsCurrentActionable(state, session, now)).ToArray();
-        var retained = state.Sessions.Values.Where(session => !session.Ended && session.Episode is not null && session.AcknowledgedEpisode != session.Episode)
+        var retained = state.Sessions.Values.Where(session => !session.Ended && session.Episode is not null && session.AcknowledgedEpisode != session.Episode && !session.IsViewed)
             .Select(session => ReminderPolicy.Key(session)).ToHashSet(StringComparer.Ordinal);
         var advance = ReminderPolicy.Advance(state, current, now, idle, settings, runId, retained);
         if (advance.Changed)
@@ -76,7 +76,7 @@ public sealed class StateStore
     private static bool IsCurrentActionable(AppState state, SessionState session, DateTimeOffset now) =>
         session.AttachmentHealth == "verified-live" && session.RequiresAttention(now) && session.Episode is not null && session.Reason is not null &&
         state.Sessions.TryGetValue(session.Key, out var persisted) && !persisted.Ended && persisted.AttachmentHealth == "verified-live" &&
-        persisted.AttachmentId == session.AttachmentId && persisted.Episode == session.Episode && persisted.AcknowledgedEpisode != persisted.Episode &&
+        persisted.AttachmentId == session.AttachmentId && persisted.Episode == session.Episode && !persisted.IsViewed && persisted.AcknowledgedEpisode != persisted.Episode &&
         persisted.Waits.Any(wait => wait.Episode == persisted.Episode && wait.Reason == session.Reason &&
             (wait.Reason != AttentionReason.Permission || wait.Confirmation == HumanConfirmation.Confirmed || session.NativePermissionPending == true));
 

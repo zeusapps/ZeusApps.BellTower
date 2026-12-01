@@ -48,17 +48,19 @@ public static class SessionPresentation
         _ => "Idle"
     };
 
-    // Needs you: a confirmed wait or an unverified possible wait. Idle: idle sessions and sessions whose terminal connection is unavailable.
+    // Needs you: a confirmed wait or an unverified possible wait that is not viewed. Idle: idle sessions, viewed waits and sessions whose terminal connection is unavailable.
     public static SessionGroup GroupOf(SessionState session, DateTimeOffset now)
     {
-        if (session.RequiresAttention(now) || session.PossiblyWaiting(now))
-        { return SessionGroup.NeedsYou; }
+        if (IsWaiting(session, now))
+        { return session.IsViewed ? SessionGroup.Idle : SessionGroup.NeedsYou; }
         return session.Activity is "working" or "background work" ? SessionGroup.Working : SessionGroup.Idle;
     }
 
-    // When the wait began; cards in Needs you are ordered by it, longest wait first.
+    private static bool IsWaiting(SessionState session, DateTimeOffset now) => session.RequiresAttention(now) || session.PossiblyWaiting(now);
+
+    // When the wait began; cards in Needs you are ordered by it, longest wait first. A viewed wait has no timer.
     public static DateTimeOffset? WaitingSince(SessionState session, DateTimeOffset now) =>
-        session.RequiresAttention(now) ? session.Since : session.PossiblyWaiting(now) ? session.UnverifiedSince : null;
+        session.IsViewed ? null : session.RequiresAttention(now) ? session.Since : session.PossiblyWaiting(now) ? session.UnverifiedSince : null;
 
     public const string UnverifiedWaitText = "Possibly waiting for approval. Unverified: no supported signal confirms it, so it is silent.";
 
@@ -71,6 +73,10 @@ public static class SessionPresentation
             return session.RequiresAttention(now)
                 ? Capitalize(AlertPolicy.ReasonText(session.Reason)) + ", waiting " + elapsed
                 : UnverifiedWaitText + " Waiting " + elapsed;
+        }
+        if (session.IsViewed && IsWaiting(session, now))
+        {
+            return session.RequiresAttention(now) ? Capitalize(AlertPolicy.ReasonText(session.Reason)) : UnverifiedWaitText;
         }
         return session.Activity switch
         {

@@ -3,17 +3,25 @@ using BellTower.IO;
 
 namespace BellTower.Tray;
 
-/// <summary>Decides what a finished chip navigation changes. A confirmed success or a shown permanent limit may hide a wait's timer.</summary>
+/// <summary>Where a navigation came from. Chip and Window mark the wait viewed; Cli never does.</summary>
+public enum NavigationSource
+{
+    Chip,
+    Window,
+    Cli
+}
+
+/// <summary>Decides what a finished navigation changes. A confirmed success or a shown permanent limit may mark a wait viewed.</summary>
 public static class NavigationOutcome
 {
     /// <summary>
-    /// Marks the episode viewed for a successful chip navigation or one that stated a permanent limit (no terminal destination
+    /// Marks the episode viewed for a successful chip or window navigation or one that stated a permanent limit (no terminal destination
     /// exists for the session) and returns true. A temporary failure (declined activation, stale session, navigator failure,
-    /// unverified terminal), a click that does not hide timers, or a missing episode changes nothing and returns false.
+    /// unverified terminal), a CLI navigation, or a missing episode changes nothing and returns false.
     /// </summary>
-    public static bool ApplyViewed(StateStore store, string key, string? episode, FocusResult result, bool hideTimer)
+    public static bool ApplyViewed(StateStore store, string key, string? episode, FocusResult result, NavigationSource source)
     {
-        if (!(result.Success || NavigationReasons.IsPermanentLimit(result)) || !hideTimer || episode is null)
+        if (!(result.Success || NavigationReasons.IsPermanentLimit(result)) || source == NavigationSource.Cli || episode is null)
         {
             return false;
         }

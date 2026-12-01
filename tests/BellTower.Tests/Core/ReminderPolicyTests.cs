@@ -45,10 +45,10 @@ public sealed class ReminderPolicyTests
     }
 
     [Fact]
-    public void MixedSessionsKeepIndependentReceiptsAndViewedWaitStillQualifies()
+    public void MixedSessionsKeepIndependentReceipts()
     {
         var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
-        var claude = Copy(Waiting("claude", now), session => session.ViewedEpisode = "episode-claude");
+        var claude = Waiting("claude", now);
         var codex = Waiting("codex", now);
         var state = new AppState();
         var settings = new ReminderSettings();
@@ -58,6 +58,28 @@ public sealed class ReminderPolicyTests
         Assert.Equal(new[] { "claude:session", "codex:session" }, due.Select(item => item.Key).Order(StringComparer.Ordinal));
         Assert.Equal(2, state.ReminderReceipts.Count);
         Assert.Equal(2, state.ReminderReceipts.Values.Select(receipt => receipt.ReceiptId).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void ViewedEpisodeNeverRemindsAndLosesItsEscalationButANewEpisodeRemindsNormally(string provider)
+    {
+        var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var session = Waiting(provider, now);
+        var state = new AppState();
+        var settings = new ReminderSettings();
+        ReminderPolicy.Advance(state, [session], now, null, settings, "run-1");
+        Assert.Single(ReminderPolicy.Advance(state, [session], now.AddMinutes(5), TimeSpan.FromMinutes(5), settings, "run-1").Scheduled);
+        Assert.NotNull(Assert.Single(state.ReminderReceipts.Values).Escalation);
+
+        var viewed = Copy(session, value => value.ViewedEpisode = value.Episode);
+        Assert.Empty(ReminderPolicy.Advance(state, [viewed], now.AddMinutes(6), TimeSpan.FromMinutes(5), settings, "run-1").Scheduled);
+        Assert.Empty(state.ReminderReceipts);
+
+        var next = Copy(viewed, value => { value.Episode = "episode-next"; value.Waits = [new(AttentionReason.Question, now.AddMinutes(7), null, null, Episode: "episode-next", Confirmation: HumanConfirmation.Confirmed)]; });
+        ReminderPolicy.Advance(state, [next], now.AddMinutes(7), null, settings, "run-1");
+        Assert.Equal(1, Assert.Single(ReminderPolicy.Advance(state, [next], now.AddMinutes(12), TimeSpan.FromMinutes(5), settings, "run-1").Scheduled).Ordinal);
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public sealed class NavigationOutcomeTests
         using (workspace)
         {
             var before = store.Read().Sessions[wait.Key];
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(false, precision, message), hideTimer: true));
+            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(false, precision, message), NavigationSource.Chip));
 
             var after = store.Read().Sessions[wait.Key];
             Assert.Null(after.ViewedEpisode);
@@ -40,18 +40,19 @@ public sealed class NavigationOutcomeTests
         }
     }
 
-    [Fact]
-    public void SuccessHidesOnlyTheCurrentEpisodeTimerAndOnlyForChipClicks()
+    [Theory]
+    [InlineData(NavigationSource.Chip, true)]
+    [InlineData(NavigationSource.Window, true)]
+    [InlineData(NavigationSource.Cli, false)]
+    public void SuccessMarksOnlyTheCurrentEpisodeViewedAndOnlyForChipAndWindow(NavigationSource source, bool marks)
     {
         var (store, workspace, wait) = Arrange();
         using (workspace)
         {
             var success = new FocusResult(true, "exact terminal", "ok");
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, success, hideTimer: false));
-            Assert.Null(store.Read().Sessions[wait.Key].ViewedEpisode);
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, null, success, hideTimer: true));
-            Assert.True(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, success, hideTimer: true));
-            Assert.Equal(wait.Id, store.Read().Sessions[wait.Key].ViewedEpisode);
+            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, null, success, source));
+            Assert.Equal(marks, NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, success, source));
+            Assert.Equal(marks ? wait.Id : null, store.Read().Sessions[wait.Key].ViewedEpisode);
         }
     }
 
@@ -106,9 +107,9 @@ public sealed class NavigationOutcomeTests
         {
             var result = await SharedClick(provider, AgentModes.SharedBackend);
             Assert.Equal(NavigationReasons.SharedBackend, result.Message);
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, hideTimer: false));
+            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, NavigationSource.Cli));
             Assert.Null(store.Read().Sessions[wait.Key].ViewedEpisode);
-            Assert.True(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, hideTimer: true));
+            Assert.True(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, NavigationSource.Chip));
 
             var session = store.Read().Sessions[wait.Key];
             Assert.Equal(wait.Id, session.ViewedEpisode);
@@ -138,7 +139,7 @@ public sealed class NavigationOutcomeTests
         var (store, workspace, wait) = Arrange();
         using (workspace)
         {
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(false, "unavailable", message), hideTimer: true));
+            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(false, "unavailable", message), NavigationSource.Chip));
             Assert.Null(store.Read().Sessions[wait.Key].ViewedEpisode);
         }
     }
@@ -170,7 +171,7 @@ public sealed class NavigationOutcomeTests
         {
             var result = await SharedClick("codex", AgentModes.Unknown);
             Assert.Equal(NavigationReasons.TerminalUnverified, result.Message);
-            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, hideTimer: true));
+            Assert.False(NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, result, NavigationSource.Chip));
             Assert.Null(store.Read().Sessions[wait.Key].ViewedEpisode);
         }
     }
@@ -186,7 +187,7 @@ public sealed class NavigationOutcomeTests
             new StateStore(workspace.Paths).Record(newer);
             store.Drain();
 
-            NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, await SharedClick("codex", AgentModes.SharedBackend), hideTimer: true);
+            NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, await SharedClick("codex", AgentModes.SharedBackend), NavigationSource.Chip);
 
             var session = store.Read().Sessions[wait.Key];
             Assert.Equal(newer.Id, session.Episode);
@@ -205,7 +206,7 @@ public sealed class NavigationOutcomeTests
             new StateStore(workspace.Paths).Record(newer);
             store.Drain();
 
-            NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(true, "exact terminal", "late"), hideTimer: true);
+            NavigationOutcome.ApplyViewed(store, wait.Key, wait.Id, new FocusResult(true, "exact terminal", "late"), NavigationSource.Chip);
 
             var session = store.Read().Sessions[wait.Key];
             Assert.Equal(newer.Id, session.Episode);
