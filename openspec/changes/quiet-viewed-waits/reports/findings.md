@@ -68,5 +68,5 @@ QA-R1 ([qa-001](qa-001.md)) reported no findings.
 - Findings: 1 blocking (ANALYSIS-001) verified; 4 suggestions deferred; QA none.
 - Nonblocking follow-ups: ANALYSIS-002..005 (refactoring suggestions), reconsider on a later cleanup.
 - Evidence gaps / provider restrictions: TrayApplication.Navigate wiring verified by inspection only; live behavior confirmed by the user's 3.2 check. No provider restriction.
-- Commit: not yet committed
+- Commit: 32a0a9b on quiet-viewed-waits (this ledger line amended in a follow-up commit); not pushed
 - OpenSpec task reconciliation: all tasks 1.1-3.2 complete.
