@@ -48,6 +48,8 @@ Audio tests use silent substitutes. Test sound only plays when explicitly invoke
 
 The tray menu includes **Suppress voice while microphone is active** (enabled by default). Bell Tower checks shared-mode capture sessions on active capture endpoints and keeps notification tones while suppressing speech when a stream is active. Exclusive-mode capture may be missed; Remote Desktop sessions and probe failures are reported as unknown and suppress speech. `doctor` reports the current state and scope. Disable the option to restore the existing Voice/Mute behavior.
 
+The tray menu's **Notification volume** submenu (Off, 10% to 100% in 10% steps) and `bell-tower volume [off|10..100]` (no value prints the current one) set one level for every alert from Claude Code and Codex: tone, speech, test sound and reminders. Bell Tower sets its own per-app volume before each alert so the alert sounds like your device at the lower of that level and its master volume; it never changes or unmutes the master volume, and a muted device stays silent. Off, the default, leaves volume alone; after a level was applied, the first alert at Off in the same tray run restores Bell Tower's own volume to 100%, but a switch to Off made while the tray is not running, or across a tray restart, keeps the last applied per-app volume until Bell Tower's Volume Mixer slider is reset. While a level is set, Bell Tower overwrites its own Volume Mixer slider at every alert (choose Off to control it there). A master volume change during a playing alert applies from the next alert. The level is matched to the measured Windows volume curve, so it is approximate on devices whose curve differs, and tone files can differ in loudness. `doctor` shows the setting, the master volume and the level the next alert would use. See [compatibility](docs/compatibility.md).
+
 ## Useful commands
 
 ```powershell
@@ -56,6 +58,7 @@ bell-tower list
 bell-tower rename --session "codex:SESSION_ID" --name "working name" --change "change-name"
 bell-tower focus --session "codex:SESSION_ID"
 bell-tower toggle-voice
+bell-tower volume 50
 bell-tower exit
 ```
 

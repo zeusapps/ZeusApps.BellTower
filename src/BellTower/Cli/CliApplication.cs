@@ -21,6 +21,7 @@ internal static class CliApplication
         root.Subcommands.Add(new UseCommand(dataDirectory));
         root.Subcommands.Add(new TestSoundCommand(dataDirectory));
         root.Subcommands.Add(new ToggleVoiceCommand(dataDirectory));
+        root.Subcommands.Add(new VolumeCommand(dataDirectory));
         root.Subcommands.Add(new StatusLineCommand(dataDirectory));
         root.Subcommands.Add(new ListCommand(dataDirectory));
         root.Subcommands.Add(new RenameCommand(dataDirectory));
