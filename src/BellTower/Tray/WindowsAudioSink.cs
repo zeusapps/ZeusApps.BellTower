@@ -4,8 +4,10 @@ using BellTower.IO;
 
 namespace BellTower.Tray;
 
-public sealed class WindowsAudioSink(ToneLibrary tones) : IAudioSink
+public sealed class WindowsAudioSink(ToneLibrary tones, Func<AppConfig> config, LocalLog log) : IAudioSink
 {
+    private bool levelApplied;
+
     public void Play(string? phrase, AttentionReason reason, Func<bool> cancelled, Func<bool> speechCancelled)
     {
         if (cancelled())
@@ -13,6 +15,7 @@ public sealed class WindowsAudioSink(ToneLibrary tones) : IAudioSink
             return;
         }
 
+        ApplyNotificationVolume();
         var tone = tones.Current(reason);
         using (var stream = new MemoryStream(tone.Wave))
         using (var player = new SoundPlayer(stream))
@@ -93,6 +96,43 @@ public sealed class WindowsAudioSink(ToneLibrary tones) : IAudioSink
 
     public void Dispose()
     {
+    }
+
+    // Off from the start never touches the session. After a level was applied in this process, the first Off alert restores the
+    // session volume to 1.0 once. A failure is logged once with a code and never blocks the alert.
+    private void ApplyNotificationVolume()
+    {
+        if (NotificationVolume.Normalize(config().NotificationVolume) is not { } target)
+        {
+            if (levelApplied)
+            {
+                levelApplied = false;
+                if (!WindowsVolume.TrySetSessionVolume(1f, out var restoreReason))
+                {
+                    log.Write("notification-volume-not-applied", restoreReason);
+                }
+            }
+
+            return;
+        }
+
+        if (!WindowsVolume.TryReadEndpoint(out var endpoint, out var reason))
+        {
+            log.Write("notification-volume-not-applied", reason);
+            return;
+        }
+
+        if (NotificationVolume.SessionLevel(target, endpoint.Master, endpoint.Muted) is { } level)
+        {
+            if (WindowsVolume.TrySetSessionVolume(level, out reason))
+            {
+                levelApplied = true;
+            }
+            else
+            {
+                log.Write("notification-volume-not-applied", reason);
+            }
+        }
     }
 
     internal static bool TryBeginSpeech(string phrase, Func<bool> cancelled, Func<bool> speechCancelled, Action initialize, Action<string> speak)

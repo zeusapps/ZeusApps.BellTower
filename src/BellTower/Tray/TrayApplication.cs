@@ -81,7 +81,7 @@ public sealed class TrayApplication : ApplicationContext
         if (Installation.ForPayload(Environment.ProcessPath!) is not null)
         { _ = Task.Run(() => updates.RunAsync(updateCancellation.Token)); }
         overview.Icon = appIcon;
-        audio = new(silent ? new SilentAudioSink() : new WindowsAudioSink(new ToneLibrary(paths)), IsCurrentAlert, () => config, microphone);
+        audio = new(silent ? new SilentAudioSink() : new WindowsAudioSink(new ToneLibrary(paths), () => config, new LocalLog(paths)), IsCurrentAlert, () => config, microphone);
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Bell Tower v" + ApplicationInfo.Display) { Enabled = false });
         menu.Items.Add("Check for updates", null, async (_, _) => await CheckUpdateAsync(false));
@@ -126,6 +126,19 @@ public sealed class TrayApplication : ApplicationContext
         };
         var microphoneAwareVoice = new ToolStripMenuItem("Suppress voice while microphone is active") { CheckOnClick = true };
         microphoneAwareVoice.Click += (_, _) => configuration.Update(c => c.MicrophoneAwareVoice = microphoneAwareVoice.Checked);
+        var volumeMenu = new ToolStripMenuItem("Notification volume");
+        var volumeItems = new List<(ToolStripMenuItem Item, int? Value)>();
+        foreach (var preset in new int?[] { null }.Concat(NotificationVolume.Presets.Select(value => (int?)value)))
+        {
+            var item = new ToolStripMenuItem(preset is { } percent ? percent + "%" : "Off");
+            item.Click += (_, _) =>
+            {
+                configuration.Update(c => c.NotificationVolume = preset);
+                config = configuration.Read();
+            };
+            volumeMenu.DropDownItems.Add(item);
+            volumeItems.Add((item, preset));
+        }
         var reminderMenu = new ToolStripMenuItem("Attention reminders");
         var remindersEnabled = new ToolStripMenuItem("Enabled") { CheckOnClick = true };
         remindersEnabled.Click += (_, _) =>
@@ -141,7 +154,7 @@ public sealed class TrayApplication : ApplicationContext
             config = configuration.Read();
         };
         reminderMenu.DropDownItems.AddRange([remindersEnabled, reminderSettings]);
-        menu.Items.AddRange([mute, voice, microphoneAwareVoice, nativePresentation, reminderMenu]);
+        menu.Items.AddRange([mute, voice, volumeMenu, microphoneAwareVoice, nativePresentation, reminderMenu]);
         var tones = new ToolStripMenuItem("Notification tone");
         tones.DropDownItems.Add("Default event tones", null, (_, _) => new ToneLibrary(paths).Reset());
         tones.DropDownItems.Add("Classic chime", null, (_, _) => new ToneLibrary(paths).UseClassicChime());
@@ -175,6 +188,11 @@ public sealed class TrayApplication : ApplicationContext
             voice.Checked = config.Voice;
             microphoneAwareVoice.Checked = config.MicrophoneAwareVoice;
             nativePresentation.Checked = config.NativePresentation;
+            var volume = NotificationVolume.Normalize(config.NotificationVolume);
+            foreach (var (item, value) in volumeItems)
+            {
+                item.Checked = value == volume;
+            }
             remindersEnabled.Checked = config.Reminders.Enabled;
             automaticUpdates.Checked = config.Updates.Enabled;
             microphoneAwareVoice.ToolTipText = microphone.GetSnapshot().Reason;

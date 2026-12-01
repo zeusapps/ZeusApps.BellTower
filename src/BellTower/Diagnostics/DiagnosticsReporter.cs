@@ -3,7 +3,7 @@ using BellTower.Tray;
 
 namespace BellTower.Diagnostics;
 
-public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySource? microphoneSource = null)
+public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySource? microphoneSource = null, Func<(float Master, bool Muted)>? endpointVolume = null)
 {
     private readonly IMicrophoneActivitySource microphone = microphoneSource ?? new WindowsMicrophoneActivitySource();
     private readonly IUserIdleSource userIdle = new WindowsUserIdleSource();
@@ -61,6 +61,7 @@ public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySour
                 Reason = microphoneSnapshot.Reason,
                 Scope = "Current interactive Windows user's shared-mode capture endpoints; exclusive-mode capture may be missed and failures report unknown."
             },
+            NotificationVolume = NotificationVolumeReport(),
             AttentionReminders = new
             {
                 Settings = new ConfigStore(paths).Read().Reminders,
@@ -76,6 +77,41 @@ public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySour
             CapabilitiesFile = "docs/compatibility.md"
         };
     }
+    private object NotificationVolumeReport()
+    {
+        var target = BellTower.Core.NotificationVolume.Normalize(new ConfigStore(paths).Read().NotificationVolume);
+        const string scope = "Shared by Claude Code and Codex alerts. Bell Tower never exceeds or changes the master volume; a master change during a playing alert applies from the next alert; tone files may differ in loudness; the level is matched to the measured Windows volume curve and approximate on devices whose curve differs.";
+        if (target is not { } level)
+        {
+            return new { Setting = "off", Effect = "Bell Tower leaves its volume unchanged; a switch to Off made while the tray is not running, or across a tray restart, keeps the last applied per-app volume until Bell Tower's Volume Mixer slider is reset", Scope = scope };
+        }
+
+        try
+        {
+            var (master, muted) = endpointVolume is null ? ReadEndpoint() : endpointVolume();
+            var session = BellTower.Core.NotificationVolume.SessionLevel(level, master, muted);
+            return new
+            {
+                Setting = level + "%",
+                MasterVolume = Math.Round(master * 100) + "%",
+                Muted = muted,
+                NextSessionVolume = session is { } value ? Math.Round(value * 100) + "%" : "not applied (device muted or master volume unusable)",
+                Scope = scope
+            };
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException))
+        {
+            return new { Setting = level + "%", NextSessionVolume = "not applied: the default output device's volume could not be read (" + exception.Message + ")", Scope = scope };
+        }
+    }
+
+    private static (float Master, bool Muted) ReadEndpoint()
+    {
+        return WindowsVolume.TryReadEndpoint(out var endpoint, out var reason)
+            ? (endpoint.Master, endpoint.Muted)
+            : throw new InvalidOperationException(reason);
+    }
+
     private bool Observed(string provider) => File.Exists(Path.Combine(paths.Root, provider + "-observed.json"));
 
     // Per provider state of the adopted direct sessions' navigation, title and color, and of plain default Codex. The setting is read

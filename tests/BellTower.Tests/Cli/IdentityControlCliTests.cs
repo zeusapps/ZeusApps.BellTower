@@ -43,6 +43,33 @@ public sealed class IdentityControlCliTests
         new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         { Provider = provider, SessionId = "one", AttachmentId = "attachment-" + provider, Directory = directory });
 
+    [Theory]
+    [InlineData("50", "50%")]
+    [InlineData("OFF", "off")]
+    [InlineData("", "off")]
+    public void VolumeCommandSetsAndPrintsTheNotificationVolume(string value, string printed)
+    {
+        using var workspace = new TestWorkspace();
+        var result = value.Length == 0 ? Run(workspace, "volume") : Run(workspace, "volume", value);
+        Assert.Equal(0, result.Code);
+        Assert.Equal(printed, result.Output.Trim());
+        Assert.Equal(value == "50" ? 50 : null, new ConfigStore(workspace.Paths).Read().NotificationVolume);
+    }
+
+    [Theory]
+    [InlineData("55")]
+    [InlineData("loud")]
+    [InlineData("0")]
+    public void VolumeCommandRejectsOtherValuesWithoutChangingTheSetting(string value)
+    {
+        using var workspace = new TestWorkspace();
+        new ConfigStore(workspace.Paths).Update(config => config.NotificationVolume = 30);
+        var result = Run(workspace, "volume", value);
+        Assert.NotEqual(0, result.Code);
+        Assert.Contains("10", result.Error);
+        Assert.Equal(30, new ConfigStore(workspace.Paths).Read().NotificationVolume);
+    }
+
     [Fact]
     public void CheckoutColorAndResetControlsBehaveIdenticallyForBothClients()
     {

@@ -66,6 +66,7 @@ public static class CapabilityMatrix
         .. Same("Question-tool approval flows", Supported, "question waits confirmed by the question tool's own events, never as a permission wait"),
         .. Same("Hook start of a stopped tray", Supported, "child of the desktop shell, once per interval, no second route; Exit suppresses it for the sign-in"),
         .. Same("Setup, configuration, diagnostics and tray controls", Supported, "identical commands and controls for both providers"),
+        .. Same("Notification volume", Supported, "shared level for both providers; loudness matched to the measured Windows volume curve (approximate on other curves); maintainer-verified audibly and live, incl. mixed sessions"),
         Claude("Explicit native name as an identity title tier", Supported, "custom-title records are the explicit native title tier"),
         Codex("Explicit native name as an identity title tier", Unfinished, "a name set outside Bell Tower is read only for owned runtimes and a shared backend"),
         .. Same("Hook image after an update or a switch", Supported, "hook commands name one stable ingress file that every update and switch replaces"),

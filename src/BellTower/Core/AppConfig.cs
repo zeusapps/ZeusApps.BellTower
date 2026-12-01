@@ -8,6 +8,8 @@ public sealed class AppConfig
     public bool Voice { get; set; } = true;
     public bool Muted { get; set; }
     public bool MicrophoneAwareVoice { get; set; } = true;
+    /// <summary>Notification volume percent (10..100 in steps of 10); null is Off and leaves Bell Tower's audio volume untouched. Other values read as Off.</summary>
+    public int? NotificationVolume { get; set; }
     public string? ToneFile { get; set; }
     public string? ToneName { get; set; }
     public int AttachmentEvidenceGraceMinutes { get; set; } = 10;
