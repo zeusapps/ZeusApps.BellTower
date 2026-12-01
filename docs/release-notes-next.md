@@ -2,6 +2,30 @@
 
 Status: draft entries for the next release, collected as changes land. Nothing is published.
 
+## One application window replaces the tray submenus and the Sessions grid
+
+For Claude Code and Codex alike:
+
+- **Open Bell Tower** (or a double-click on the tray icon) opens one window with the pages Sessions, Sound, Reminders, Terminals, Updates and About. It follows the Windows light or dark setting, and closing it only hides it.
+- The Sessions page lists live sessions as cards grouped by Needs you, Working and Idle, with Go to session and a detail view (name, change, color, checkout, native title controls for Codex, connection). The Sessions grid window is gone.
+- The tray menu is now short: Open Bell Tower, **Update X available** (only while an offer exists; it opens the Updates page), Mute, Test sound and Exit.
+
+Where each former tray menu item lives now:
+
+| Former tray menu item | Now |
+|---|---|
+| Sessions | Sessions page |
+| Check for updates, Install update, Check for updates automatically | Updates page |
+| Mute | Tray menu and Sound page (the same setting) |
+| Voice, Suppress voice while microphone is active | Sound page |
+| Notification volume | Sound page |
+| Notification tone (event tones, classic chime, choose WAV) | Sound page |
+| Attention reminders (Enabled, Settings) | Reminders page |
+| Title and color native sessions | Terminals page |
+| Test sound, Exit | Tray menu (Test sound is also on the Sound page) |
+
+Configuration keys, the CLI and stored data are unchanged.
+
 ## One switching path, a stable ingress path, no legacy badge import
 
 For Claude Code and Codex alike:

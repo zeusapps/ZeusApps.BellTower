@@ -2,6 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <!-- Window.ThemeMode (Fluent theme following Windows light/dark) is experimental in .NET 10. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <AssemblyName>bell-tower</AssemblyName>
     <RootNamespace>BellTower</RootNamespace>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -9,6 +12,11 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>Assets/bell-tower.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- UseWPF removes these two implicit usings from a WPF project. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="BellTower.Tests" />
     <ProjectReference Include="../BellTower.Protocol/BellTower.Protocol.csproj" />

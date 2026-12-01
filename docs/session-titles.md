@@ -27,17 +27,17 @@ Ordinary single/double quoting and a leading PowerShell call operator for a lite
 
 Bell Tower ignores failures, listings, capability reads, background-agent selections, missing pre-tool receipts, ambiguous shell programs, substitutions, pipes, and hidden nested orchestration that does not expose a literal underlying command. It never guesses from prompt text, the only active change, or directory modification time. An explicit operation addressing one change counts as selection, including read-only status/instructions requests.
 
-If selection is not observable, associate it through **Sessions > Change** or:
+If selection is not observable, associate it through the **Change** field in a session's details (Sessions page) or:
 
 ```text
 bell-tower rename --session "codex:SESSION_ID" --change "my-change"
 ```
 
-Set **Sessions > Name** for a manual title, or clear that field to show the latest associated change. Existing launch `-Name`/`-Change` values remain supported; a saved identity wins over stale launch defaults on resume. The planning root/store is saved separately and never becomes the session's Git checkout.
+Set **Name** in a session's details for a manual title, or clear that field to show the latest associated change. Existing launch `-Name`/`-Change` values remain supported; a saved identity wins over stale launch defaults on resume. The planning root/store is saved separately and never becomes the session's Git checkout.
 
 ## Branch and worktree
 
-Claude's bundled badge and managed terminal tabs append available branch and linked-worktree context. Bell Tower chips keep the short name; their tooltip and overview expose the Git details. A linked worktree's readable name is its checkout-root directory name, including when the session is in a subdirectory. Missing Git context is omitted.
+Claude's bundled badge and managed terminal tabs append available branch and linked-worktree context. Bell Tower chips keep the short name; their tooltip and the Sessions page expose the Git details. A linked worktree's readable name is its checkout-root directory name, including when the session is in a subdirectory. Missing Git context is omitted.
 
 Codex's native footer can show `thread-name` and `git-branch` with native styling. Preview `bell-tower setup --clients codex --status-line`, then use the existing explicit setup flow to apply it. Setup preserves existing footer items/order and unrelated settings. Removal restores an unchanged owned value; user edits are retained and reported. A sealed inline `tui` table without a footer key is reported before any write.
 
@@ -45,7 +45,7 @@ Updated local **Start-Codex** launches create one dedicated app-server with a ra
 
 Existing sessions and explicit remote connections are unchanged, except that a conversation served by an existing shared backend is read and named as a non-owning observer (see [compatibility](compatibility.md)). An explicit `--no-daemon` agent argument retains standalone operation, whose native name cannot be updated externally. Dedicated-startup failures fall back to standalone tracking. Native executables and the official npm bootstrap are supported; custom shims may require standalone mode.
 
-A pre-existing explicit native name or native `/rename` pauses automatic writes. **Sessions > Use name in native chat** (or **Use Bell Tower name**) explicitly takes ownership/resumes; **Pause native names** disables writes. These switches act on Codex sessions only; Claude Code's native title write is deferred to `sync-native-session-titles`. CLI equivalents:
+A pre-existing explicit native name or native `/rename` pauses automatic writes. **Use name in native chat** (or **Use Bell Tower name**) in the session's details explicitly takes ownership/resumes; **Pause native names** disables writes. **Use name in native chat** and **Pause native names** act on Codex sessions only, while **Use Bell Tower name** also releases a Claude Code native title; Claude Code's native title write is deferred to `sync-native-session-titles`. CLI equivalents:
 
 ```text
 bell-tower native-sync --session "codex:SESSION_ID" --mode enable

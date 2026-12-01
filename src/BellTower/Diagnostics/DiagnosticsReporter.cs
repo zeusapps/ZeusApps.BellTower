@@ -133,7 +133,7 @@ public sealed class DiagnosticsReporter(DataPaths paths, IMicrophoneActivitySour
         return new
         {
             Setting = enabled ? "on" : "off",
-            SettingName = "Title and color native sessions (tray menu)",
+            SettingName = "Title and color native sessions (Terminals page of the Bell Tower window)",
             ClaudeDirect = new { Navigation = navigation, NavigationNow = Now(claudeTitle), Title = Title(claudeTitle), TitleAndColor = presentation },
             CodexNoDaemon = new { Navigation = navigation, NavigationNow = Now(codexTitle), Title = Title(codexTitle), TitleAndColor = presentation },
             CodexPlainDefault = new

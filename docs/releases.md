@@ -20,7 +20,7 @@ Run setup --desktop without --apply first to review integration changes, then ap
 
 The installed tray checks the official stable feed in the background, at most once per day for processes sharing a data directory. Checks use bounded requests, coordinated cache state, server retry guidance, and seven-day notice expiry. They transmit application identification and HTTP metadata, not session contents, paths, or runtime tokens. Turn automatic checks off with the tray item "Check for updates automatically" (it writes `updates.enabled` in the selected data directory's config.json; editing the file works too). Check for updates and Install update stay available. Source builds do not start automatic discovery.
 
-Use Check for updates in the tray or:
+Use Check for updates on the application window's Updates page or:
 
 ~~~powershell
 bell-tower update --check

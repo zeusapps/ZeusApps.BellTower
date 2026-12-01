@@ -10,13 +10,9 @@ public static class NativeNameControl
 {
     public static void SetEnabled(DataPaths paths, SessionState session, bool enabled)
     {
-        if (session.Provider == "claude")
+        if (!NativeNameCapability.For(session.Provider).Supported)
         {
             throw new NotSupportedException(NativeNamePolicy.ClaudeWriteStatus);
-        }
-        if (session.Provider != "codex")
-        {
-            throw new ArgumentException("Unsupported provider.");
         }
         using var gate = new DataLock(paths, "native-name-" + ContentHash.Compute(session.Key));
         new IdentityStore(paths).Update(session.Key, session.Directory, value =>
@@ -34,9 +30,7 @@ public static class NativeNameControl
     // ownership so the Bell Tower name replaces the provider's name on the next synchronization.
     public static void UseBellTowerName(DataPaths paths, SessionState session)
     {
-        if (session.Provider is not ("codex" or "claude"))
-        { throw new ArgumentException("Unsupported provider."); }
-        if (session.Provider == "codex")
+        if (NativeNameCapability.For(session.Provider).Supported)
         {
             SetEnabled(paths, session, true);
             return;

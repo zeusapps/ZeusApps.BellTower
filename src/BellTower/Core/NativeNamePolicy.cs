@@ -43,7 +43,7 @@ public static class NativeNamePolicy
 
     // Native-name status as presented by every surface. Claude has no native write yet, so the stored sync status
     // (a Codex notion) is never shown for it.
-    public static string StatusFor(string provider, SessionIdentity identity) => provider == "claude" ? ClaudeWriteStatus : identity.NativeSyncStatus;
+    public static string StatusFor(string provider, SessionIdentity identity) => NativeNameCapability.For(provider).Supported ? identity.NativeSyncStatus : ClaudeWriteStatus;
 
     // "Use Bell Tower name": returns from a native user title to the automatic or Bell Tower name. The title and its
     // offset are remembered so the same title is not applied again; only a newer, different title takes effect.
