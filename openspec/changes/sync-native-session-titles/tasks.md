@@ -32,4 +32,5 @@
 ## 6. Acceptance
 
 - [x] 6.1 Run the full test suite and the release build. Verify they pass.
-- [ ] 6.2 Live check on the installed dev build (user-observed): a Claude Code session and a Codex session on different changes each show their change name in the native title and in `/resume`, and a Claude `/rename` pauses sync and **Use Bell Tower name** resumes it. Record the outcome. A missing observation stays unverified.
+- [x] 6.2 Live check on the installed dev build (user-observed): a Claude Code session and a Codex session on different changes each show their change name in the native title and in `/resume`, and a Claude `/rename` pauses sync and **Use Bell Tower name** resumes it. Record the outcome. A missing observation stays unverified.
+  - Outcome (2026-12-01, user-observed on 0.1.9061 dev 79f2817 after `setup --clients claude --apply`): Claude and Codex sessions on different changes showed their change names in the native title and `/resume`; Claude `/rename` paused sync and **Use Bell Tower name** resumed it. Passed.

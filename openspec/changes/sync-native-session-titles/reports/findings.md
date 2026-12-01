@@ -62,18 +62,19 @@ Deferred suggestions: follow-up cleanup candidates, reconsider if the user asks 
 - Required behavior: spec "Change name reaches the native title" for Claude; tasks 4.2, 6.2.
 - Triage: blocking; second and final fix cycle for this change.
 - Action / assignment: FIX-2. Synchronous registration of the two events plus a doctor status; artifacts updated (design decision 1, spec timeout wording, tasks 4.4 and 5.3); user decision 2026-11-30: "yes".
-- Verification: pending QA-R3, AN-R3 and the repeated live check.
+- Verification: QA-004 and analysis-004 verified the fix; the repeated live check on 0.1.9061 dev 79f2817 after `setup --clients claude --apply` passed (user-observed 2026-12-01).
 
 | Date (UTC) | From | To | Actor | Evidence / decision |
 | --- | --- | --- | --- | --- |
 | 2026-11-30T22:05Z | reported | assigned | orchestrator | live check evidence above; user approved the fix |
+| 2026-12-01T11:45Z | assigned | verified | user | live check on 0.1.9061 dev 79f2817: Claude applied the title after setup re-apply |
 
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-002](qa-002.md) and [analysis-002](analysis-002.md) on identity `diff=eb37613c2bd8 untracked=6/1a894a6a28d5` (rechecks); [qa-001](qa-001.md) and [analysis-001](analysis-001.md) for the full first round
-- Required acceptance: fixtures, stand-ins, ingress process test and a headless Claude probe satisfied; full suite 1867/1867 and release build clean (orchestrator run after FIX-1). Task 6.2 live check on the installed dev build remains open (user-observed)
+- Required acceptance: fixtures, stand-ins, ingress process test and a headless Claude probe satisfied; full suite 1867/1867 and release build clean (orchestrator run after FIX-1). after merging main: full suite 1885/1885 and release build clean. Task 6.2 live check passed on installed 0.1.9061 dev 79f2817 (user-observed 2026-12-01)
 - Findings: 1 warning and 3 docs suggestions verified; QA-002, QA-021 and ANALYSIS-002..007 deferred; no open blocking finding
 - Nonblocking follow-ups: QA-002, ANALYSIS-002..007 (cleanup candidates when this area is next changed); QA-021 (pre-existing suite load flakiness)
-- Evidence gaps / provider restrictions: no restriction claimed. Unverified: older Claude clients ignoring `sessionTitle`; SessionStart title persistence in isolation; Codex `/resume` name listing (source reading only); live interactive refresh in both clients (task 6.2)
+- Evidence gaps / provider restrictions: no restriction claimed. Unverified: older Claude clients ignoring `sessionTitle`; SessionStart title persistence in isolation; Codex `/resume` name listing and live interactive refresh in both clients are now user-observed (task 6.2)
 - Commit: see git log on branch `sync-native-session-titles`; not pushed
-- OpenSpec task reconciliation: 1.1-6.1 verified by the reports above; 6.2 open
+- OpenSpec task reconciliation: 1.1-6.1 verified by the reports above; 6.2 verified by the user-observed live check
