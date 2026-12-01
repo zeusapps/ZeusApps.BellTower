@@ -3,7 +3,7 @@ namespace BellTower.Core;
 /// <summary>Shared notification volume policy: Off (null) or 10..100 in steps of 10.</summary>
 public static class NotificationVolume
 {
-    // Measured Windows endpoint curve: amplitude is about slider^1.745 across 10%..95% (add-notification-volume-level evidence/probe-002.md).
+    // Measured Windows endpoint curve: amplitude is about slider^1.745 across 10%..95% (openspec/changes/archive/2026-12-01-add-notification-volume-level/evidence/probe-002.md).
     private const double CurveExponent = 1.75;
 
     public static IReadOnlyList<int> Presets { get; } = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];

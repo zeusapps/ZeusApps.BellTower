@@ -27,6 +27,9 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | DEV-4 | developer | Claude Code / role default | none: role default | matrix and compatibility rows to Supported after manual-002 (3.1, 4.1, 5.2 evidence), target ae35efe1eb1c / 1ba0cb38376d | implementation paths only | n/a | returned (target 7634e4ef3924 / 47c68770d2d2) |
 | QA-4 | qa | Claude Code / role default | none: role default | light review of DEV-4 + full suite, target 7634e4ef3924 / 47c68770d2d2 | [qa-004.md](qa-004.md) | QA-041..QA-050 (unused) | returned |
 | AN-4 | code-analyzer | Claude Code / claude-sonnet-5-5 | docs/text-only target: cost-efficient override per workflow | light review of DEV-4 + ANALYSIS-031 recheck, target 7634e4ef3924 / 47c68770d2d2 | [analysis-004.md](analysis-004.md) (orchestrator-saved fallback, refused write) | ANALYSIS-041..ANALYSIS-050 (041 used) | returned |
+| DEV-5 | developer | Claude Code / role default | none: role default | ANALYSIS-041 archive path rewrite, baseline 107c14f | implementation paths only | n/a | returned (target 78f5d6bba026) |
+| QA-5 | qa | Claude Code / role default | none: role default | light review of DEV-5, target 107c14f + diff 78f5d6bba026 | [qa-005.md](qa-005.md) | QA-051..QA-060 (unused) | returned |
+| AN-5 | code-analyzer | Claude Code / claude-sonnet-5-5 | docs/comment-only target: cost-efficient override per workflow | ANALYSIS-041 recheck, same target | [analysis-005.md](analysis-005.md) (orchestrator-saved fallback, refused write) | ANALYSIS-051..ANALYSIS-060 (unused) | returned |
 
 ## Summary
 
@@ -42,7 +45,7 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | ANALYSIS-005 | [analysis-001](analysis-001.md) | 2.1, 4.2, 4.3 | suggestion | no | deferred | unassigned | n/a |
 | USER-001 | [manual-001](../evidence/manual-001.md), [probe-002](../evidence/probe-002.md) | 1.1, 3.1; Alert loudness follows min(target, master) | warning | yes: alerts louder than the device at the target | verified | DEV-3 | [qa-003](qa-003.md) / [analysis-003](analysis-003.md) |
 | ANALYSIS-031 | [analysis-003](analysis-003.md) | 2.1, 5.1 | suggestion | no | verified | DEV-4 | [analysis-004](analysis-004.md) |
-| ANALYSIS-041 | [analysis-004](analysis-004.md) | 5.1 | suggestion | no | deferred (archive step) | orchestrator at archive | n/a |
+| ANALYSIS-041 | [analysis-004](analysis-004.md) | 5.1 | suggestion | no | verified | DEV-5 | [qa-005](qa-005.md) / [analysis-005](analysis-005.md) |
 
 ## Finding details and history
 
@@ -121,3 +124,5 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 
 - 2026-11-30: not complete. Code, docs and automated checks are done and reviewed. Open: task 1.1 measurement (formula ships as the documented approximate fallback), 3.1 audible check, 4.1 tray UI check, 5.2 live Claude Code / Codex / mixed acceptance. All need the maintainer. Capability matrix stays Unverified until recorded in evidence/. Not committed.
 - 2026-12-01: complete. Target diff=7634e4ef3924 untracked=4/47c68770d2d2: QA-4 format, Release build and full suite 1858/1858 passed, hygiene passed; AN-4 consistent. Maintainer acceptance in evidence/manual-002.md (0.1.9060) covers audible levels, Off, speech, tray, live Claude Code / Codex / mixed, Mute, Voice and microphone. Capability matrix Supported for both providers. USER-001, QA-001, QA-002, ANALYSIS-003 (blocking part), ANALYSIS-031 verified; QA-003, ANALYSIS-001, -002, -003 (duplication), -005 deferred; ANALYSIS-041 at archive. Commit: see git log of this branch.
+- 2026-12-01: implementation committed as 107c14f. Archived to openspec/changes/archive/2026-12-01-add-notification-volume-level; main spec openspec/specs/notification-volume/spec.md created from the ADDED requirements (openspec validate --specs passed). ANALYSIS-041 assigned to DEV-5.
+- 2026-12-01: ANALYSIS-041 verified by QA-5 and AN-5 (links resolve, no stale path; build and 22 targeted tests passed). AN-5 report write refused; orchestrator saved the returned text. Archive commit follows on this branch, then merge to main.
