@@ -84,7 +84,7 @@ public sealed class TrayApplication : ApplicationContext
         if (Installation.ForPayload(Environment.ProcessPath!) is not null)
         { _ = Task.Run(() => updates.RunAsync(updateCancellation.Token, UpdateCheckFailed)); }
         void ConfigurationChanged() => config = configuration.Read();
-        shell = new(new SessionsViewModel(new TraySessionActions(paths, key => state.Sessions.GetValueOrDefault(key), key => Navigate(key, hideTimer: false))),
+        shell = new(new SessionsViewModel(new TraySessionActions(paths, key => state.Sessions.GetValueOrDefault(key), key => Navigate(key, NavigationSource.Window))),
             new SoundViewModel(configuration, new ToneLibrary(paths), ConfigurationChanged, TestSound, ChooseTone, () => microphone.GetSnapshot().Reason,
                 message => shell!.Show(AppPage.Sound, message, raise: true)),
             new RemindersViewModel(configuration, ConfigurationChanged),
@@ -117,7 +117,7 @@ public sealed class TrayApplication : ApplicationContext
                 acknowledged.AcknowledgedEpisode = acknowledged.Episode;
             }
         };
-        strip.Navigate += key => Navigate(key, hideTimer: true);
+        strip.Navigate += key => Navigate(key, NavigationSource.Chip);
         var position = AtomicFile.Read<StripPosition>(paths.Position);
         strip.Location = position is null ? new Point(30, 30) : new Point(position.X, position.Y);
         strip.PositionChanged += p => AtomicFile.Write(paths.Position, Json.Encode(p));
@@ -325,7 +325,7 @@ public sealed class TrayApplication : ApplicationContext
         }
     }
 
-    private async void Navigate(string key, bool hideTimer)
+    private async void Navigate(string key, NavigationSource source)
     {
         FocusResult result;
         string logCode;
@@ -349,7 +349,7 @@ public sealed class TrayApplication : ApplicationContext
         // so a failure to show the reason leaves the timer visible.
         if (result.Success)
         {
-            MarkViewed(key, episode, result, hideTimer);
+            MarkViewed(key, episode, result, source);
         }
         // Every click is accounted for in one local log line (no paths, names or messages), so a click that showed nothing is diagnosable.
         new LocalLog(paths).Write(logCode);
@@ -357,22 +357,22 @@ public sealed class TrayApplication : ApplicationContext
         {
             // Windows may hide a balloon without telling the application, so the reason is always shown in Bell Tower's own notice,
             // next to the window the click came from.
-            var anchor = hideTimer && strip.Visible ? strip.Bounds : window is { IsVisible: true } ? window.PixelBounds() :
+            var anchor = source == NavigationSource.Chip && strip.Visible ? strip.Bounds : window is { IsVisible: true } ? window.PixelBounds() :
                 strip.Visible ? strip.Bounds : Screen.PrimaryScreen!.WorkingArea with { Height = 0 };
             notice.ShowNotice(result.Message, anchor);
         }
         if (!result.Success)
         {
-            MarkViewed(key, episode, result, hideTimer);
+            MarkViewed(key, episode, result, source);
         }
     }
 
-    private void MarkViewed(string key, string? episode, FocusResult result, bool hideTimer)
+    private void MarkViewed(string key, string? episode, FocusResult result, NavigationSource source)
     {
         try
         {
-            // NavigationOutcome is the single decision point: only a chip-click success or a stated permanent limit hides the timer.
-            if (NavigationOutcome.ApplyViewed(store, key, episode, result, hideTimer))
+            // NavigationOutcome is the single decision point: only a chip or window success or a stated permanent limit marks the wait viewed.
+            if (NavigationOutcome.ApplyViewed(store, key, episode, result, source))
             {
                 Tick();
             }

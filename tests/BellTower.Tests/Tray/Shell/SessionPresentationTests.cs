@@ -24,6 +24,22 @@ public sealed class SessionPresentationTests
     }
 
     [Theory]
+    [InlineData("claude", false, "Has a question")]
+    [InlineData("codex", false, "Has a question")]
+    [InlineData("claude", true, SessionPresentation.UnverifiedWaitText)]
+    [InlineData("codex", true, SessionPresentation.UnverifiedWaitText)]
+    public void AViewedWaitIsIdleWithoutATimerAndItsReasonStays(string provider, bool unverified, string headline)
+    {
+        var state = Card(provider, "v", unverified ? Kind.Unverified : Kind.Question).State;
+        state.ViewedEpisode = state.Episode;
+        state.ForegroundStopped = false;
+        Assert.Equal(SessionGroup.Idle, SessionPresentation.GroupOf(state, Now));
+        Assert.Null(SessionPresentation.WaitingSince(state, Now));
+        Assert.Equal(headline, SessionPresentation.Headline(state, Now));
+        Assert.Equal(!unverified, state.RequiresAttention(Now));
+    }
+
+    [Theory]
     [InlineData("claude", "Claude Code")]
     [InlineData("codex", "Codex")]
     public void TheHeadlineStatesTheReasonWithTheElapsedWait(string provider, string client)

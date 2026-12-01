@@ -61,7 +61,7 @@ public static class ReminderPolicy
         }
 
         var active = actionableSessions
-            .Where(session => session.AttachmentHealth == "verified-live" && session.RequiresAttention(now) && session.Episode is not null && session.Reason is not null)
+            .Where(session => session.AttachmentHealth == "verified-live" && session.RequiresAttention(now) && !session.IsViewed && session.Episode is not null && session.Reason is not null)
             .ToDictionary(Key, StringComparer.Ordinal);
 
         var retained = retainedEpisodes ?? active.Keys.ToHashSet(StringComparer.Ordinal);

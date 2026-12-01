@@ -116,7 +116,7 @@ The strip SHALL support dragging, persist its position, and stay reachable after
 - **THEN** it places the strip within a visible display area without taking keyboard focus
 
 ### Requirement: Viewed wait timer
-After successful navigation initiated by a chip click, Bell Tower SHALL hide that chip's timer and trailing separator while keeping its name, reason and provider wait active. A chip click whose result is a stated permanent navigation limit for that session (no terminal destination exists for it, for example a conversation on the shared Codex backend) SHALL hide the timer in the same way once the reason has been shown, for both Claude Code and Codex. Failed navigation for any other reason, including declined foreground activation, a stale or missing session and a navigator failure, SHALL leave the timer visible. This preference SHALL persist only for the viewed episode, survive tray restarts, and SHALL NOT hide a newer wait's timer when an older navigation request completes. Overview and CLI navigation SHALL NOT hide chip timers.
+After successful navigation that the user starts from a chip click or from the application window, Bell Tower SHALL mark the session's current attention episode as viewed, hide that chip's timer and trailing separator, and keep the chip visible with its name and reason while the provider wait stays active. Navigation whose result is a stated permanent navigation limit for that session (no terminal destination exists for it, for example a conversation on the shared Codex backend) SHALL mark the episode viewed in the same way once the reason has been shown, for both Claude Code and Codex. Failed navigation for any other reason, including declined foreground activation, a stale or missing session and a navigator failure, SHALL leave the episode unviewed and the timer visible. The viewed state SHALL persist only for the viewed episode, survive tray restarts, and SHALL NOT apply to a newer wait when an older navigation request completes. CLI navigation SHALL NOT mark an episode viewed.
 
 #### Scenario: A chip opens its terminal
 - **WHEN** the user clicks a chip and supported navigation succeeds
@@ -137,6 +137,14 @@ After successful navigation initiated by a chip click, Bell Tower SHALL hide tha
 #### Scenario: An older navigation request finishes late
 - **WHEN** a navigation request for a previous episode succeeds after a new episode has begun
 - **THEN** the newer episode's timer remains visible
+
+#### Scenario: Window navigation marks the wait viewed
+- **WHEN** the user chooses Go to session in the application window for a waiting Claude Code or Codex session and navigation succeeds
+- **THEN** the episode is viewed, the chip stays visible without its timer, and the other client's sessions keep their own state
+
+#### Scenario: CLI navigation leaves the wait unviewed
+- **WHEN** the user navigates to a waiting session with the CLI
+- **THEN** the chip keeps its timer and the episode stays unviewed
 
 ### Requirement: Shared human-wait confirmation policy
 Claude and Codex SHALL normalize their supported approval signals into the same provisional, confirmed, resolved and unverified states. Provider adapters SHALL retain exact attachment/turn targeting and evidence freshness. Observations and snapshots SHALL be read only in the shape the running version writes; observations from older hook images and wait snapshots written by other versions SHALL NOT be re-derived or migrated, and historical timing-only behavior SHALL NOT be kept as an exception to the shared feature.

@@ -21,7 +21,7 @@ Bell Tower SHALL provide one application window with persistent navigation betwe
 - **THEN** the window uses the matching theme
 
 ### Requirement: Sessions page groups live sessions by what they need
-The Sessions page SHALL list every live tracked session as a card in one of three groups, in this order: Needs you, Working and Idle. Needs you SHALL contain sessions with confirmed attention and sessions with an unverified possible wait, ordered by longest wait first. Working SHALL contain sessions doing foreground or background work. Idle SHALL contain idle sessions and sessions whose terminal connection is unavailable. Each group SHALL show its count and be hidden when empty. When no session is live, the page SHALL say so. The page SHALL list the same sessions as the chip strip and tracking, for Claude Code and Codex alike.
+The Sessions page SHALL list every live tracked session as a card in one of three groups, in this order: Needs you, Working and Idle. Needs you SHALL contain sessions with confirmed attention and sessions with an unverified possible wait whose current episode is not viewed, ordered by longest wait first. Working SHALL contain sessions doing foreground or background work. Idle SHALL contain idle sessions, sessions whose terminal connection is unavailable, and sessions whose current wait is viewed. A card for a viewed wait SHALL still state its reason without an elapsed time. Each group SHALL show its count and be hidden when empty. When no session is live, the page SHALL say so. The page SHALL list the same sessions as the chip strip and tracking, for Claude Code and Codex alike.
 
 #### Scenario: Waiting session is listed first
 - **WHEN** one Claude Code session waits for permission, one Codex session is working and another session is idle
@@ -35,6 +35,10 @@ The Sessions page SHALL list every live tracked session as a card in one of thre
 - **WHEN** no session is live
 - **THEN** the page shows an empty-state message instead of empty groups
 
+#### Scenario: Viewed wait moves to Idle
+- **WHEN** the user navigates to a waiting Claude Code or Codex session from its chip or the window
+- **THEN** its card moves to Idle, still states the reason without an elapsed time, and returns to Needs you when a new episode starts
+
 ### Requirement: Session cards show complete readable content
 Each session card SHALL show the session's accent color, its full name, its client (Claude Code or Codex), its attention reason with elapsed wait time or its activity, its branch and worktree where known, its working folder and how navigation will reach it. All values SHALL use plain-language wording instead of internal state names. Content SHALL wrap within the window width and SHALL NOT be cut off at any supported window size. Each card SHALL offer a Go to session action and an action that opens the session detail view.
 
@@ -47,7 +51,7 @@ Each session card SHALL show the session's accent color, its full name, its clie
 - **THEN** the card says that Go to session opens the window only, instead of showing an internal precision value
 
 ### Requirement: Go to session from the window
-The Go to session action on a card or in the session detail view, a double-click on a card, and Enter on a focused card SHALL request the same navigation as the overview navigation did before, for both Claude Code and Codex. The outcome of a failed or limited navigation SHALL be shown on the Sessions page or detail view. Navigation from the window SHALL NOT hide chip timers.
+The Go to session action on a card or in the session detail view, a double-click on a card, and Enter on a focused card SHALL request the same navigation as a chip click, for both Claude Code and Codex. Its outcome SHALL mark the episode viewed under the same rule as a chip click. The outcome of a failed or limited navigation SHALL be shown on the Sessions page or detail view.
 
 #### Scenario: Keyboard navigation
 - **WHEN** the user moves focus to a card and presses Enter
@@ -55,7 +59,7 @@ The Go to session action on a card or in the session detail view, a double-click
 
 #### Scenario: Navigation is not possible
 - **WHEN** the user chooses Go to session for a shared-backend Codex conversation without a terminal destination
-- **THEN** the page states why navigation is not possible and the session's chip timer remains visible
+- **THEN** the page states why navigation is not possible, and the episode is viewed as for a chip click that shows a permanent navigation limit
 
 ### Requirement: Session detail view
 Opening a session's details SHALL replace the session list with a detail view that has a back action to the list. The detail view SHALL show labeled sections: Identity (manual name and pinned change), Appearance (current color, a choice of palette colors, random color and reset of pins), Checkout (the resolved checkout, its source, and actions to set a path or use the detected one), Native title (synchronization status and its controls) and Connection (terminal destination, navigation quality and attachment health). Identity, Appearance and Checkout edits SHALL be applied together by one Save action, and a Revert action SHALL discard unsaved edits. Escape or the back action with unsaved edits SHALL ask whether to discard them. Saved values SHALL use the same identity storage and validation as before, and a validation failure SHALL be shown next to the affected field without losing other edits.
