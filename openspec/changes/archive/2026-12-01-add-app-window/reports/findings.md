@@ -74,9 +74,9 @@ Gated warnings (QA-001, QA-002, ANALYSIS-001, ANALYSIS-002) have clear in-scope 
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-003](qa-003.md) and [analysis-003](analysis-003.md) on head=0e5fa81 files=66 diff=25cc28dadda1 untracked=35/0682d3a6d5de; earlier rounds qa-001/002 and analysis-001/002
-- Required acceptance: build, 1900 tests, format and `openspec validate --strict` pass. Partial live acceptance on dev 0.1.9062 ([acceptance-001](../evidence/acceptance-001.md)): Go to session and the Needs you/Idle grouping work. The remaining live checks were not tested yet, so tasks 1.2, 3.2, 3.4, 5.2 and 7.1 stay open.
+- Required acceptance: build, 1900 tests, format and `openspec validate --strict` pass. Partial live acceptance on dev 0.1.9062 ([acceptance-001](../evidence/acceptance-001.md)): Go to session and the Needs you/Idle grouping work. The remaining live checks were not tested yet, so tasks 1.2, 3.2, 3.4, 5.2 and 7.1 stay unchecked. On 2026-12-01 the user decided to archive with these live checks accepted without a live run; they are not recorded as passed.
 - Findings: 5 blocking findings (QA-001, QA-002, ANALYSIS-001, ANALYSIS-002, ANALYSIS-021) verified; ANALYSIS-006 dismissed as a documented limitation; QA-003, QA-004, ANALYSIS-003, -004, -005, -007 deferred.
 - Nonblocking follow-ups: QA-003, ANALYSIS-003, -004, -005, -007 deferred; QA-003 is reconsidered if seen in 7.1. User-requested follow-up change (2026-12-01): a viewed wait (chip click or window navigation) stops reminder sounds and leaves Needs you, for both clients; see acceptance-001.
 - Evidence gaps / provider restrictions: no provider restriction claimed; Claude Code native-title writing is unfinished work (sync-native-session-titles), not a restriction.
-- Commit: committed on branch add-app-window by the user's decision with live checks partly open (SHA recorded in the commit log); not pushed.
+- Commit: 7cd67fd on branch add-app-window (implementation and artifacts); the archive commit follows on the same branch and is merged to main locally by the user's request; not pushed.
 - OpenSpec task reconciliation: 14/19 checked; open: 1.2, 3.2, 3.4, 5.2 (live checks) and 7.1, waiting for the user's live run on dev 0.1.9062 (installed with authorization; return target 0.1.11).

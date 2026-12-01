@@ -40,11 +40,11 @@ A supported installation SHALL expose a stable command path that selects a compl
 - **THEN** it runs one complete verified version and never observes a partially installed or missing payload
 
 ### Requirement: Nonblocking stable release discovery
-Bell Tower SHALL automatically check the fixed official GitHub release source for strictly newer supported stable versions, independently of session monitoring. Checks sharing a selected data directory SHALL coordinate to attempt at most one automatic request per 24 hours, honor server retry guidance, use bounded requests and cached results, and support disabling automatic checks. The tray SHALL provide a "Check for updates automatically" control that turns the `updates.enabled` setting on and off and keeps other configuration unchanged. Drafts, prereleases, malformed versions, incomplete packages, and incompatible releases SHALL NOT be offered for installation. Requests SHALL NOT transmit session content, project paths, runtime credentials, or private configuration.
+Bell Tower SHALL automatically check the fixed official GitHub release source for strictly newer supported stable versions, independently of session monitoring. Checks sharing a selected data directory SHALL coordinate to attempt at most one automatic request per 24 hours, honor server retry guidance, use bounded requests and cached results, and support disabling automatic checks. The application window's Updates page SHALL provide a "Check for updates automatically" control that turns the `updates.enabled` setting on and off and keeps other configuration unchanged. Drafts, prereleases, malformed versions, incomplete packages, and incompatible releases SHALL NOT be offered for installation. Requests SHALL NOT transmit session content, project paths, runtime credentials, or private configuration.
 
 #### Scenario: Supported newer version
 - **WHEN** a valid newer compatible stable release with all required assets is discovered
-- **THEN** the tray presents its version and update availability without interrupting monitoring
+- **THEN** the tray menu and the Updates page present its version and update availability without interrupting monitoring
 
 #### Scenario: Offline or unsuitable release
 - **WHEN** GitHub is unavailable or its release is older, equal, invalid, incomplete, or incompatible
@@ -59,14 +59,14 @@ Bell Tower SHALL automatically check the fixed official GitHub release source fo
 - **THEN** no automatic network checks or automatic update notices occur and an explicit check remains available
 
 #### Scenario: Toggle from the tray
-- **WHEN** the user clears or sets "Check for updates automatically"
+- **WHEN** the user clears or sets "Check for updates automatically" on the Updates page
 - **THEN** `updates.enabled` changes accordingly, other configuration is kept, and discovery follows the new value without a restart
 
 ### Requirement: Explicit update controls and local status
-The tray SHALL provide Check for updates and explicit Install update actions. The CLI SHALL provide `bell-tower update --check` for a fresh metadata check without package installation, `bell-tower update` for explicit installation of the newest stable release, `bell-tower update --from <package>` for explicit installation of a local package with its checksum and release descriptor, `bell-tower use <version>` to select any installed version, newer or older, and `bell-tower update --status` for the last local outcome without network access. Background discovery SHALL NOT install updates. Status SHALL distinguish staged, activated, monitoring restored and failed outcomes, state when a failure restored the previously selected version, and report the running and selected versions accurately.
+The application window's Updates page SHALL provide Check for updates and explicit Install update actions and show the result of the last action. The CLI SHALL provide `bell-tower update --check` for a fresh metadata check without package installation, `bell-tower update` for explicit installation of the newest stable release, `bell-tower update --from <package>` for explicit installation of a local package with its checksum and release descriptor, `bell-tower use <version>` to select any installed version, newer or older, and `bell-tower update --status` for the last local outcome without network access. Background discovery SHALL NOT install updates. Status SHALL distinguish staged, activated, monitoring restored and failed outcomes, state when a failure restored the previously selected version, and report the running and selected versions accurately.
 
 #### Scenario: Check without installing
-- **WHEN** the user selects Check for updates or invokes `update --check`
+- **WHEN** the user selects Check for updates on the Updates page or invokes `update --check`
 - **THEN** Bell Tower reports current/available versions or a check failure without downloading an application package or changing installed application files
 
 #### Scenario: Inspect an update offline
