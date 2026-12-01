@@ -7,15 +7,15 @@ Let the user choose one notification level so Bell Tower alerts play at that lev
 ## Requirements
 
 ### Requirement: Notification volume setting
-Bell Tower SHALL persist a shared notification volume setting with the values Off and 10% to 100% in 10% steps. Off SHALL be the default, including for existing configurations without the setting, and SHALL leave alert loudness exactly as before this feature. The setting SHALL be changeable from the tray menu and from the CLI, and a change SHALL apply from the next playback without restarting the tray.
+Bell Tower SHALL persist a shared notification volume setting with the values Off and 10% to 100% in 10% steps. Off SHALL be the default, including for existing configurations without the setting, and SHALL leave alert loudness exactly as before this feature. The setting SHALL be changeable from the application window's Sound page and from the CLI, and a change SHALL apply from the next playback without restarting the tray.
 
 #### Scenario: Existing configuration
 - **WHEN** a configuration written before this feature is loaded
 - **THEN** the notification volume is Off and Bell Tower does not change any audio volume
 
 #### Scenario: Tray presets
-- **WHEN** the user opens the tray menu's Notification volume submenu
-- **THEN** it lists Off and 10% through 100% in 10% steps with the current value checked, and choosing one persists it
+- **WHEN** the user opens the application window's Sound page
+- **THEN** it offers Off and 10% through 100% in 10% steps with the current value selected, and choosing one persists it
 
 #### Scenario: CLI setting
 - **WHEN** the user runs `bell-tower volume 50`, `bell-tower volume off` or `bell-tower volume` with no value

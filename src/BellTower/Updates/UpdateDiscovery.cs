@@ -34,10 +34,10 @@ public sealed class UpdateDiscovery(DataPaths paths, ReleaseClient client, TimeP
         {
             using var gate = new DataLock(paths, "updates-cache");
             var cache = Read();
-            if (cache.RetryAfter > now)
-            { return new(Error: "GitHub requested a later retry.", RetryAfter: cache.RetryAfter); }
             if (!force && (!new ConfigStore(paths).Read().Updates.Enabled || cache.Attempted is { } last && now - last < TimeSpan.FromDays(1)))
             { return null; }
+            if (cache.RetryAfter > now)
+            { return new(Error: "GitHub requested a later retry.", RetryAfter: cache.RetryAfter); }
             DistributionJson.Write(CachePath, cache with { Attempted = now });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (!force) { return null; } }
@@ -52,13 +52,19 @@ public sealed class UpdateDiscovery(DataPaths paths, ReleaseClient client, TimeP
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         return result;
     }
-    public async Task RunAsync(CancellationToken token)
+    public async Task RunAsync(CancellationToken token, Action<string>? failed = null)
     {
+        var reported = "";
         try
         {
             while (!token.IsCancellationRequested)
             {
-                await CheckAsync(false, token).ConfigureAwait(false);
+                // A failed automatic check is reported once per distinct message, not at every 15-minute pass.
+                if (await CheckAsync(false, token).ConfigureAwait(false) is { Error: { } error } && error != reported)
+                {
+                    reported = error;
+                    failed?.Invoke(error);
+                }
                 try
                 {
                     var installation = Installation.ForPayload(Environment.ProcessPath!);

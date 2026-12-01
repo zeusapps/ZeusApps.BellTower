@@ -1,7 +1,7 @@
 namespace BellTower.Tray;
 
 /// <summary>
-/// A short message that never takes focus and is topmost from creation, shown next to the chip strip or the Sessions window for
+/// A short message that never takes focus and is topmost from creation, shown next to the chip strip or the application window for
 /// every click that needs a reason. Topmost comes from the extended style, not from the TopMost property: that property
 /// re-positions without SWP_NOACTIVATE and can activate the form, taking the keyboard from the terminal the click just focused.
 /// Clicking it or waiting a few seconds hides it.

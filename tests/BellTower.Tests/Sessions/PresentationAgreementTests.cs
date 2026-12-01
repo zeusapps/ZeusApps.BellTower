@@ -59,7 +59,7 @@ public sealed class PresentationAgreementTests
             Assert.Equal(name, chips[key].Name);
             Assert.Equal(identity.Palette, chips[key].Palette);
             Assert.Contains($"worktree: {ticket}  branch: {branch}", chips[key].Details);
-            Assert.Equal(contexts[key].ToString(), views.Overview([state.Sessions[key]], contexts).Single().Git.ToString());
+            Assert.Equal(contexts[key].ToString(), views.Cards([state.Sessions[key]], contexts).Single().Git.ToString());
             // Speech.
             Assert.Equal("" + change.Replace('-', ' ') + ", needs permission", AlertPolicy.Phrase(state.Sessions[key], identity));
             // The derived record carries its own provenance and checkout.

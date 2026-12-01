@@ -18,7 +18,7 @@ public sealed class SessionViewFactory(IdentityStore identities, AttachmentStore
                 contexts.GetValueOrDefault(session.Key)?.ToString() ?? "", navigation.Precision(attachments.Get(session.AttachmentId)), unverified);
         }).ToArray();
 
-    public IReadOnlyList<OverviewRow> Overview(IEnumerable<SessionState> sessions, IReadOnlyDictionary<string, GitContext> contexts) =>
-        sessions.Select(session => new OverviewRow(session.Key, session, identities.Get(session.Key, session.Directory),
+    public IReadOnlyList<SessionCard> Cards(IEnumerable<SessionState> sessions, IReadOnlyDictionary<string, GitContext> contexts) =>
+        sessions.Select(session => new SessionCard(session.Key, session, identities.Get(session.Key, session.Directory),
             contexts.GetValueOrDefault(session.Key) ?? new(), navigation.Precision(attachments.Get(session.AttachmentId)))).ToArray();
 }

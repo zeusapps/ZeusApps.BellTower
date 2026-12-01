@@ -1,0 +1,118 @@
+<UserControl x:Class="BellTower.Tray.Shell.SessionDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:BellTower.Tray.Shell"
+             KeyDown="View_KeyDown">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,20,0,8" />
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="Margin" Value="0,8,0,2" />
+    </Style>
+    <Style x:Key="Problem" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left">
+      <StackPanel Orientation="Horizontal">
+        <Button Content="Back" Click="Back_Click" AutomationProperties.Name="Back to sessions" />
+        <Border Width="6" Height="24" Margin="12,0,8,0" Background="{Binding Accent}" CornerRadius="3" />
+        <TextBlock Text="{Binding Client}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0" />
+      <TextBlock Text="This session ended. Unsaved edits are kept, but Save and Go to session are disabled."
+                 Style="{StaticResource Problem}" Visibility="{Binding Ended, Converter={StaticResource Visible}}" />
+      <TextBlock Text="{Binding GeneralError}" Style="{StaticResource Problem}" />
+      <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+        <Button Content="Save" Command="{Binding SaveCommand}" MinWidth="90" />
+        <Button Content="Revert" Command="{Binding RevertCommand}" MinWidth="90" Margin="8,0,0,0" />
+        <Button Content="Go to session" Command="{Binding GoCommand}" MinWidth="110" Margin="8,0,0,0" />
+      </StackPanel>
+
+      <TextBlock Text="Identity" Style="{StaticResource SectionTitle}" />
+      <TextBlock Text="Name" Style="{StaticResource Caption}" />
+      <TextBox Text="{Binding DraftName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name" />
+      <TextBlock Text="Leave empty to use the automatic name." Style="{StaticResource Caption}" />
+      <TextBlock Text="Change" Style="{StaticResource Caption}" />
+      <TextBox Text="{Binding DraftChange, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Change" />
+      <TextBlock Text="Pins the change this session works on. Leave empty to detect it." Style="{StaticResource Caption}" />
+
+      <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" />
+      <StackPanel Orientation="Horizontal">
+        <Border Width="28" Height="28" CornerRadius="4" Background="{Binding Accent}" />
+        <TextBlock Text="Current color" VerticalAlignment="Center" Margin="8,0,0,0" />
+      </StackPanel>
+      <ItemsControl ItemsSource="{Binding Swatches}" Margin="0,8,0,0" IsTabStop="False">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type local:SwatchViewModel}">
+            <Button Width="32" Height="32" Margin="0,0,6,6" Padding="0" Background="{Binding Accent}"
+                    BorderThickness="2" ToolTip="{Binding Accent}" AutomationProperties.Name="{Binding Accent}"
+                    Command="{Binding DataContext.SelectColorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                    CommandParameter="{Binding}">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Setter Property="BorderBrush" Value="Transparent" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                      <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                      <Setter Property="BorderThickness" Value="3" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+        <Button Content="Random color" Command="{Binding RandomColorCommand}" />
+        <Button Content="Reset pins" Command="{Binding ResetPinsCommand}" Margin="8,0,0,0"
+                ToolTip="Clears the name, change, checkout and color pins when you save." />
+      </StackPanel>
+      <TextBlock Text="All pins will be reset and a new color chosen when you save." Style="{StaticResource Caption}"
+                 Visibility="{Binding ResetPending, Converter={StaticResource Visible}}" />
+      <TextBlock Text="A random color is chosen when you save." Style="{StaticResource Caption}"
+                 Visibility="{Binding RandomSelected, Converter={StaticResource Visible}}" />
+      <TextBlock Text="{Binding ColorError}" Style="{StaticResource Problem}" />
+
+      <TextBlock Text="Checkout" Style="{StaticResource SectionTitle}" />
+      <TextBlock Text="{Binding Checkout}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding CheckoutSource, StringFormat=Source: {0}}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Git}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+      <TextBlock Text="Checkout path" Style="{StaticResource Caption}" />
+      <TextBox Text="{Binding DraftCheckout, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Checkout path" />
+      <Button Content="Use detected checkout" Command="{Binding UseDetectedCheckoutCommand}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+      <TextBlock Text="{Binding CheckoutError}" Style="{StaticResource Problem}" />
+
+      <TextBlock Text="Native title" Style="{StaticResource SectionTitle}" />
+      <TextBlock Text="{Binding NativeStatus}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding NativeCaption}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <Button Content="Use name in native chat" Command="{Binding UseNativeNameCommand}"
+                Visibility="{Binding NativeSupported, Converter={StaticResource Visible}}" />
+        <Button Content="Pause native names" Command="{Binding PauseNativeNamesCommand}" Margin="8,0,0,0"
+                Visibility="{Binding NativeSupported, Converter={StaticResource Visible}}" />
+        <Button Content="Use Bell Tower name" Command="{Binding UseBellTowerNameCommand}" Margin="8,0,0,0"
+                Visibility="{Binding CanUseBellTowerName, Converter={StaticResource Visible}}" />
+      </StackPanel>
+
+      <TextBlock Text="Connection" Style="{StaticResource SectionTitle}" />
+      <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Health}" TextWrapping="Wrap" Margin="0,4,0,0" />
+      <TextBlock Text="{Binding Navigation}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

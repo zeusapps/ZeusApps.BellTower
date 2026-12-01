@@ -5,6 +5,7 @@ using BellTower.Hosts;
 using BellTower.IO;
 using BellTower.Providers;
 using BellTower.Sessions;
+using BellTower.Tray.Shell;
 using BellTower.Updates;
 
 namespace BellTower.Tray;
@@ -13,7 +14,9 @@ public sealed class TrayApplication : ApplicationContext
 {
     private readonly DataPaths paths;
     private readonly StripForm strip = new();
-    private readonly OverviewForm overview = new();
+    private readonly ShellViewModel shell;
+    // Created on first use: a tray whose window is never opened never loads WPF, and exits as fast as before.
+    private AppWindow? window;
     private readonly NoticeForm notice = new();
     private readonly NotifyIcon tray;
     private readonly Icon appIcon = AppIcon.Load();
@@ -77,138 +80,33 @@ public sealed class TrayApplication : ApplicationContext
         config = configuration.Read();
         updates = new(paths, new ReleaseClient(updateHttp));
         if (Installation.ForPayload(Environment.ProcessPath!) is not null)
-        { _ = Task.Run(() => updates.RunAsync(updateCancellation.Token)); }
-        overview.Icon = appIcon;
+        { _ = Task.Run(() => updates.RunAsync(updateCancellation.Token, UpdateCheckFailed)); }
+        void ConfigurationChanged() => config = configuration.Read();
+        shell = new(new SessionsViewModel(new TraySessionActions(paths, key => state.Sessions.GetValueOrDefault(key), key => Navigate(key, hideTimer: false))),
+            new SoundViewModel(configuration, new ToneLibrary(paths), ConfigurationChanged, TestSound, ChooseTone, () => microphone.GetSnapshot().Reason,
+                message => shell!.Show(AppPage.Sound, message, raise: true)),
+            new RemindersViewModel(configuration, ConfigurationChanged),
+            new TerminalsViewModel(configuration, ConfigurationChanged),
+            new UpdatesViewModel(configuration, ConfigurationChanged, new TrayUpdateActions(paths, updates, updateCancellation.Token),
+                message => shell!.Show(AppPage.Updates, message, raise: !disposed)),
+            new AboutViewModel(ApplicationInfo.Display, paths.Root));
+        shell.RaiseRequested += RaiseWindow;
         audio = new(silent ? new SilentAudioSink() : new WindowsAudioSink(new ToneLibrary(paths), () => config, new LocalLog(paths)), IsCurrentAlert, () => config, microphone);
-        var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("Bell Tower v" + ApplicationInfo.Display) { Enabled = false });
-        menu.Items.Add("Check for updates", null, async (_, _) => await CheckUpdateAsync(false));
-        var installUpdate = new ToolStripMenuItem("Install update");
-        installUpdate.Click += async (_, _) => await CheckUpdateAsync(true);
-        menu.Items.Add(installUpdate);
-        var automaticUpdates = new ToolStripMenuItem("Check for updates automatically") { CheckOnClick = true };
-        automaticUpdates.Click += (_, _) =>
+        var menu = new TrayMenu(() => shell.Open(), () => shell.Open(AppPage.Updates), () => updates.Hint()?.Version, () => config.Muted, muted =>
         {
-            configuration.Update(c => c.Updates.Enabled = automaticUpdates.Checked);
+            configuration.Update(c => c.Muted = muted);
             config = configuration.Read();
-        };
-        menu.Items.Add(automaticUpdates);
-        menu.Opening += (_, _) =>
-        {
-            var offer = updates.Hint();
-            installUpdate.Enabled = offer is not null;
-            installUpdate.Text = offer is null ? "Install update" : "Install update " + offer.Version;
-        };
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Sessions", null, (_, _) => overview.Raise());
-        menu.Items.Add(new ToolStripSeparator());
-        var mute = new ToolStripMenuItem("Mute")
-        {
-            CheckOnClick = true
-        };
-        mute.Click += (_, _) => configuration.Update(c => c.Muted = mute.Checked);
-        var voice = new ToolStripMenuItem("Voice")
-        {
-            CheckOnClick = true
-        };
-        voice.Click += (_, _) => configuration.Update(c => c.Voice = voice.Checked);
-        var nativePresentation = new ToolStripMenuItem("Title and color native sessions")
-        {
-            CheckOnClick = true,
-            ToolTipText = "On by default; switch it off here. Applies to running sessions without a restart and lets a click select the Windows Terminal tab. Applies to plain claude and codex --no-daemon (not plain default codex): the session title and palette color. Turning it off restores the previous title and resets colors to the terminal default."
-        };
-        nativePresentation.Click += (_, _) =>
-        {
-            configuration.Update(c => c.NativePresentation = nativePresentation.Checked);
-            config = configuration.Read();
-        };
-        var microphoneAwareVoice = new ToolStripMenuItem("Suppress voice while microphone is active") { CheckOnClick = true };
-        microphoneAwareVoice.Click += (_, _) => configuration.Update(c => c.MicrophoneAwareVoice = microphoneAwareVoice.Checked);
-        var volumeMenu = new ToolStripMenuItem("Notification volume");
-        var volumeItems = new List<(ToolStripMenuItem Item, int? Value)>();
-        foreach (var preset in new int?[] { null }.Concat(NotificationVolume.Presets.Select(value => (int?)value)))
-        {
-            var item = new ToolStripMenuItem(preset is { } percent ? percent + "%" : "Off");
-            item.Click += (_, _) =>
-            {
-                configuration.Update(c => c.NotificationVolume = preset);
-                config = configuration.Read();
-            };
-            volumeMenu.DropDownItems.Add(item);
-            volumeItems.Add((item, preset));
-        }
-        var reminderMenu = new ToolStripMenuItem("Attention reminders");
-        var remindersEnabled = new ToolStripMenuItem("Enabled") { CheckOnClick = true };
-        remindersEnabled.Click += (_, _) =>
-        {
-            configuration.Update(c => c.Reminders.Enabled = remindersEnabled.Checked);
-            config = configuration.Read();
-        };
-        var reminderSettings = new ToolStripMenuItem("Settings…");
-        reminderSettings.Click += (_, _) =>
-        {
-            using var settings = new ReminderSettingsForm(configuration);
-            settings.ShowDialog(overview);
-            config = configuration.Read();
-        };
-        reminderMenu.DropDownItems.AddRange([remindersEnabled, reminderSettings]);
-        menu.Items.AddRange([mute, voice, volumeMenu, microphoneAwareVoice, nativePresentation, reminderMenu]);
-        var tones = new ToolStripMenuItem("Notification tone");
-        tones.DropDownItems.Add("Default event tones", null, (_, _) => new ToneLibrary(paths).Reset());
-        tones.DropDownItems.Add("Classic chime", null, (_, _) => new ToneLibrary(paths).UseClassicChime());
-        tones.DropDownItems.Add("Choose WAV…", null, (_, _) =>
-        {
-            using var picker = new OpenFileDialog { Title = "Choose notification tone", Filter = "WAV tones (*.wav)|*.wav", CheckFileExists = true };
-            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "tones");
-            if (Directory.Exists(downloads))
-            {
-                picker.InitialDirectory = downloads;
-            }
-            if (picker.ShowDialog() != DialogResult.OK)
-            {
-                return;
-            }
-            try
-            {
-                new ToneLibrary(paths).Select(picker.FileName);
-                overview.SetStatus("Notification tone selected. Use Test sound when ready to listen.");
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                overview.SetStatus("The notification tone could not be selected: " + exception.Message);
-                overview.Raise();
-            }
-        });
-        menu.Items.Add(tones);
-        menu.Opening += (_, _) =>
-        {
-            mute.Checked = config.Muted;
-            voice.Checked = config.Voice;
-            microphoneAwareVoice.Checked = config.MicrophoneAwareVoice;
-            nativePresentation.Checked = config.NativePresentation;
-            var volume = NotificationVolume.Normalize(config.NotificationVolume);
-            foreach (var (item, value) in volumeItems)
-            {
-                item.Checked = value == volume;
-            }
-            remindersEnabled.Checked = config.Reminders.Enabled;
-            automaticUpdates.Checked = config.Updates.Enabled;
-            microphoneAwareVoice.ToolTipText = microphone.GetSnapshot().Reason;
-            tones.Text = "Notification tone: " + (config.ToneName ?? "Event tones");
-        };
-        menu.Items.Add("Test sound", null, (_, _) =>
-        {
-            audio.Enqueue(new("test", Guid.NewGuid().ToString("N"), "Bell Tower, test sound", true));
-        });
-        menu.Items.Add(CreateExitMenuItem(paths, ExitThread));
+            // The Sound page shows the same Mute value.
+            shell.PageOf(AppPage.Sound).OnShown();
+        }, TestSound, CreateExitMenuItem(paths, ExitThread));
         tray = new NotifyIcon
         {
             Icon = appIcon,
             Text = ApplicationInfo.TrayText,
             Visible = true,
-            ContextMenuStrip = menu
+            ContextMenuStrip = menu.Menu
         };
-        tray.DoubleClick += (_, _) => overview.Raise();
+        tray.DoubleClick += (_, _) => shell.Open();
         strip.Acknowledge += key =>
         {
             store.Acknowledge(key);
@@ -218,27 +116,6 @@ public sealed class TrayApplication : ApplicationContext
             }
         };
         strip.Navigate += key => Navigate(key, hideTimer: true);
-        overview.Navigate += key => Navigate(key, hideTimer: false);
-        overview.SaveIdentity += (key, name, change) => new SessionCatalog(paths).Rename(key, name, change);
-        overview.ConfigureIdentity += (key, checkoutPath, color, reset) => new SessionCatalog(paths).Configure(key, checkoutPath, color, reset);
-        overview.SetNativeSync += (key, enabled) =>
-        {
-            if (state.Sessions.TryGetValue(key, out var session))
-            {
-                _ = Task.Run(() =>
-                {
-                    try
-                    {
-                        NativeNameControl.SetEnabled(paths, session, enabled);
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or NotSupportedException)
-                    {
-                        new LocalLog(paths).Write("native-name-control-failed");
-                    }
-                });
-            }
-        };
-        overview.UseBellTowerName += key => new SessionCatalog(paths).UseBellTowerName(key);
         var position = AtomicFile.Read<StripPosition>(paths.Position);
         strip.Location = position is null ? new Point(30, 30) : new Point(position.X, position.Y);
         strip.PositionChanged += p => AtomicFile.Write(paths.Position, Json.Encode(p));
@@ -275,7 +152,7 @@ public sealed class TrayApplication : ApplicationContext
             if (File.Exists(Path.Combine(paths.Root, "sound.request")))
             {
                 File.Delete(Path.Combine(paths.Root, "sound.request"));
-                audio.Enqueue(new("test", Guid.NewGuid().ToString("N"), "Bell Tower, test sound", true));
+                TestSound();
             }
 
             config = configuration.Read();
@@ -325,38 +202,43 @@ public sealed class TrayApplication : ApplicationContext
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
             refreshHealth.Failed(e);
-            overview.SetStatus("Local state could not be refreshed. Check diagnostics.");
+            shell.Show(AppPage.Sessions, "Local state could not be refreshed. Check diagnostics.");
         }
     }
 
-    private async Task CheckUpdateAsync(bool install)
+    private void RaiseWindow()
     {
+        window ??= new AppWindow(shell, AboutViewModel.WindowTitle(ApplicationInfo.Display));
+        window.Raise();
+    }
+
+    // Called on a pool thread by the automatic check loop; the failure reaches the Updates page and raises the window.
+    private void UpdateCheckFailed(string message)
+    {
+        if (disposed || !strip.IsHandleCreated)
+        { return; }
         try
         {
-            if (install)
+            strip.BeginInvoke(() =>
             {
-                var start = new System.Diagnostics.ProcessStartInfo(Installation.StableExecutable(Environment.ProcessPath!))
-                { UseShellExecute = false, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden, RedirectStandardOutput = true, RedirectStandardError = true };
-                foreach (var argument in new[] { "update", "--data-dir", paths.Root })
-                { start.ArgumentList.Add(argument); }
-                using var process = System.Diagnostics.Process.Start(start) ?? throw new IOException("Update command could not start.");
-                var output = process.StandardOutput.ReadToEndAsync();
-                var error = process.StandardError.ReadToEndAsync();
-                await process.WaitForExitAsync(updateCancellation.Token);
                 if (!disposed)
-                { overview.SetStatus((await output) + (await error)); }
-            }
-            else
-            {
-                var result = await updates.CheckAsync(true, updateCancellation.Token);
-                if (!disposed)
-                { overview.SetStatus(result?.Error ?? (updates.Hint() is { } offer ? "Update available: " + offer.Version + ". Use Install update in the tray menu." : "No newer compatible stable release available.")); }
-            }
-            if (!disposed)
-            { overview.Raise(); }
+                { shell.Show(AppPage.Updates, "Automatic update check failed: " + message, raise: true); }
+            });
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { if (!disposed) { overview.SetStatus("Update could not complete: " + error.Message); overview.Raise(); } }
+        catch (InvalidOperationException) { }
+    }
+
+    private void TestSound() => audio.Enqueue(new("test", Guid.NewGuid().ToString("N"), "Bell Tower, test sound", true));
+
+    private static string? ChooseTone()
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "Choose notification tone", Filter = "WAV tones (*.wav)|*.wav", CheckFileExists = true };
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "tones");
+        if (Directory.Exists(downloads))
+        {
+            picker.InitialDirectory = downloads;
+        }
+        return picker.ShowDialog() == true ? picker.FileName : null;
     }
 
     private async void RefreshOverview(SessionState[] live)
@@ -382,7 +264,7 @@ public sealed class TrayApplication : ApplicationContext
                 contexts[entry.Key] = entry.Git;
             }
 
-            overview.RefreshRows(views.Overview(live, contexts), DateTimeOffset.UtcNow);
+            shell.Sessions.Apply(views.Cards(live, contexts), DateTimeOffset.UtcNow);
         }
         catch (OperationCanceledException) when (updateCancellation.IsCancellationRequested) { }
         catch (Exception e) when (e is IOException or InvalidOperationException)
@@ -451,7 +333,7 @@ public sealed class TrayApplication : ApplicationContext
             return;
         }
 
-        overview.SetStatus(result.Message);
+        shell.Show(AppPage.Sessions, result.Message);
         // A success hides the timer at once. A stated permanent limit hides it only after its reason was shown in Bell Tower's own notice,
         // so a failure to show the reason leaves the timer visible.
         if (result.Success)
@@ -464,7 +346,7 @@ public sealed class TrayApplication : ApplicationContext
         {
             // Windows may hide a balloon without telling the application, so the reason is always shown in Bell Tower's own notice,
             // next to the window the click came from.
-            var anchor = hideTimer && strip.Visible ? strip.Bounds : overview.Visible ? overview.Bounds :
+            var anchor = hideTimer && strip.Visible ? strip.Bounds : window is { IsVisible: true } ? window.PixelBounds() :
                 strip.Visible ? strip.Bounds : Screen.PrimaryScreen!.WorkingArea with { Height = 0 };
             notice.ShowNotice(result.Message, anchor);
         }
@@ -487,7 +369,7 @@ public sealed class TrayApplication : ApplicationContext
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             new LocalLog(paths).Write("viewed-wait-save-failed");
-            overview.SetStatus(NavigationOutcome.SaveFailedStatus(result));
+            shell.Show(AppPage.Sessions, NavigationOutcome.SaveFailedStatus(result));
         }
     }
 
@@ -520,7 +402,7 @@ public sealed class TrayApplication : ApplicationContext
         tray.Dispose();
         strip.Dispose();
         notice.Dispose();
-        overview.Dispose();
+        window?.Exit();
         appIcon.Dispose();
         timer.Dispose();
         base.ExitThreadCore();

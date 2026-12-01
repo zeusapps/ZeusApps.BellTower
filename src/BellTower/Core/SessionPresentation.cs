@@ -1,5 +1,12 @@
 namespace BellTower.Core;
 
+public enum SessionGroup
+{
+    NeedsYou,
+    Working,
+    Idle
+}
+
 public static class SessionPresentation
 {
     private const int NameLimit = 100;
@@ -27,4 +34,92 @@ public static class SessionPresentation
             git.Worktree is null ? null : "worktree: " + IdentityText.Clean(git.Worktree), IdentityText.Optional(git.Branch) };
         return string.Join(" | ", parts.Where(part => !string.IsNullOrEmpty(part)));
     }
+    public static string ProviderLabel(string provider) => provider == "codex" ? "Codex" : "Claude Code";
+
+    public static string GroupTitle(SessionGroup group) => group switch
+    {
+        SessionGroup.NeedsYou => "Needs you",
+        SessionGroup.Working => "Working",
+        _ => "Idle"
+    };
+
+    // Needs you: a confirmed wait or an unverified possible wait. Idle: idle sessions and sessions whose terminal connection is unavailable.
+    public static SessionGroup GroupOf(SessionState session, DateTimeOffset now)
+    {
+        if (session.RequiresAttention(now) || session.PossiblyWaiting(now))
+        { return SessionGroup.NeedsYou; }
+        return session.Activity is "working" or "background work" ? SessionGroup.Working : SessionGroup.Idle;
+    }
+
+    // When the wait began; cards in Needs you are ordered by it, longest wait first.
+    public static DateTimeOffset? WaitingSince(SessionState session, DateTimeOffset now) =>
+        session.RequiresAttention(now) ? session.Since : session.PossiblyWaiting(now) ? session.UnverifiedSince : null;
+
+    public const string UnverifiedWaitText = "Possibly waiting for approval. Unverified: no supported signal confirms it, so it is silent.";
+
+    // The attention reason with its elapsed wait, or the activity, in plain words.
+    public static string Headline(SessionState session, DateTimeOffset now)
+    {
+        if (WaitingSince(session, now) is { } since)
+        {
+            var elapsed = AlertPolicy.Elapsed(since, now);
+            return session.RequiresAttention(now)
+                ? Capitalize(AlertPolicy.ReasonText(session.Reason)) + ", waiting " + elapsed
+                : UnverifiedWaitText + " Waiting " + elapsed;
+        }
+        return session.Activity switch
+        {
+            "working" => "Working",
+            "background work" => "Working in the background",
+            "idle" => "Idle",
+            "unavailable" => "Terminal connection unavailable",
+            _ => "Ended"
+        };
+    }
+
+    public static string HealthText(string health) => health switch
+    {
+        "verified-live" => "Terminal connection verified",
+        "unverified" => "Terminal connection not verified yet",
+        "unavailable" => "Terminal connection unavailable",
+        "confirmed-ended" => "Session ended",
+        _ => health
+    };
+
+    // Branch, worktree and folder; the git part is the same text the chip tooltip shows.
+    public static string GitLine(GitContext git) => git.ToString();
+
+    // What a chip click does (the chip tooltip's wording).
+    public static string ChipNavigation(string precision) => precision switch
+    {
+        "window only" => "Left-click to focus the window only; select the session's tab or pane.",
+        "exact terminal" => "Left-click to focus this terminal.",
+        "terminal only" => "Left-click to select this terminal. Its VS Code window is not yet verified, so it cannot be brought forward. Focus the window once; if it stays unverified (for example after a floating editor window was used) or the extension was just updated, run Developer: Reload Window.",
+        "tab or window" => "Left-click to locate the session's tab; falls back to the window if it cannot be identified.",
+        "exact tab" => "Left-click to select this tab. Split-pane focus is unchanged.",
+        _ => "Terminal navigation is unavailable."
+    };
+
+    // What Go to session does, for cards and the detail view.
+    public static string CardNavigation(string precision) => precision switch
+    {
+        "window only" => "Go to session opens the window only; select the session's tab or pane yourself.",
+        "exact terminal" => "Go to session focuses this terminal.",
+        "terminal only" => "Go to session selects this terminal. Its VS Code window is not yet verified, so it cannot be brought forward.",
+        "tab or window" => "Go to session looks for the session's tab and falls back to the window if it cannot be identified.",
+        "exact tab" => "Go to session selects this tab. Split-pane focus is unchanged.",
+        _ => "Terminal navigation is unavailable."
+    };
+
+    // Where the working checkout comes from, in words.
+    public static string CheckoutSourceText(SessionIdentity identity) => (identity.CheckoutPin is null ? identity.CheckoutSource : CheckoutPolicy.User) switch
+    {
+        CheckoutPolicy.User => "set by you",
+        CheckoutPolicy.Provider => "reported by the client",
+        CheckoutPolicy.UniqueWork => "the one worktree that holds this work",
+        CheckoutPolicy.Launch => "the folder the session was started in",
+        var other => other
+    };
+
+    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

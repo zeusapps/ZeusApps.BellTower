@@ -26,7 +26,7 @@ public static class NavigationReasons
     /// <summary>Windows Terminal was focused but the tab is not selected because Bell Tower is not allowed to manage the tab title.</summary>
     public const string WindowOnlyPresentationOff =
         "Windows Terminal focused, but the tab was not selected because \"Title and color native sessions\" is off. " +
-        "Turn it on in the Bell Tower tray menu, or select the tab manually.";
+        "Turn it on on the Terminals page of the Bell Tower window, or select the tab manually.";
 
     /// <summary>Windows Terminal was focused but the tab was not selected: the provider writes its own tab title, and Bell Tower writes none until the opt-in step stops that.</summary>
     public const string WindowOnlyProviderTitle =
