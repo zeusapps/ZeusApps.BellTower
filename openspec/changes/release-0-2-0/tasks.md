@@ -49,4 +49,4 @@
 ## 5. Post-publication record
 
 - [x] 5.1 Change the `docs/compatibility.md` publisher-signed updates row to supported with the publication evidence, remove the "until the first signed release" limitation from `docs/releases.md`, and record the release and workflow links in a handoff note. Verify the links resolve.
-- [ ] 5.2 Commit, then push with authorization. Verify that Validate passes on the pushed commit.
+- [x] 5.2 Commit, then push with authorization. Verify that Validate passes on the pushed commit.
