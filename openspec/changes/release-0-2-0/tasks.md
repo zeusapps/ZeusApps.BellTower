@@ -29,7 +29,7 @@
 
 - [x] 3.1 Run the light QA and code-analysis reviews (design decision 5). QA cross-checks each note entry against its archived proposal, the probe evidence and the committed-content hygiene. Verify that both reports exist and that every finding is triaged in `reports/findings.md`.
 - [x] 3.2 Run the local release checks from `docs/releases.md` step 2: locked restore, Release build and test, JavaScript tests, `scripts/format.ps1 -Verify`, stable `scripts/package.ps1`, and `scripts/update-acceptance.ps1 -BaselineArchive` with the published 0.1.11 ZIP. Verify that every check passes on the release commit candidate.
-- [ ] 3.3 Commit on a `release-0-2-0` branch, check which branch the shared main checkout is on, then merge into `main`. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.0.
+- [x] 3.3 Commit on a `release-0-2-0` branch, check which branch the shared main checkout is on, then merge into `main`. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.0.
 
 ## 4. Publication (each outward step needs the user's explicit authorization)
 
