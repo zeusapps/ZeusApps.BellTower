@@ -26,6 +26,7 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | QA-001 | [qa-001](qa-001.md) | 1.2 / release scope mapping | suggestion | no | dismissed | orchestrator | recorded below |
 | ANALYSIS-001 | [analysis-001](analysis-001.md) | 1.1 / design decision 4 | suggestion | no | dismissed | orchestrator | n/a |
+| VALIDATE-001 | [run 46980320428](https://github.com/zeusapps/ZeusApps.BellTower/actions/runs/46980320428) | 3.1 / validation before the tag | warning | no | resolved | user | attempt 2 passed on 1efafbf |
 | QA-021 | [qa-002](qa-002.md) | 2.2 / package.ps1 relative output | suggestion | no | deferred | orchestrator | n/a |
 
 ## Finding details and history
@@ -54,10 +55,23 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | --- | --- | --- | --- | --- |
 | 2026-12-02 | reported | deferred | orchestrator | stray output removed; script fix out of release scope |
 
+### VALIDATE-001: Validate on the release commit failed in one Codex runtime test
+
+- Run 46980320428 on `main` at 1efafbf: 2002 passed, 1 failed. `CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens(owned: False)` expected `synchronized` and got `unavailable: native metadata connection f...` (the shared stand-in backend connection failed).
+- The release diff over 0094f81 changes only versions and docs. The same product code passed both branch Validate runs (46975035656, 46976428045) and the local 2003-test run (qa-002).
+- The previous `main` run 46976466140 at 0094f81 also failed, in a different timing test (`PresentationSchedulerTests.TimeoutAndCancellationReapOnlyOwnedHelperAndAllowTheNextLaunch(cancel: True)`). Both look like CI timing flakes, not release defects.
+- Follow-up (user request): make the intermittent tests deterministic; recorded in `docs/follow-ups.md`.
+- Per task 3.1 the tag is not pushed; decision pending with the user.
+
+| Date (UTC) | From | To | Actor | Evidence / decision |
+| --- | --- | --- | --- | --- |
+| 2026-12-02 | reported | open | orchestrator | run 46980320428; stopped before the tag |
+| 2026-12-02 | open | resolved | user | user chose a re-run; attempt 2: 2003 passed, PACKAGED UPDATE PASSED 0.2.0 -> 0.2.1 -> 0.2.2; follow-up added to docs/follow-ups.md (intermittent CI test failures) |
+
 ## Completion assessment
 
 - Current QA / analysis reports: qa-001, analysis-001, qa-002 (all at head=933d355 diff=7a94d3193230)
-- Required acceptance: local release checks passed (2003 tests, JS, format, stable package, PACKAGED UPDATE PASSED 0.2.0 -> 0.2.1 -> 0.2.2); Validate pending
+- Required acceptance: local release checks passed (2003 tests, JS, format, stable package, PACKAGED UPDATE PASSED 0.2.0 -> 0.2.1 -> 0.2.2); Validate passed on 1efafbf (run 46980320428 attempt 2)
 - Findings: no critical or warning findings
 - Nonblocking follow-ups: QA-021
 - Evidence gaps / provider restrictions: Codex carry-over on `/clear` or `/new` unverified (from fix-clear-inherited-title)

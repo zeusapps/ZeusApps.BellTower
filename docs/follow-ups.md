@@ -60,6 +60,16 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 - Installed-harness scenarios descoped from 0.1.11 (tasks 2.5 to 2.7, 3.1, 3.2) and the known harness limitations in `openspec/changes/validate-next-release-field-acceptance/evidence/implementation-012.md`.
 - Known load-sensitive test candidates now that CI has no retry (ANALYSIS-009 of `fix-test-tray-leaks-and-timing`): the wall-clock budget in `LiveSessionColorAllocationTests.cs` (`watch.Elapsed < 2 s`, about line 270), (the GDI strip layout test it also named was removed with the WinForms strip). Make them deterministic if they fail in CI.
 
+## Intermittent CI test failures (0.2.1 release)
+
+Validate has no test retry, and unrelated timing-sensitive tests keep failing single runs that then pass on a re-run. In the 0.2.1 cycle (2026-12-02):
+
+- `ProviderHookProbe.ProbeEndpoint.Stop` threw `ObjectDisposedException` when the listener stopped mid-response (run 46972660477). The code was fixed in `fix-clear-inherited-title` (VALIDATE-001).
+- `PresentationSchedulerTests.TimeoutAndCancellationReapOnlyOwnedHelperAndAllowTheNextLaunch(cancel: True)` failed on `main` at 0094f81 (run 46976466140).
+- `CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens(owned: False)` got `unavailable: native metadata connection f...` instead of `synchronized` on the 0.2.1 release commit 1efafbf (run 46980320428, attempt 1). Attempt 2 passed all 2003 tests.
+
+A separate change should find the timing or shared-state cause of each, including the load-sensitive candidates in the 0.1.11 section above, and make them deterministic so a single CI failure means a real defect.
+
 ## Null-process hook identity (`fix-null-process-hook-identity`)
 
 Deferred suggestions from the review of this change (see its `reports/analysis-001.md` and `analysis-002.md` in the archive).
