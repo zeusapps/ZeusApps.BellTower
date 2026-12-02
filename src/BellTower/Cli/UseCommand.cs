@@ -8,7 +8,7 @@ internal sealed class UseCommand : Command
 {
     public UseCommand(Option<string?> dataDirectory) : base("use", "Select an installed version, newer or older, through the same transaction as an update.")
     {
-        var version = new Argument<string>("version") { Description = "An installed version, for example 0.1.11." };
+        var version = new Argument<string>("version") { Description = "An installed version, for example 0.2.0." };
         Arguments.Add(version);
         SetAction(result =>
         {
