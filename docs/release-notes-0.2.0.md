@@ -17,7 +17,7 @@ For Claude Code and Codex alike (the update path is shared):
 
 For Claude Code and Codex alike:
 
-- **Open Bell Tower** (or a double-click on the tray icon) opens one window with the pages Sessions, Sound, Reminders, Terminals, Updates and About. It follows the Windows light or dark setting, and closing it only hides it.
+- **Open Bell Tower** (or a double-click on the tray icon) opens one window with the pages Sessions, Sound, Reminders, Strip, Terminals, Updates and About. It follows the Windows light or dark setting, and closing it only hides it.
 - The Sessions page lists live sessions as cards grouped by Needs you, Working and Idle, with Go to session and a detail view (name, change, color, checkout, native title controls, connection). The Sessions grid window is gone.
 - The tray menu is now short: Open Bell Tower, **Update X available** (only while an offer exists; it opens the Updates page), Mute, Test sound and Exit.
 - The page list uses the Windows 11 navigation style, and page content sits on a raised layer.
@@ -126,12 +126,12 @@ For Claude Code and Codex alike:
 
 ## Upgrading: required steps
 
-1. Verify the download (see "Verify the download"). Then let the installed tray update (or run `bell-tower update`), or for a manual install extract the whole ZIP into a stable directory. A 0.1.11 client installs this release by hash only.
-2. **Rerun `bell-tower setup --host-bridge --apply` once.** It rewrites the owned hook commands of both clients to the stable ingress path and removes the old per-hash images. It also registers the two Claude Code title hooks as synchronous, which native titles need. Until you do, the hooks keep naming the 0.1.11 per-hash image, and `doctor` reports `hookStart.ingressImage` as `per-hash (run setup once)` for that client.
+1. Verify the download (see "Verify the download", steps 1 and 2). Then let the installed tray update (or run `bell-tower update`), or for a manual install extract the whole ZIP into a new or empty stable directory (step 3 of "Verify the download"). Never extract over a live installation. A 0.1.11 client installs this release by hash only.
+2. **Rerun `bell-tower setup --host-bridge --apply` once, when you can restart your open Claude Code and Codex sessions.** It rewrites the owned hook commands of both clients to the stable ingress path and deletes the old per-hash images as soon as no hook file names one. A session that was started before the rerun keeps its old hook command, which names a deleted image, so it goes silent after the rerun until you restart it (step 4). This applies to both clients. It also registers the two Claude Code title hooks as synchronous, which native titles need. Until you do, the hooks keep naming the 0.1.11 per-hash image and keep alerting. By the doctor's definition, `doctor` then reports `hookStart.ingressImage` as `per-hash (run setup once)` for that client.
 3. Trust the changed hooks once in Codex `/hooks`.
-4. Restart the Claude Code and Codex sessions that were started before the rerun.
+4. Restart the Claude Code and Codex sessions that were started before the rerun. They are silent until you do.
 
-What to expect before the rerun (checked by running the 0.1.11 ingress against a 0.2.0 tray with isolated data, for both clients): attention keeps working. A Claude Code permission request and a Codex permission request that go through the old hooks both reached the 0.2.0 tray as waits. What stays inactive until the rerun is the Claude Code native title, because only the 0.2.0 ingress returns it. Do the rerun soon after updating. This check ran the ingress program directly, not through the Claude Code or Codex hook shell.
+What to expect before the rerun (checked by running the 0.1.11 ingress against a 0.2.0 tray with isolated data, for both clients): attention keeps working. A Claude Code permission request and a Codex permission request that go through the old hooks both reached the 0.2.0 tray as waits. What stays inactive until the rerun is the Claude Code native title, because only the 0.2.0 ingress returns it. The check covered permission requests only, and the `per-hash (run setup once)` doctor state comes from the doctor's definition, not from this check. Rerun setup when the open sessions can be restarted. This check ran the ingress program directly, not through the Claude Code or Codex hook shell.
 
 Cleanup keeps the newest stable release. Once 0.2.0 is selected, cleanup may remove the 0.1.11 payload, so `bell-tower use 0.1.11` is not guaranteed to work.
 
@@ -160,6 +160,6 @@ Download the ZIP, its `.sha256`, `bell-tower-0.2.0-win-x64.release.json` and `be
    openssl dgst -sha256 -verify release-signing-key.pub.pem -signature bell-tower-0.2.0-win-x64.release.json.sig bell-tower-0.2.0-win-x64.release.json
    ```
 
-3. Extract the whole ZIP into a stable user-writable directory (for example `%LOCALAPPDATA%\Programs\ZeusApps.BellTower`), then run `bell-tower --version` and `bell-tower --distribution-info` (both report 0.2.0).
+3. Manual install only: extract the whole ZIP into a new or empty, stable user-writable directory (for example `%LOCALAPPDATA%\Programs\ZeusApps.BellTower`), then run `bell-tower --version` and `bell-tower --distribution-info` (both report 0.2.0).
 
 The hash proves the file matches what was published. The signature proves the release descriptor, which lists every file hash, comes from the publisher. See [releases.md](https://github.com/zeusapps/ZeusApps.BellTower/blob/v0.2.0/docs/releases.md) for the key fingerprint.
