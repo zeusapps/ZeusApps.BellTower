@@ -24,4 +24,4 @@
 ## 5. Verification
 
 - [x] 5.1 Run the build, the full test suite and the formatter verification from the project facts; all pass.
-- [ ] 5.2 Live acceptance on a dev build: in a Claude Code session named by a change, run `/clear`, then work on another change. The chip, tab title and Claude title follow the new change, and synchronization is not paused. Do the same for Codex per the probe result, with one Claude and one Codex session running at the same time. Record anything not performed as unverified.
+- [x] 5.2 Live acceptance on a dev build: in a Claude Code session named by a change, run `/clear`, then work on another change. The chip, tab title and Claude title follow the new change, and synchronization is not paused. Do the same for Codex per the probe result, with one Claude and one Codex session running at the same time. Record anything not performed as unverified.

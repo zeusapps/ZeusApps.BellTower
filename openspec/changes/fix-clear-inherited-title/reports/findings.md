@@ -98,9 +98,9 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-001](qa-001.md) (target diff=ae8ee4669dc0; the later change is limited to ANALYSIS-001 and was regression-checked in [analysis-002](analysis-002.md)), [analysis-001](analysis-001.md), [analysis-002](analysis-002.md) (target diff=a4d8a5e2b734)
-- Required acceptance: fixture and test acceptance satisfied for both providers. Full suite passes in a clean worktree; one intermittent DataLock lock timeout in a PowerShell process test passed on rerun. Task 5.2 live acceptance pending (needs dev-build install authorization).
+- Required acceptance: fixture and test acceptance satisfied for both providers; Claude live acceptance passed (user, 0.2.9002); Codex live acceptance unverified. Full suite passes in a clean worktree; one intermittent DataLock lock timeout in a PowerShell process test passed on rerun. Task 5.2 live acceptance pending (needs dev-build install authorization).
 - Findings: 1 verified (ANALYSIS-001); 5 deferred suggestions (QA-001, ANALYSIS-002..005); none open blocking.
 - Nonblocking follow-ups: QA-001 and ANALYSIS-003/004 reconsidered with 5.2 live data; ANALYSIS-002/005 only on user request.
 - Evidence gaps / provider restrictions: Codex carry-over on clear or `/new` is unverified (source inspection only, codex-cli 0.172.0; [codex-probe](codex-probe.md)); the matrix says Unverified.
 - Commit: not yet committed
-- OpenSpec task reconciliation: 1.1 to 4.1 (including 3.4 via qa-002 and analysis-003) and 5.1 verified by reports; 5.2 open. 5.2 first round on dev build 2605b07: the carried-over title was ignored and the name followed work, but one cleared start kept the old title until a prompt, which led to task 3.4.
+- OpenSpec task reconciliation: 1.1 to 4.1 (including 3.4 via qa-002 and analysis-003) and 5.1 verified by reports; 5.2 open. 5.2 first round on dev build 2605b07: the carried-over title was ignored and the name followed work, but one cleared start kept the old title until a prompt, which led to task 3.4. Second round on dev build 0.2.9002 (d837c0a): the user confirmed Claude `/clear` behaviour is good (title replaced at the cleared start, name follows later work). Codex live trial and a simultaneous Claude+Codex trial were not performed: unverified.
