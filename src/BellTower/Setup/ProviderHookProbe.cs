@@ -412,7 +412,10 @@ internal static class ProviderHookProbe
             }
             try
             { serve?.GetAwaiter().GetResult(); }
+            // Stopping the listener can abort a response the serve loop is still writing.
             catch (HttpListenerException) { }
+            catch (ObjectDisposedException) { }
+            catch (System.IO.IOException) { }
         }
 
         public void Dispose()

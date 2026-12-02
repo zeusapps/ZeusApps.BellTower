@@ -40,6 +40,7 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | QA-022 | [qa-002](qa-002.md) | 3.4 | suggestion | no: severity gate; duplicate of ANALYSIS-021 | duplicate | unassigned | n/a |
 | ANALYSIS-021 | [analysis-003](analysis-003.md) | 3.4 / design decision 7 | suggestion | no: severity gate | deferred | unassigned | n/a |
 | ANALYSIS-022 | [analysis-003](analysis-003.md) | 3.4 tests | suggestion | no: severity gate | deferred | unassigned | n/a |
+| VALIDATE-001 | Validate run 46972660477 | merge gate | critical | yes: red Validate blocks merge; user chose to fix within the change (2026-12-02) | awaiting-verification | DEV-4 | [qa-003](qa-003.md), [analysis-004](analysis-004.md); pending green Validate |
 
 ## Finding details and history
 
@@ -94,6 +95,18 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | Date (UTC) | From | To | Actor | Evidence / decision |
 | --- | --- | --- | --- | --- |
 | 2026-12-02 | reported | deferred / duplicate | orchestrator | severity gate |
+
+### VALIDATE-001: Codex hook probe endpoint shutdown race fails packaged update acceptance
+
+- Sources and evidence: Validate run 46972660477 on 24cc673, step "Packaged session-preserving update acceptance": `ObjectDisposedException` from `HttpResponseStream.WriteAsync` in the probe serve loop, rethrown by `ProviderHookProbe.ProbeEndpoint.Stop` (only `HttpListenerException` is caught).
+- Required behavior: setup's Codex hook probe shuts down its endpoint without failing.
+- Triage: pre-existing race outside the change's code, blocking the merge. User decision 2026-12-02: fix within this change.
+- Action / assignment: DEV-4.
+
+| Date (UTC) | From | To | Actor | Evidence / decision |
+| --- | --- | --- | --- | --- |
+| 2026-12-02 | reported | assigned | orchestrator | user chose to fix within the change |
+| 2026-12-02 | assigned | awaiting-verification | DEV-4 | `Stop()` also catches ObjectDisposedException and IOException; qa-003 and analysis-004 found no issues; closure needs a green Validate |
 
 ## Completion assessment
 
