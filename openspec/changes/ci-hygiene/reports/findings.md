@@ -50,3 +50,4 @@ Implementation checkout: worktree `../ZeusApps.BellTower-cihygiene` on branch `c
 - Tests: frozen clock and short budget for the stalled tests, one responsive budget, a configured-value budget test. Codex-only path; Claude Code has no equivalent transport. Full suite 1984/1984 (QA-R2), class stable under load.
 - Deferred: ANALYSIS-002 (shared budget across older classes). Known limitations: the budget test guards only the `Shared` side; one unidentified full-suite flake seen once locally.
 - Open: task 4.2 (branch push and Validate) needs the user's authorization.
+- 2026-12-02: task 4.2. The user authorized the branch push. Validate run 46922732596 on `c4b70df` passed: .NET tests 1984/1984, `Baseline: published v0.1.11`, update acceptance `old 0.1.11 -> new 0.2.0 -> 0.2.1`. Merged into `main`.

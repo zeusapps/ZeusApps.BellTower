@@ -17,4 +17,4 @@
 ## 4. Review and CI
 
 - [x] 4.1 QA and code-analysis reviews. Verify that both reports exist and every finding is triaged.
-- [ ] 4.2 With the user's authorization, push branch `ci-hygiene`. Verify that its Validate run passes and logs `Baseline: published v0.1.11`, the newest published release below the built 0.2.0. Then merge into `main`.
+- [x] 4.2 With the user's authorization, push branch `ci-hygiene`. Verify that its Validate run passes and logs `Baseline: published v0.1.11`, the newest published release below the built 0.2.0. Then merge into `main`.
