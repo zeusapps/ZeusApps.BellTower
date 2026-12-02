@@ -61,6 +61,7 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 - The release diff over 0094f81 changes only versions and docs. The same product code passed both branch Validate runs (46975035656, 46976428045) and the local 2003-test run (qa-002).
 - The previous `main` run 46976466140 at 0094f81 also failed, in a different timing test (`PresentationSchedulerTests.TimeoutAndCancellationReapOnlyOwnedHelperAndAllowTheNextLaunch(cancel: True)`). Both look like CI timing flakes, not release defects.
 - Follow-up (user request): make the intermittent tests deterministic; recorded in `docs/follow-ups.md`.
+- Release workflow run 46983080549 attempt 1 failed in `AudioQueueTests.RecentInputDuringMixedAggregateToneCancelsReminderAndAggregateSpeechButKeepsOrdinaryTone` (publish skipped, nothing published). The user chose a re-run; attempt 2 passed validate and published v0.2.1 with all four assets. Added to the same follow-up.
 - Per task 3.1 the tag is not pushed; decision pending with the user.
 
 | Date (UTC) | From | To | Actor | Evidence / decision |
@@ -75,5 +76,6 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 - Findings: no critical or warning findings
 - Nonblocking follow-ups: QA-021
 - Evidence gaps / provider restrictions: Codex carry-over on `/clear` or `/new` unverified (from fix-clear-inherited-title)
-- Commit: not yet committed
-- OpenSpec task reconciliation: pending
+- Publication: https://github.com/zeusapps/ZeusApps.BellTower/releases/tag/v0.2.1 (tag on 1efafbf); Validate run 46980320428 attempt 2; release run 46983080549 attempt 2; independent verification in [publication-001](../evidence/publication-001.md)
+- Commit: release 36dc666 and 1efafbf; records 3e94378 and the post-publication commit
+- OpenSpec task reconciliation: all 11 tasks checked

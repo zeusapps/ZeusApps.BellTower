@@ -67,6 +67,7 @@ Validate has no test retry, and unrelated timing-sensitive tests keep failing si
 - `ProviderHookProbe.ProbeEndpoint.Stop` threw `ObjectDisposedException` when the listener stopped mid-response (run 46972660477). The code was fixed in `fix-clear-inherited-title` (VALIDATE-001).
 - `PresentationSchedulerTests.TimeoutAndCancellationReapOnlyOwnedHelperAndAllowTheNextLaunch(cancel: True)` failed on `main` at 0094f81 (run 46976466140).
 - `CodexSharedRuntimeServiceTests.ObserverReadsDiscardPreviewsTurnsAndTokens(owned: False)` got `unavailable: native metadata connection f...` instead of `synchronized` on the 0.2.1 release commit 1efafbf (run 46980320428, attempt 1). Attempt 2 passed all 2003 tests.
+- `AudioQueueTests.RecentInputDuringMixedAggregateToneCancelsReminderAndAggregateSpeechButKeepsOrdinaryTone` threw `InvalidOperationException: Sequence contains more than one element` in the release workflow's validate job for `v0.2.1` (run 46983080549, attempt 1), so publishing was skipped.
 
 A separate change should find the timing or shared-state cause of each, including the load-sensitive candidates in the 0.1.11 section above, and make them deterministic so a single CI failure means a real defect.
 

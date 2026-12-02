@@ -15,10 +15,10 @@
 ## 3. Publication (each outward step needs the user's explicit authorization)
 
 - [x] 3.1 Push `main` with authorization. Verify that the Validate run for the pushed commit passes, including the packaged update acceptance with the published 0.2.0 baseline. If it fails, record the failure and stop for a decision. Do not push the tag.
-- [ ] 3.2 Push tag `v0.2.1` with authorization. Verify that the release workflow completes and that the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
-- [ ] 3.3 Replace the generated release body with `docs/release-notes-0.2.1.md`, with authorization. Verify with `gh release view v0.2.1` that the body matches the file.
-- [ ] 3.4 Verify independently, in a fresh folder outside the checkout: download all four assets, check `Get-FileHash` against `.sha256`, check that the openssl signature verification prints `Verified OK`, extract the ZIP and run `--version` and `--distribution-info` through the launcher (both report 0.2.1), run `update --check` from an isolated 0.2.0 installation (offers 0.2.1, no signature error), and confirm that `releases/latest` is v0.2.1. Save the output as `evidence/publication-001.md`.
+- [x] 3.2 Push tag `v0.2.1` with authorization. Verify that the release workflow completes and that the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
+- [x] 3.3 Replace the generated release body with `docs/release-notes-0.2.1.md`, with authorization. Verify with `gh release view v0.2.1` that the body matches the file.
+- [x] 3.4 Verify independently, in a fresh folder outside the checkout: download all four assets, check `Get-FileHash` against `.sha256`, check that the openssl signature verification prints `Verified OK`, extract the ZIP and run `--version` and `--distribution-info` through the launcher (both report 0.2.1), run `update --check` from an isolated 0.2.0 installation (offers 0.2.1, no signature error), and confirm that `releases/latest` is v0.2.1. Save the output as `evidence/publication-001.md`.
 
 ## 4. Post-publication record
 
-- [ ] 4.1 Record the release and workflow links in `reports/findings.md`, commit, and push with authorization. Verify that Validate passes on the pushed commit.
+- [x] 4.1 Record the release and workflow links in `reports/findings.md`, commit, and push with authorization. Verify that Validate passes on the pushed commit.
