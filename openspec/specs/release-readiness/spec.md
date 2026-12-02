@@ -51,6 +51,14 @@ Release acceptance SHALL exercise the actual packaged hook command and versioned
 - **WHEN** validation installs the previous public release, updates it to the candidate, applies the candidate's setup once, then installs a second package built from the candidate with a higher fixture version through `update --from` without a setup rerun, and fires a Claude Code and a Codex hook right after that switch
 - **THEN** each tray becomes ready, the provider hook settings are unchanged by the second switch, both captures are delivered through the second package's ingress at the stable path, and the selection reports the second package
 
+#### Scenario: Previous public release as the CI baseline
+- **WHEN** Validate runs for a built version and the repository has published, non-draft, non-prerelease releases
+- **THEN** the update acceptance downloads the newest of those whose version is lower than the built version, including when the newest published release has the same version as the build, and the log names the selected release
+
+#### Scenario: No older published release
+- **WHEN** no published stable release has a version lower than the built version
+- **THEN** the acceptance uses the compiled fixture baseline and the log states that no published baseline was available
+
 ### Requirement: Honest silent acceptance evidence
 Automated acceptance SHALL use isolated data/settings/transcripts, disposable controlled hosts, silent sinks, fake microphone/idle observations and disposable update fixtures. User-confirmed historical behavior, retained fixture evidence, desktop probes and new live acceptance SHALL be recorded separately; unavailable authenticated or RDP evidence SHALL NOT be represented as passed.
 
