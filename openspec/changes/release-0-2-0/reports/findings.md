@@ -105,3 +105,5 @@ Implementation checkout: worktree `../ZeusApps.BellTower-release` on branch `rel
 ## Completion assessment (task 5.1)
 
 Signed updates are documented and reported by doctor as supported for both clients. The bootstrap limit and the handoff are accurate. ANALYSIS-040 to 042 are verified; QA-050 is environmental and resolved by removing the stale output. Task 5.2 commits and pushes under the user's 2026-12-02 authorization ("if everything is correct - go ahead").
+- 2026-12-02: task 5.2. Validate on branch `release-0-2-0` (run 46909373435) and on `main` `7fdfeeb` after the merge (run 46910923780) both passed: .NET tests 1983/1983 and update acceptance. The release is complete.
+- Follow-up: now that the latest release (0.2.0) equals the version on `main`, Validate's "Previous published baseline" step selects no download and update acceptance starts from its built-in 0.1.7 baseline. That is expected until `main` moves to the next version; the next release prep should bump the version early, or the step could fall back to the newest older release.
