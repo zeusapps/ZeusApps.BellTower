@@ -16,7 +16,8 @@ namespace BellTower.Tests.Sessions;
 /// </summary>
 public sealed class CodexSharedRuntimeServiceTests : IDisposable
 {
-    private static readonly CodexTransportBudget Quick = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+    // For a responsive stand-in that must answer: generous, so a loaded machine cannot turn an answer into a timeout.
+    private static readonly CodexTransportBudget Responsive = new(StandIns.Deadline, StandIns.Deadline, StandIns.Deadline);
     private readonly TestWorkspace workspace = new();
     private readonly List<string> roots = [];
     private readonly List<CodexStandInServer> servers = [];
@@ -53,7 +54,14 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
     }
 
     private CodexRuntimeOpener Opener(string home, CodexBackendCheck? check = null) =>
-        new(workspace.Paths, new CodexSharedAccess(null, Quick, check ?? CodexBackendCheck.Accepting()), () => home);
+        new(workspace.Paths, new CodexSharedAccess(null, Responsive, check ?? CodexBackendCheck.Accepting()), () => home);
+
+    // A short budget, far under the services' 3 s caller tokens, so the stalled open always ends on its own budget and is recorded
+    // as a failure however busy the machine is; a frozen clock keeps the failure's backoff window open between two calls.
+    private static readonly CodexTransportBudget Stalled = new(TimeSpan.FromSeconds(0.3), TimeSpan.FromSeconds(0.3), TimeSpan.FromSeconds(0.3));
+
+    private static CodexSharedAccess StalledAccess() =>
+        new(new NativeNameSchedule(TimeSpan.Zero, () => DateTimeOffset.UnixEpoch), Stalled, CodexBackendCheck.Accepting());
 
     private SessionState SharedSession(string id, string name, string mode = AgentModes.SharedBackend)
     {
@@ -353,7 +361,18 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         NeverResumesOrStartsTurns(server);
     }
 
-    // Production budgets on purpose: the shared open must end on its own budget, before the services' 3 s caller timeout.
+    // Checks the configured Shared budget values against the 3 s caller literal; it does not observe the runtime order of the two timers.
+    // The stalled-backend tests below use the short Stalled budget so they do not race the caller tokens under load.
+    [Fact]
+    public void TheConfiguredSharedBudgetIsBelowTheCallersThreeSecondLiteral()
+    {
+        // The callers' 3 s tokens are private literals: CodexNameService.cs (new CancellationTokenSource(TimeSpan.FromSeconds(3)) in Sync)
+        // and CodexPermissionPump.cs (same call in the refresh).
+        var callerTimeout = TimeSpan.FromSeconds(3);
+        var shared = CodexTransportBudget.Shared;
+        Assert.True(shared.Connect + shared.Handshake < callerTimeout);
+    }
+
     private CodexStandInServer SilentBackend(string home)
     {
         var server = new CodexStandInServer(CodexSharedEndpoint.SocketPath(home), home, CodexStandInServer.Behavior.Silent);
@@ -366,7 +385,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
     {
         var home = Home();
         var server = SilentBackend(home);
-        var access = new CodexSharedAccess(null, null, CodexBackendCheck.Accepting());
+        var access = StalledAccess();
         var session = SharedSession("a", "Alpha");
         var service = new CodexNameService(workspace.Paths, opener: new(workspace.Paths, access, () => home));
         service.Sync(session, (new GitContext(), new GitContext()));
@@ -384,13 +403,14 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
     {
         var home = Home();
         var server = SilentBackend(home);
-        var access = new CodexSharedAccess(null, null, CodexBackendCheck.Accepting());
+        var access = StalledAccess();
         var first = Waiting("a", SharedSession("a", "A").AttachmentId);
         var second = Waiting("b", SharedSession("b", "B").AttachmentId);
         using var pump = new CodexPermissionPump(workspace.Paths, opener: new(workspace.Paths, access, () => home));
         await pump.RefreshAsync([first]);
         Assert.Equal(1, access.Failures(home));
-        Assert.Equal(1, server.Accepted);
+        // The stand-in counts an accept on its own thread, which can lag the client's timeout under load.
+        Assert.True(SpinWait.SpinUntil(() => server.Accepted == 1, StandIns.Deadline));
         // A second poll inside the window, and another conversation of the same home, make no new connection.
         await pump.RefreshAsync([first, second]);
         Assert.Equal(1, server.Accepted);

@@ -54,18 +54,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          $releaseText = gh api "repos/$env:GH_REPO/releases/latest" 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $release = $releaseText | ConvertFrom-Json
-            if ($release.tag_name -match '^v(\d+\.\d+\.\d+)$' -and [version]$Matches[1] -lt [version]$version) {
-              $name = "bell-tower-$($Matches[1])-win-x64.zip"
-              New-Item -ItemType Directory -Path artifacts/update-acceptance/published -Force | Out-Null
-              gh release download $release.tag_name --pattern $name --dir artifacts/update-acceptance/published
-              if ($LASTEXITCODE -ne 0) { throw 'Previous release download failed.' }
-              "archive=artifacts/update-acceptance/published/$name" >> $env:GITHUB_OUTPUT
-            }
+          $listText = gh release list --exclude-drafts --exclude-pre-releases --json tagName --limit 100
+          if ($LASTEXITCODE -ne 0) { throw 'Release list failed.' }
+          $previous = @(($listText | ConvertFrom-Json) |
+            Where-Object { $_.tagName -match '^v(\d+\.\d+\.\d+)$' -and [version]$Matches[1] -lt [version]$version } |
+            Sort-Object { [version]($_.tagName.Substring(1)) } -Descending)
+          if ($previous.Count -eq 0) {
+            Write-Host "Baseline: none older than $version; compiled fixture"
+          } else {
+            $tag = $previous[0].tagName
+            $name = "bell-tower-$($tag.Substring(1))-win-x64.zip"
+            New-Item -ItemType Directory -Path artifacts/update-acceptance/published -Force | Out-Null
+            gh release download $tag --pattern $name --dir artifacts/update-acceptance/published
+            if ($LASTEXITCODE -ne 0) { throw 'Previous release download failed.' }
+            Write-Host "Baseline: published $tag"
+            "archive=artifacts/update-acceptance/published/$name" >> $env:GITHUB_OUTPUT
           }
-          exit 0
       - name: Packaged session-preserving update acceptance
         shell: pwsh
         env:
