@@ -40,8 +40,12 @@ See proposal.md for the motivation. Observed behavior on the current build:
 
 6. **Claude hook output for `clear`.** `HookOutput.For` accepts `SessionStart` with source `clear`. When the tray has not yet published a snapshot for the new key, the output stays neutral and the next `UserPromptSubmit` delivers the name, as the existing timing rule describes.
 
+7. **Bounded wait at a cleared Claude start.** Only for `SessionStart` with source `clear`, when no fresh snapshot exists for the new key, the hook polls for it for at most about one second, well inside the 3 s hook timeout, and then answers from it or returns neutral output. The capture is queued before the wait starts. If the tray only picks up captures on a timer longer than the wait, the hook wakes the tray through an existing signal, or the wait is sized to one tray pass. The developer measures this; it is not assumed. Startup, resume and prompts do not wait. The fallback name stays the branch name, as for any new session; the user chose this over a separate marker for cleared sessions.
+   - *Alternative:* a `new:` marker in the native title until work starts. Rejected by the user: it adds a second naming rule, and the chip and speech would differ from the title.
+
 ## Risks / Trade-offs
 
+- [The cleared-start hook ran before the tray had published the new session's name] → Live acceptance showed this race: one cleared session got its title straight away, another kept the old one until a prompt. Decision 7 adds a bounded wait, and the tray presents a newly seen session at its next 250 ms tick instead of after the 2 s overview gate. Known limitation: if an overview pass is already running when the cleared session arrives, the bound can be missed with many sessions or slow Git; the title then lands at the next prompt.
 - [The user renames the new conversation to exactly the carried-over name] → It is ignored; documented as a known limitation.
 - [Claude changes where it copies the title, for example after the first user message] → The copy would be read as a user rename again. Mitigation: the regression test uses a fixture captured from a real cleared transcript, and live acceptance re-checks it on the installed Claude Code version.
 - [Codex behavior cannot be reproduced on the available version] → The parity status stays "unverified" in the capability matrix with the probe result, not "restricted".

@@ -20,6 +20,9 @@ Advisory marker; resume and hand-off rules are in the [workflow](../../../../.ag
 | AN-1 | code-analyzer | Claude Code 2.1.334 / claude-opus-5-5 | none: role default | same target as QA-1 | reports/analysis-001.md (saved by orchestrator: native write refused) | ANALYSIS-001..ANALYSIS-020 | returned |
 | DEV-2 | developer | Claude Code 2.1.334 / role default | none: role default | fix ANALYSIS-001 | src/BellTower/Core/NativeNamePolicy.cs, src/BellTower/Sessions/IdentityHistoryReader.cs | n/a | returned |
 | AN-2 | code-analyzer | Claude Code 2.1.334 / claude-opus-5-5 | none: role default | recheck ANALYSIS-001 + regression; diff=a4d8a5e2b734 | reports/analysis-002.md (saved by orchestrator: native write refused) | ANALYSIS-006..ANALYSIS-010 (unused) | returned |
+| DEV-3 | developer | Claude Code 2.1.334 / role default | none: role default | task 3.4 (user-approved scope addition 2026-12-02 after live acceptance: bounded wait at cleared Claude start); baseline 2605b07 | src/BellTower.Protocol, src/BellTower.Ingress, src/BellTower, tests | n/a | returned |
+| QA-2 | qa | Claude Code 2.1.334 / claude-sonnet-5-5 | none: role default | 3.4; head=2605b07 diff=c6877e215a7e | reports/qa-002.md | QA-021..QA-040 | returned |
+| AN-3 | code-analyzer | Claude Code 2.1.334 / claude-opus-5-5 | none: role default | 3.4; same target | reports/analysis-003.md (saved by orchestrator: native write refused) | ANALYSIS-021..ANALYSIS-040 | returned |
 
 Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-test failures (SwitchProcessTests, PowerShellModuleTests). The orchestrator reproduced the 3 SwitchProcessTests failures in the main checkout only. In a clean worktree at 7e3da0d with the same diff applied, the filtered tests pass 11/11, and the full suite passes 1998/1998 plus the VS Code tests. The failures come from the main checkout's environment (build output state), not from the change.
 
@@ -33,6 +36,10 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | ANALYSIS-003 | [analysis-001](analysis-001.md) | 3.3 / design decision 4 | suggestion | no: severity gate | deferred | unassigned | n/a |
 | ANALYSIS-004 | [analysis-001](analysis-001.md) | 3.1 | suggestion | no: severity gate | deferred | unassigned | n/a |
 | ANALYSIS-005 | [analysis-001](analysis-001.md) | 3.1 tests | suggestion | no: severity gate | deferred | unassigned | n/a |
+| QA-021 | [qa-002](qa-002.md) | 3.4 | suggestion | no: severity gate | deferred | unassigned | n/a |
+| QA-022 | [qa-002](qa-002.md) | 3.4 | suggestion | no: severity gate; duplicate of ANALYSIS-021 | duplicate | unassigned | n/a |
+| ANALYSIS-021 | [analysis-003](analysis-003.md) | 3.4 / design decision 7 | suggestion | no: severity gate | deferred | unassigned | n/a |
+| ANALYSIS-022 | [analysis-003](analysis-003.md) | 3.4 tests | suggestion | no: severity gate | deferred | unassigned | n/a |
 
 ## Finding details and history
 
@@ -78,6 +85,16 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | --- | --- | --- | --- | --- |
 | 2026-12-02 | reported | deferred | orchestrator | severity gate |
 
+### QA-021, QA-022, ANALYSIS-021, ANALYSIS-022: task 3.4 suggestions
+
+- Sources and evidence: [qa-002](qa-002.md), [analysis-003](analysis-003.md)
+- Triage: suggestions; severity gate, no fix round. QA-022 duplicates ANALYSIS-021 (the new session is presented last in a pass).
+- Deferral: ANALYSIS-021 is reconsidered with the 5.2 live retest: act only if cleared titles still arrive at the next prompt with the usual number of sessions. QA-021 (full wait with no tray or sync off) is a rare path, recorded as a known limitation. ANALYSIS-022 only on user request.
+
+| Date (UTC) | From | To | Actor | Evidence / decision |
+| --- | --- | --- | --- | --- |
+| 2026-12-02 | reported | deferred / duplicate | orchestrator | severity gate |
+
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-001](qa-001.md) (target diff=ae8ee4669dc0; the later change is limited to ANALYSIS-001 and was regression-checked in [analysis-002](analysis-002.md)), [analysis-001](analysis-001.md), [analysis-002](analysis-002.md) (target diff=a4d8a5e2b734)
@@ -86,4 +103,4 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 - Nonblocking follow-ups: QA-001 and ANALYSIS-003/004 reconsidered with 5.2 live data; ANALYSIS-002/005 only on user request.
 - Evidence gaps / provider restrictions: Codex carry-over on clear or `/new` is unverified (source inspection only, codex-cli 0.172.0; [codex-probe](codex-probe.md)); the matrix says Unverified.
 - Commit: not yet committed
-- OpenSpec task reconciliation: 1.1 to 4.1 and 5.1 verified by reports; 5.2 open.
+- OpenSpec task reconciliation: 1.1 to 4.1 (including 3.4 via qa-002 and analysis-003) and 5.1 verified by reports; 5.2 open. 5.2 first round on dev build 2605b07: the carried-over title was ignored and the name followed work, but one cleared start kept the old title until a prompt, which led to task 3.4.

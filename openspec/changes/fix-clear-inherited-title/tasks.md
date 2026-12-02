@@ -15,6 +15,7 @@
 - [x] 3.1 Claude history reader: for a cleared-start identity, pass `custom-title` records before the first user message to the inherit rule; verify with a fixture shaped like a real cleared transcript (head title plus repeats, then a change selection), so the name follows the change and synchronization stays enabled.
 - [x] 3.2 Claude hook output: answer `SessionStart` with source `clear` from the published snapshot (neutral when it is missing or stale); verify with a hook-output test for the `clear` source.
 - [x] 3.3 Codex adapter: route a native name read before the first prompt of a cleared-start identity to the inherit rule instead of the first-synchronization pause; verify with the provider theory from 2.2 and, if task 1 found no carry-over, record that in the capability matrix.
+- [x] 3.4 Claude cleared-start hook: when no fresh snapshot exists, wait for it for at most about one second before returning neutral output (only for `SessionStart` `clear`). Make sure the tray publishes the new session's name within that time; measure the tray's capture pickup and add a wake-up if needed. Verify with a hook-output test using an injected clock or wait: a snapshot that appears during the wait is returned, a missing one gives neutral output after the bound, and startup, resume and prompts do not wait.
 
 ## 4. Documentation and diagnostics
 
