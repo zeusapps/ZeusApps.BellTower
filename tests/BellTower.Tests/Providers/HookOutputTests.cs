@@ -24,7 +24,8 @@ public sealed class HookOutputTests
     [InlineData("UserPromptSubmit", null, 0, true)]
     [InlineData("SessionStart", "startup", 0, true)]
     [InlineData("SessionStart", "resume", 0, true)]
-    [InlineData("SessionStart", "clear", 0, false)]
+    [InlineData("SessionStart", "clear", 0, true)]
+    [InlineData("SessionStart", "compact", 0, false)]
     [InlineData("Stop", null, 0, false)]
     [InlineData("UserPromptSubmit", null, 31, false)]
     public void OnlyAFreshSnapshotAtSessionStartResumeOrPromptYieldsAClaudeTitle(string hook, string? source, int ageSeconds, bool emitted)

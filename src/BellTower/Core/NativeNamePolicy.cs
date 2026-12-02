@@ -12,8 +12,48 @@ public static class NativeNamePolicy
     private static bool Published(SessionIdentity identity) =>
         identity.NativeLastName is not null || identity.NativePendingName is not null || identity.NativeRecentNames.Count > 0;
 
-    public static bool Conflict(SessionIdentity identity, string? current) => !identity.NativeSyncTakeOwnership &&
+    public static bool Conflict(SessionIdentity identity, string? current) => !identity.NativeSyncTakeOwnership && !Released(identity, current) &&
         (!Published(identity) ? !string.IsNullOrWhiteSpace(current) : !Ours(identity, current));
+
+    public const string StartOpen = "open";
+    public const string StartClosed = "closed";
+
+    // A conversation started with the "clear" source: the native name it already has at its start was carried over from the
+    // cleared conversation. That name is released (never a user title, never a pause) and the start window closes.
+    public static bool MarkClearedStart(SessionIdentity identity)
+    {
+        if (identity.ClearedStart is not null)
+        { return false; }
+        identity.ClearedStart = StartOpen;
+        return true;
+    }
+
+    public static bool CloseStart(SessionIdentity identity)
+    {
+        if (identity.ClearedStart != StartOpen)
+        { return false; }
+        identity.ClearedStart = StartClosed;
+        return true;
+    }
+
+    public static bool Inherit(SessionIdentity identity, string? name)
+    {
+        var carried = IdentityText.Optional(name);
+        if (identity.ClearedStart != StartOpen || carried is null || Ours(identity, carried))
+        { return false; }
+        identity.NativeTitleReleased = carried;
+        identity.ClearedStart = StartClosed;
+        return true;
+    }
+
+    // The carried-over name of a cleared conversation: not a user rename for as long as it stays unchanged.
+    public static bool Released(SessionIdentity identity, string? name) =>
+        identity.NativeTitleReleased is not null && IdentityText.Optional(name) == identity.NativeTitleReleased;
+
+    // A cleared conversation whose carried-over name was released and that has published nothing yet may replace it once
+    // with a fallback name; a name Bell Tower already published stays writable so the pending name keeps being delivered.
+    public static bool FallbackWriteAllowed(SessionIdentity identity, string name) =>
+        identity.ClearedStart is not null && identity.NativeTitleReleased is not null && (!Published(identity) || Ours(identity, name));
 
     private static bool Remember(SessionIdentity identity, string name)
     {

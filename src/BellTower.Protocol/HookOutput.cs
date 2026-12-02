@@ -20,7 +20,7 @@ public static class HookOutput
     public static string For(string dataDirectory, string provider, JsonElement input, DateTimeOffset now)
     {
         var hook = Providers.HookInput.Text(input, "hook_event_name");
-        var applies = hook == "UserPromptSubmit" || hook == "SessionStart" && Providers.HookInput.Text(input, "source") is "startup" or "resume";
+        var applies = hook == "UserPromptSubmit" || hook == "SessionStart" && Providers.HookInput.Text(input, "source") is "startup" or "resume" or "clear";
         if (provider != "claude" || !applies || Providers.HookInput.Text(input, "session_id") is not { Length: > 0 } session)
         { return Neutral; }
         try

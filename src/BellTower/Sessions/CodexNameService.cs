@@ -42,26 +42,40 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
         try
         {
             var (working, process) = git ?? Contexts(identity, session.Directory, new GitReader());
-            if (SessionPresentation.NativeName(identity, working, process) is not { } desired)
+            // A cleared conversation still in its start window is read even without a name to write, so the carried-over name is inherited.
+            var starting = identity.ClearedStart == NativeNamePolicy.StartOpen;
+            var desired = SessionPresentation.NativeName(identity, working, process);
+            if (desired is null && !starting)
             {
                 // A fallback or native user name is never written.
                 return;
             }
-            if (schedule is not null && !schedule.Due(session.Key, desired, identity.NativeSyncTakeOwnership || identity.NativeSyncStatus == "pending"))
+            if (schedule is not null && !schedule.Due(session.Key, desired ?? "", identity.NativeSyncTakeOwnership || identity.NativeSyncStatus == "pending"))
             {
                 return;
             }
-            scheduledName = desired;
+            scheduledName = desired ?? "";
             access = opener.Select(session);
             if (access is null)
             {
                 SetStatus(identities, session, CodexAccessStatus.NoRuntime);
-                schedule?.Failed(session.Key, desired);
+                schedule?.Failed(session.Key, scheduledName);
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var client = OpenAsync(access, timeout.Token).GetAwaiter().GetResult();
             var current = client.ReadNameAsync(session.SessionId, timeout.Token).GetAwaiter().GetResult();
+            if (starting)
+            {
+                // The carried-over name is released: the name to write may now be the one fallback name.
+                identity = identities.Update(session.Key, session.Directory, value => NativeNamePolicy.Inherit(value, current));
+                desired = SessionPresentation.NativeName(identity, working, process);
+            }
+            if (desired is null)
+            {
+                schedule?.Succeeded(session.Key, "");
+                return;
+            }
             if (NativeNamePolicy.Conflict(identity, current))
             {
                 identities.Update(session.Key, session.Directory, value =>

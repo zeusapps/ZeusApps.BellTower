@@ -272,6 +272,28 @@ public sealed class CaptureTests
         Assert.False(state.Sessions[provider + ":fixture"].Ended);
     }
 
+    // Only the clear source marks a conversation as started cleared; a fork, a resume and a plain start are not.
+    [Theory]
+    [InlineData("claude", "clear", true)]
+    [InlineData("claude", "startup", false)]
+    [InlineData("claude", "resume", false)]
+    [InlineData("claude", "fork", false)]
+    [InlineData("codex", "clear", true)]
+    [InlineData("codex", "startup", false)]
+    [InlineData("codex", "resume", false)]
+    [InlineData("codex", "fork", false)]
+    public void OnlyAClearRegistrationMarksTheIdentityAsStartedCleared(string provider, string source, bool marked)
+    {
+        using var workspace = new TestWorkspace();
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(new
+        { session_id = "fixture", cwd = workspace.Root, hook_event_name = "SessionStart", source }));
+        var attachment = new Attachment("fixture-attachment", provider, null, new(), workspace.Root, DateTimeOffset.UtcNow);
+        CaptureSpool.Write(workspace.Paths.Root, CaptureFactory.Create(provider, document.RootElement, attachment, DateTimeOffset.UtcNow)!);
+        Assert.Single(new CaptureConsumer(workspace.Paths).Prepare(new AppState()));
+        var identity = new IdentityStore(workspace.Paths).Get(provider + ":fixture", workspace.Root);
+        Assert.Equal(marked ? NativeNamePolicy.StartOpen : null, identity.ClearedStart);
+    }
+
     [Theory]
     [InlineData("claude", true)]
     [InlineData("claude", false)]

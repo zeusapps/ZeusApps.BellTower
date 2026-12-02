@@ -44,6 +44,8 @@ public static class CapabilityMatrix
         Codex("Native chat-name write (managed ownership)", Supported, "owned runtime and shared-backend observer; direct and remote sessions have no access"),
         Claude("Native-name read, ownership and pause", Supported, "a custom-title Bell Tower did not recently publish pauses writes until Use Bell Tower name"),
         Codex("Native-name read, ownership and pause", Supported, "a name set outside Bell Tower pauses writes until Use Bell Tower name"),
+        Claude("Cleared conversation: carried-over native name", Supported, "custom-title records before the first user message are released, not a user title; replaced once, also by a fallback name; renaming to exactly that name is ignored"),
+        Codex("Cleared conversation: carried-over native name", Unverified, $"same shared rule through the runtime read before the first prompt; whether {CodexVersion} carries a name over on clear or new is source-inspected only, no native trial"),
         Codex("Native name and runtime status: Codex owned runtime", Supported, "authenticated loopback runtime Bell Tower started"),
         Codex("Native name and runtime status: Codex shared backend", Supported, "non-owning observer of the existing backend of the resolved Codex home"),
         Claude("Native name and runtime status: direct clients", Unverified, "treated as direct; the native title is read from the transcript and written through the hook title"),

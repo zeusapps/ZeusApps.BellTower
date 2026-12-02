@@ -248,6 +248,104 @@ public sealed class NativeNameTests : IDisposable
         Assert.True(NativeNamePolicy.Conflict(identity, "A"));
     }
 
+    private void StartCleared(SessionState session) =>
+        Identities.Update(session.Key, workspace.Root, value => NativeNamePolicy.MarkClearedStart(value));
+
+    private SessionState ClearedSession(string provider, string name, string? carried)
+    {
+        var session = provider == "claude" ? ClaudeSession("cleared", name) : CodexSession("cleared", name);
+        StartCleared(session);
+        if (provider == "claude" && carried is not null)
+        {
+            var path = Path.Combine(workspace.Root, "cleared.jsonl");
+            IdentityFixtures.Write(path, IdentityFixtures.Claude.Title(session.SessionId, carried));
+            Identities.Update(session.Key, workspace.Root, value => HistoryState.Bind(value, path));
+        }
+        else if (carried is not null)
+        { codexClient.Names[session.SessionId] = carried; }
+        return session;
+    }
+
+    // Both clients: the provider-carried name of a cleared conversation is neither a user title nor a pause, repeats are ignored,
+    // and only a different name set later is a user rename.
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void ACarriedOverNameIsInheritedRepeatsAreIgnoredAndALaterDifferentNamePauses(string provider)
+    {
+        var session = ClearedSession(provider, "Change B", "Change A");
+        var (service, _) = Codex();
+        var reader = new IdentityHistoryReader(workspace.Paths);
+        void Observe(string? name)
+        {
+            if (provider == "claude")
+            {
+                var path = Identities.Get(session.Key, workspace.Root).TranscriptPath!;
+                if (name is not null)
+                { IdentityFixtures.Append(path, IdentityFixtures.Claude.Title(session.SessionId, name)); }
+                for (var tick = 0; tick < 5 && reader.Refresh(session); tick++)
+                { }
+            }
+            else
+            {
+                if (name is not null)
+                { codexClient.Names[session.SessionId] = name; }
+                clock.Advance(CodexNameService.VerifyEvery + TimeSpan.FromSeconds(1));
+                service.Sync(session, (new GitContext(), new GitContext()));
+            }
+        }
+
+        Observe(null);
+        var identity = Identities.Get(session.Key, workspace.Root);
+        Assert.Null(identity.NativeTitle);
+        Assert.Equal("Change A", identity.NativeTitleReleased);
+        Assert.True(identity.NativeSyncEnabled);
+        Assert.Equal("Change B", identity.Name);
+
+        Observe("Change A");
+        Assert.True(Identities.Get(session.Key, workspace.Root).NativeSyncEnabled);
+        Assert.Null(Identities.Get(session.Key, workspace.Root).NativeTitle);
+
+        Observe("My own name");
+        identity = Identities.Get(session.Key, workspace.Root);
+        Assert.False(identity.NativeSyncEnabled);
+        Assert.StartsWith("paused", identity.NativeSyncStatus);
+    }
+
+    // Both clients: a cleared conversation with only a fallback name replaces the carried-over name once and writes no later fallback.
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void AClearedConversationWithAFallbackNameWritesItOnceInPlaceOfTheCarriedOverName(string provider)
+    {
+        var session = ClearedSession(provider, "Change A", "Old name");
+        Identities.Update(session.Key, workspace.Root, value => { value.ManualName = null; return true; });
+        var claude = new ClaudeNameService(workspace.Paths);
+        var (codex, _) = Codex();
+        string? Write(GitContext working)
+        {
+            if (provider == "claude")
+            { return claude.Prepare(session, working, new GitContext()); }
+            clock.Advance(CodexNameService.VerifyEvery + TimeSpan.FromSeconds(1));
+            codex.Sync(session, (working, new GitContext()));
+            return codexClient.Names[session.SessionId];
+        }
+
+        if (provider == "claude")
+        { new IdentityHistoryReader(workspace.Paths).Refresh(session); }
+        var first = Write(new GitContext());
+        Assert.Equal(Identities.Get(session.Key, workspace.Root).DefaultName, first);
+        Assert.Equal(first, Write(new GitContext()));
+        var second = Write(new GitContext("feature", null));
+        if (provider == "claude")
+        { Assert.Null(second); }
+        else
+        {
+            Assert.Equal(first, second);
+            Assert.Equal(1, codexClient.Writes);
+        }
+    }
+
     [Fact]
     public void ACodexSessionWithAFallbackNameIssuesNoWriteWhileAChangeNamedOneStillDoes()
     {

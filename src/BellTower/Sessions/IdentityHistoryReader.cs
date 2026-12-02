@@ -20,6 +20,11 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
 
     private sealed record Harvest(List<(long Offset, string Title)> Titles, List<HistoryWork> Calls, List<HistoryResult> Results);
 
+    // The custom-title records that precede the first user message of a cleared conversation, and whether that message was reached.
+    private sealed record Head(List<string> Titles, bool Ended);
+
+    public const int HeadBytes = 32 * 1024;
+
     private sealed record Window(List<(long Offset, byte[] Bytes)> Lines, long NextBack, long NextForward);
 
     public bool Refresh(SessionState session)
@@ -36,6 +41,7 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         long newForward;
         long newBack;
         bool fresh;
+        Head? head = null;
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -48,6 +54,10 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             newBack = back;
             if (!fresh && length == front && (back == 0 || Satisfied(saved, session.Provider)))
             { return false; }
+            // A cleared Claude conversation carries the cleared title at the head of its transcript; position, not timing, tells it apart
+            // from a later user title, so the head is read ahead of the chunk walk.
+            if (saved.ClearedStart == NativeNamePolicy.StartOpen && session.Provider == "claude")
+            { head = ReadHead(stream, session, length); }
             var budget = ByteBudget;
             if (fresh)
             {
@@ -91,7 +101,7 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             var oldForward = fresh ? 0 : value.HistoryLength;
             if (fresh)
             { HistoryState.Reset(value); }
-            Merge(value, forward, backward, storeForwardResults: fresh);
+            Merge(value, forward, backward, storeForwardResults: fresh, head);
             value.HistoryFingerprint = fingerprint;
             value.HistoryOffset = newBack;
             value.HistoryLength = newForward;
@@ -175,8 +185,48 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
         ? line.AsSpan().IndexOf("\"custom-title\""u8) >= 0 || line.AsSpan().IndexOf("tool_use"u8) >= 0 || line.AsSpan().IndexOf("tool_result"u8) >= 0
         : line.AsSpan().IndexOf("\"function_call"u8) >= 0 || line.AsSpan().IndexOf("\"custom_tool_call"u8) >= 0;
 
-    private static void Merge(SessionIdentity value, Harvest forward, Harvest backward, bool storeForwardResults)
+    private static Head ReadHead(FileStream stream, SessionState session, long length)
     {
+        var titles = new List<string>();
+        foreach (var (_, bytes) in Read(stream, 0, Math.Min(length, HeadBytes), fromBoundary: true).Lines)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 32 });
+                var record = document.RootElement;
+                if (Skip(session, record))
+                { continue; }
+                var type = HookInput.Text(record, "type");
+                if (type == "custom-title" && HookInput.Text(record, "customTitle") is { } title)
+                { titles.Add(title); }
+                else if (type == "user" && IsUserMessage(record))
+                { return new(titles, true); }
+            }
+            catch (JsonException) { }
+        }
+        return new(titles, false);
+    }
+
+    // A person's message, not a tool result or a provider-generated meta record.
+    private static bool IsUserMessage(JsonElement record)
+    {
+        if (record.TryGetProperty("isMeta", out var meta) && meta.ValueKind == JsonValueKind.True ||
+            !record.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
+        { return false; }
+        return content.ValueKind == JsonValueKind.String || content.ValueKind == JsonValueKind.Array &&
+            content.EnumerateArray().Any(block => HookInput.Text(block, "type") == "text");
+    }
+
+    private static void Merge(SessionIdentity value, Harvest forward, Harvest backward, bool storeForwardResults, Head? head)
+    {
+        if (head is not null && value.ClearedStart == NativeNamePolicy.StartOpen)
+        {
+            foreach (var title in head.Titles)
+            { NativeNamePolicy.Inherit(value, title); }
+            if (head.Ended)
+            { NativeNamePolicy.CloseStart(value); }
+        }
+
         foreach (var (offset, title) in forward.Titles.Concat(backward.Titles))
         {
             if (offset <= value.NativeTitleOffset)
@@ -185,7 +235,7 @@ public sealed partial class IdentityHistoryReader(DataPaths paths)
             // as the newest title they do replace an earlier user title in the conversation.
             // A title Bell Tower published is read back as confirmation; one set outside Bell Tower is a user title and pauses writes.
             var ours = NativeNamePolicy.Ours(value, title);
-            var ignored = ours || value.NativeTitleReleased is not null && IdentityText.Optional(title) == value.NativeTitleReleased;
+            var ignored = ours || NativeNamePolicy.Released(value, title);
             if (ours)
             { NativeNamePolicy.ConfirmRead(value, title); }
             else if (!ignored && value.NativeSyncEnabled && IdentityText.Optional(title) is not null)

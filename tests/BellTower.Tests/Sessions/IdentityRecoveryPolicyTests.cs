@@ -131,6 +131,43 @@ public sealed class IdentityRecoveryPolicyTests : IDisposable
         Assert.Null(Get(claude).NativeTitleReleased);
     }
 
+    // Shaped like a real transcript after /clear: the cleared title and agent name at the head, the title repeated around the
+    // user message and later work, then work on another change. Another identity reading the same records without the mark
+    // keeps treating the title as a user title.
+    [Fact]
+    public void AClearedClaudeTranscriptFollowsLaterWorkAndOnlyTheMarkedIdentityIgnoresTheCarriedTitle()
+    {
+        IdentityFixtures.Change(workspace.Root, "change-b");
+        string Cleared(string session, string name)
+        {
+            var path = Transcript(name);
+            IdentityFixtures.Write(path,
+                IdentityFixtures.Claude.Title(session, "change-a"),
+                "{\"type\":\"agent-name\",\"agentName\":\"change-a\",\"sessionId\":\"" + session + "\"}",
+                IdentityFixtures.Claude.Title(session, "change-a"),
+                "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"next task\"},\"sessionId\":\"" + session + "\"}",
+                IdentityFixtures.Claude.Chatter(session, 3, 150_000),
+                IdentityFixtures.Claude.Title(session, "change-a"),
+                IdentityFixtures.Claude.Chatter(session, 4, 150_000),
+                IdentityFixtures.Claude.Write(session, "w1", workspace.Root, "change-b", 5),
+                IdentityFixtures.Claude.Result(session, "w1", 6),
+                IdentityFixtures.Claude.Title(session, "change-a"));
+            return path;
+        }
+        var cleared = Bind("claude", "claude-one", Cleared("claude-one", "cleared"));
+        store.Update(cleared.Key, workspace.Root, identity => NativeNamePolicy.MarkClearedStart(identity));
+        var ordinary = Bind("claude", "claude-two", Cleared("claude-two", "ordinary"));
+        Tick(cleared);
+        Tick(ordinary);
+
+        var identity = Get(cleared);
+        Assert.Null(identity.NativeTitle);
+        Assert.True(identity.NativeSyncEnabled);
+        Assert.Equal("change-b", identity.Name);
+        Assert.Equal(NativeNamePolicy.StartClosed, identity.ClearedStart);
+        Assert.Equal("change-a", Get(ordinary).NativeTitle);
+    }
+
     [Fact]
     public void UseBellTowerNameWorksForBothClientsInAMixedPair()
     {
