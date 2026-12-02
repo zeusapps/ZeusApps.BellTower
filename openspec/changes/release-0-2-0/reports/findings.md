@@ -73,3 +73,35 @@ Implementation checkout: worktree `../ZeusApps.BellTower-release` on branch `rel
 - Deferred suggestions: ANALYSIS-003 to ANALYSIS-006, QA-003, QA-004, QA-020, and the Strip page omission on notes line 20. They were offered to the user.
 - 2026-12-02, user: asked to fix the deferred note suggestions before the push (ANALYSIS-003, ANALYSIS-004, ANALYSIS-005, QA-003 and the Strip page omission) and authorized pushing `main` afterwards. ANALYSIS-006, QA-004 and QA-020 stay deferred.
 - 2026-12-02: QA-R3 and ANALYSIS-R3 verified ANALYSIS-003, ANALYSIS-004, ANALYSIS-005, QA-003 and the Strip page fix, with no new findings. Still deferred: ANALYSIS-006, QA-004, QA-020.
+
+## Task 4.1 (2026-12-02)
+
+- `main` pushed at `fd9689a` with the user's authorization. Validate run 46867133784, attempt 1: .NET tests failed 2/1984: `StripWindowTests.ABottomRightAnchoredStripKeepsItsCornerWhenChipsAreAdded` (right edge -19191, expected -19000) and `AudioQueueTests.NormalAndReminderLikeMixedProviderAggregatesUseSharedPolicy(reminderLike: False)`.
+- Attempt 2 (one rerun of the failed job, per the design): the audio test passed (timing race in the test), and the strip test failed again (1/1984). The strip failure is consistent on the CI runner and passes locally. Hypothesis, unverified: it depends on display scaling (local 150 %, the runner is likely 100 %), and the strip places itself from its desired size before WPF applies the new window size. It may be a real product defect at 100 % scaling. The tag is not pushed. Escalated to the user.
+- 2026-12-02, user: pause the release; first a separate fix change for the strip anchoring CI failure (reproduce at 100 % scaling, fix the product or the test depending on the cause) and a deterministic audio test. Resume at task 4.1 with a fresh CI run afterwards.
+- 2026-12-02: task 4.1 is complete. After `fix-strip-anchor-ci` was merged, Validate run 46899090995 on `main` at `4741020` passed: .NET tests 1983/1983 and update acceptance `old 0.1.11 -> new 0.2.0 -> 0.2.1`. The tag waits for the user's authorization.
+
+## Task 5.1 reviews (QA-R4, ANALYSIS-R4)
+
+| Assignment | Role | Target | Report | Outcome |
+| --- | --- | --- | --- | --- |
+| DEV-005 | developer | task 5.1 docs | `docs/compatibility.md`, `docs/releases.md`, `docs/handoffs/post-0.2.0-handoff.md` | returned done |
+| QA-R4 | qa | `diff=8877ad15efaa untracked=1/65678fdeabf3` | [qa-004](qa-004.md) | no findings |
+| ANALYSIS-R4 | code-analyzer | same | [analysis-004](analysis-004.md) (saved by orchestrator: write refused) | ANALYSIS-040 to 042 |
+| DEV-006 | developer | ANALYSIS-040, 041, 042 | `src/BellTower/Diagnostics/CapabilityMatrix.cs`, the two docs | returned done |
+| ANALYSIS-R5 | code-analyzer | `diff=de772b20439e untracked=1/6a1d5cf355ce` | [analysis-005](analysis-005.md) (saved by orchestrator) | all verified, no findings |
+| QA-R5 | qa | same | [qa-005](qa-005.md) | QA-050 (environmental) |
+
+| ID | Report | Task | Severity | Gate | Status | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ANALYSIS-040 | [analysis-004](analysis-004.md) | 5.1 | critical | yes: Validate would fail | verified | DEV-006 | [analysis-005](analysis-005.md#re-verification) |
+| ANALYSIS-041 | [analysis-004](analysis-004.md) | 5.1 | suggestion | no: fixed now because the archive is planned | verified | DEV-006 | [analysis-005](analysis-005.md#re-verification) |
+| ANALYSIS-042 | [analysis-004](analysis-004.md) | 5.1 | warning | yes: false statement in a handoff | verified | DEV-006 | [analysis-005](analysis-005.md#re-verification) |
+
+- 2026-12-02: task 5.1 widened to one product line. Doctor's capability matrix must state the same signed-updates state as `docs/compatibility.md` (AGENTS.md: matrix and diagnostics stay honest), and Validate checks that they agree. The orchestrator independently confirmed ANALYSIS-042: Validate has no test retry since `fix-test-tray-leaks-and-timing`.
+
+- QA-050 (warning, environmental): `SwitchProcessTests` failed only with stale ignored `win-x64` publish folders in the worktree's build output (same cause as QA-002). With them moved aside the suite passed 1983/1983, and a clean scratch build passed. The orchestrator deleted the ignored folders. Doctor shows signed updates as supported for both clients; format passed. Validate on the pushed commit is the full check.
+
+## Completion assessment (task 5.1)
+
+Signed updates are documented and reported by doctor as supported for both clients. The bootstrap limit and the handoff are accurate. ANALYSIS-040 to 042 are verified; QA-050 is environmental and resolved by removing the stale output. Task 5.2 commits and pushes under the user's 2026-12-02 authorization ("if everything is correct - go ahead").

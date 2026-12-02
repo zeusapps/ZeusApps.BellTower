@@ -44,8 +44,6 @@ Public key (the same file is embedded in the application and read by the workflo
 
 SHA-256 fingerprint of the DER public key: `bc98d65780fa0a68a5f09ee31a5c1a82fd7fd0754d9b959af25daf3d2c4224b2`
 
-Known limitation: until the first signed release is published, a build with this change reports "Release is not signed." on Check for updates and `update --check` exits non-zero, because the newest release on the feed is the unsigned 0.1.11.
-
 Manual check of a downloaded release (a successful check prints `Verified OK`):
 
 ~~~
@@ -62,7 +60,7 @@ Key change: a client trusts only the key built into its own version, so a bridgi
 
 Known limitation: a client that skips the bridging release rejects a later release signed only by the new key and its user installs a later release by hand.
 
-Bootstrap limit: 0.1.11 and older clients do not know `.sig`, so they install the first signed release by its hash only; every release after that is verified by the client.
+Bootstrap limit: 0.2.0 is the first signed release. 0.1.11 and older clients do not know `.sig`, so they install it by hash only; every release after that is verified by the client.
 
 ## Compatibility, switching, and retained versions
 

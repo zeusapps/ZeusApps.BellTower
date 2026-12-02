@@ -33,10 +33,10 @@
 
 ## 4. Publication (each outward step needs the user's explicit authorization)
 
-- [ ] 4.1 Push `main` with authorization. Verify that the Validate run for the pushed commit passes, including the packaged update acceptance with the published 0.1.11 baseline. If it fails, record the failing tests and stop for a decision. Do not push the tag.
-- [ ] 4.2 Push tag `v0.2.0` with authorization. Verify that the release workflow completes and the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
-- [ ] 4.3 Replace the generated release body with `docs/release-notes-0.2.0.md`, with authorization. Verify with `gh release view v0.2.0` that the body matches the file.
-- [ ] 4.4 Verify independently, in a fresh folder outside the checkout:
+- [x] 4.1 Push `main` with authorization. Verify that the Validate run for the pushed commit passes, including the packaged update acceptance with the published 0.1.11 baseline. If it fails, record the failing tests and stop for a decision. Do not push the tag.
+- [x] 4.2 Push tag `v0.2.0` with authorization. Verify that the release workflow completes and the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
+- [x] 4.3 Replace the generated release body with `docs/release-notes-0.2.0.md`, with authorization. Verify with `gh release view v0.2.0` that the body matches the file.
+- [x] 4.4 Verify independently, in a fresh folder outside the checkout:
   - download all four assets
   - check `Get-FileHash` against `.sha256`
   - check the openssl signature verification prints `Verified OK`
@@ -48,5 +48,5 @@
 
 ## 5. Post-publication record
 
-- [ ] 5.1 Change the `docs/compatibility.md` publisher-signed updates row to supported with the publication evidence, remove the "until the first signed release" limitation from `docs/releases.md`, and record the release and workflow links in a handoff note. Verify the links resolve.
+- [x] 5.1 Change the `docs/compatibility.md` publisher-signed updates row to supported with the publication evidence, remove the "until the first signed release" limitation from `docs/releases.md`, and record the release and workflow links in a handoff note. Verify the links resolve.
 - [ ] 5.2 Commit, then push with authorization. Verify that Validate passes on the pushed commit.
