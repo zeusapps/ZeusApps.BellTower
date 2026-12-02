@@ -3,7 +3,7 @@
   "displayName": "Bell Tower Focus",
   "description": "Local terminal registration and focusing for Bell Tower.",
   "publisher": "zeusapps",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "engines": {
     "vscode": "^1.90.0"
   },

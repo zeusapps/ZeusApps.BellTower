@@ -52,7 +52,7 @@ The tray tooltip and the Sessions window title show the same dev label. Hooks of
 ## 4. Return to the stable release or select another version (needs authorization)
 
 ```powershell
-./scripts/install-dev.ps1 -Action Use -Version 0.2.0
+./scripts/install-dev.ps1 -Action Use -Version 0.2.1
 ```
 
 Selects any installed version, newer or older, through the same transaction. This is how to go back to the stable release after trying a dev build. The tray's automatic cleanup is the only thing that removes payloads: it keeps the selected version, the newest installed stable release and versions a running process uses, so older dev builds disappear by themselves and the stable release stays available for `Use`. Your configuration, manual names, pinned colors and setup ownership are kept in both directions.
