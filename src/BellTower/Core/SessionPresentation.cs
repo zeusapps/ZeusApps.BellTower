@@ -39,6 +39,27 @@ public static class SessionPresentation
             git.Worktree is null ? null : "worktree: " + IdentityText.Clean(git.Worktree), IdentityText.Optional(git.Branch) };
         return string.Join(" | ", parts.Where(part => !string.IsNullOrEmpty(part)));
     }
+    // One wording for every surface that shows change progress (chip card, +N list, session card, detail view).
+    public static string ProgressText(ChangeProgress progress) => progress.State switch
+    {
+        ProgressState.InProgress => $"{progress.Checked} of {progress.Total} tasks",
+        ProgressState.Planning => "Planning",
+        ProgressState.AllChecked => "All tasks checked",
+        ProgressState.Archived => "Archived",
+        _ => ""
+    };
+
+    // The compact "13/20" count; only a change with open tasks has one.
+    public static string ProgressShort(ChangeProgress progress) => progress.State == ProgressState.InProgress ? $"{progress.Checked}/{progress.Total}" : "";
+
+    // 0..1 for the progress bar.
+    public static double ProgressFraction(ChangeProgress progress) => progress.State switch
+    {
+        ProgressState.InProgress => (double)progress.Checked / progress.Total,
+        ProgressState.AllChecked => 1,
+        _ => 0
+    };
+
     public static string ProviderLabel(string provider) => provider == "codex" ? "Codex" : "Claude Code";
 
     public static string GroupTitle(SessionGroup group) => group switch

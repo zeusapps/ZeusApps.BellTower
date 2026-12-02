@@ -7,7 +7,7 @@ namespace BellTower.Tray;
 public sealed class SessionViewFactory(IdentityStore identities, AttachmentStore attachments, Navigator navigation)
 {
     public IReadOnlyList<ChipView> Chips(IEnumerable<SessionState> sessions, DateTimeOffset now, IReadOnlyDictionary<string, GitContext> contexts,
-        IReadOnlyDictionary<string, ReminderReceipt>? reminders = null) =>
+        IReadOnlyDictionary<string, ReminderReceipt>? reminders = null, IReadOnlyDictionary<string, ChangeProgress>? progress = null) =>
         // Longest wait first; the sort is stable, so equal starts keep the session order.
         sessions.Where(session => session.RequiresAttention(now) || session.PossiblyWaiting(now))
             .OrderBy(session => session.RequiresAttention(now) ? session.Since!.Value : session.UnverifiedSince!.Value).Select(session =>
@@ -22,10 +22,11 @@ public sealed class SessionViewFactory(IdentityStore identities, AttachmentStore
                 git?.ToString() ?? "",
                 SessionPresentation.CardNavigation(navigation.Precision(attachments.Get(session.AttachmentId))), unverified,
                 unverified ? null : session.Reason, SessionPresentation.ProviderLabel(session.Provider), session.ViewedEpisode == session.Episode,
-                reminders?.GetValueOrDefault(ReminderPolicy.Key(session))?.Ordinal ?? 0, git?.Branch ?? "", git?.Worktree ?? "");
+                reminders?.GetValueOrDefault(ReminderPolicy.Key(session))?.Ordinal ?? 0, git?.Branch ?? "", git?.Worktree ?? "", progress?.GetValueOrDefault(session.Key));
         }).ToArray();
 
-    public IReadOnlyList<SessionCard> Cards(IEnumerable<SessionState> sessions, IReadOnlyDictionary<string, GitContext> contexts) =>
+    public IReadOnlyList<SessionCard> Cards(IEnumerable<SessionState> sessions, IReadOnlyDictionary<string, GitContext> contexts,
+        IReadOnlyDictionary<string, ChangeProgress>? progress = null) =>
         sessions.Select(session => new SessionCard(session.Key, session, identities.Get(session.Key, session.Directory),
-            contexts.GetValueOrDefault(session.Key) ?? new(), navigation.Precision(attachments.Get(session.AttachmentId)))).ToArray();
+            contexts.GetValueOrDefault(session.Key) ?? new(), navigation.Precision(attachments.Get(session.AttachmentId)), progress?.GetValueOrDefault(session.Key))).ToArray();
 }

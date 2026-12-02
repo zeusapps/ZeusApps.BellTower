@@ -42,6 +42,7 @@ public sealed class SessionDetailViewModel : ObservableObject
     private string git = "";
     private string checkout = "";
     private string checkoutSource = "";
+    private ProgressDisplay progress = ProgressDisplay.None;
     private bool nativeSupported;
     private string nativeStatus = "";
     private bool canUseBellTowerName;
@@ -107,6 +108,7 @@ public sealed class SessionDetailViewModel : ObservableObject
     public string Navigation { get => navigation; private set => Set(ref navigation, value); }
     public string Git { get => git; private set => Set(ref git, value); }
     public string Checkout { get => checkout; private set => Set(ref checkout, value); }
+    public ProgressDisplay Progress { get => progress; private set => Set(ref progress, value); }
     public string CheckoutSource { get => checkoutSource; private set => Set(ref checkoutSource, value); }
 
     // Native title. Supported comes from the shared capability, not from a client check.
@@ -199,6 +201,7 @@ public sealed class SessionDetailViewModel : ObservableObject
         Navigation = SessionPresentation.CardNavigation(source.Navigation);
         Git = SessionPresentation.GitLine(source.Git);
         Checkout = identity.Checkout(state.Directory);
+        Progress = ProgressDisplay.From(source.Progress);
         CheckoutSource = SessionPresentation.CheckoutSourceText(identity);
         var support = NativeNameCapability.For(state.Provider);
         NativeSupported = support.Supported;

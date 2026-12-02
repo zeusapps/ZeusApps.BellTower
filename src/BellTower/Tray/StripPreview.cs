@@ -14,17 +14,20 @@ public static class StripPreview
     {
         ChipView[] chips = [
             new("claude:pm", "a", "session attention", new("#101c27", "#4b91bb", "#000000"), "has a question", "00:03:41", "worktree: bell-pm  branch: feature/attention",
-                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Question, "Claude Code", false, 1, "feature/attention", "bell-pm"),
+                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Question, "Claude Code", false, 1, "feature/attention", "bell-pm",
+                new(ProgressState.InProgress, 4, 9, "2. Data flow")),
             new("codex:dev", "b", "codex event adapter", new("#22172a", "#9b68bd", "#000000"), "needs permission", "00:00:08", "branch: feature/codex",
-                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Permission, "Codex", false, 0, "feature/codex-event-adapter-with-a-long-branch-name", "codex-adapter-worktree-with-a-long-name"),
+                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Permission, "Codex", false, 0, "feature/codex-event-adapter-with-a-long-branch-name", "codex-adapter-worktree-with-a-long-name",
+                new(ProgressState.InProgress, 13, 20, "4. Tray integration and settings")),
             new("claude:qa", "c", "terminal navigation", new("#14231d", "#4eab85", "#000000"), "finished", "00:01:22", "branch: feature/focus",
-                SessionPresentation.CardNavigation("window only"), false, AttentionReason.Done, "Claude Code", true, 0, "feature/focus"),
+                SessionPresentation.CardNavigation("window only"), false, AttentionReason.Done, "Claude Code", true, 0, "feature/focus", "", new(ProgressState.AllChecked, 12, 12)),
             new("codex:ops", "d", "release checks", new("#2e100e", "#ac5853", "#ffffff"), "may need approval", "00:00:31", "",
                 SessionPresentation.CardNavigation("exact terminal"), true, null, "Codex", false, 0),
             new("claude:docs", "e", "docs sweep", new("#262909", "#737c24", "#000000"), "needs help", "01:12:05", "branch: docs/strip",
-                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Error, "Claude Code", false, 0, "docs/strip"),
+                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Error, "Claude Code", false, 0, "docs/strip", "", ChangeProgress.Planning),
             new("codex:ui", "f", "settings page", new("#28213c", "#7966ae", "#ffffff"), "has a question", "00:06:10", "branch: feature/strip",
-                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Question, "Codex", false, 2, "feature/strip", "strip-ui"),
+                SessionPresentation.CardNavigation("exact tab"), false, AttentionReason.Question, "Codex", false, 2, "feature/strip", "strip-ui",
+                new(ProgressState.InProgress, 2, 6, "1. Progress policy")),
             new("claude:api", "g", "protocol review", new("#391f0c", "#a5612e", "#ffffff"), "finished", "00:02:02", "",
                 SessionPresentation.CardNavigation("exact terminal"), false, AttentionReason.Done, "Claude Code")
         ];

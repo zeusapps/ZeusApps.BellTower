@@ -114,6 +114,26 @@ public sealed class StripViewModelTests
     [Theory]
     [InlineData("Claude Code")]
     [InlineData("Codex")]
+    public void AProgressOnlyUpdateKeepsTheChipItsEpisodeItsOrderAndWithoutAPulse(string client)
+    {
+        var strip = Strip();
+        ChipView WithProgress(string key, ChangeProgress? progress) => Chip(key, client: client) with { Progress = progress };
+        Update(strip, [WithProgress("a", new(ProgressState.InProgress, 1, 3)), WithProgress("b", null)]);
+        var (a, b) = (strip.Chips[0], strip.Chips[1]);
+        var invalidated = 0;
+        strip.LayoutInvalidated += () => invalidated++;
+        Update(strip, [WithProgress("a", new(ProgressState.InProgress, 2, 3)), WithProgress("b", ChangeProgress.Planning)]);
+        Assert.Equal([a, b], strip.Chips);
+        Assert.Equal("2 of 3 tasks", a.Progress.Text);
+        Assert.Equal("Planning", b.Progress.Text);
+        Assert.Equal("e1", a.Episode);
+        Assert.Equal(0, invalidated);
+        Assert.Equal([0, 0], strip.Chips.Select(chip => chip.PulseToken));
+    }
+
+    [Theory]
+    [InlineData("Claude Code")]
+    [InlineData("Codex")]
     public void OnlyAChipWhoseEpisodeIsNewOrWasRemindedPulsesAndTheFirstUpdateIsSilent(string client)
     {
         var strip = Strip();

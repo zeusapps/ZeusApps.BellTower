@@ -133,6 +133,19 @@ public sealed class StripWindowTests
             Assert.True(navigation.ActualWidth <= 340 - 28 - 22);
             Assert.True(navigation.ActualHeight > navigation.FontSize * 1.8);
 
+            // The row shows the wording, the section and a bar only while tasks are open.
+            Assert.Contains(chip.Progress.Text, text);
+            Assert.Contains(chip.Progress.Section, text);
+            var bar = Bars(card).Single();
+            Assert.Equal(chip.Progress.Fraction, bar.Value);
+            Assert.Equal(System.Windows.Visibility.Visible, bar.Visibility);
+
+            // A chip without progress collapses the row.
+            var bare = model.Active.First(value => value.Progress == ProgressDisplay.None);
+            card.ShowChip(bare, anchor);
+            Assert.DoesNotContain(TextBlocks(card), block => block.Text == "Planning" || block.Text.EndsWith("tasks", StringComparison.Ordinal));
+            Assert.All(Bars(card), each => Assert.NotEqual(System.Windows.Visibility.Visible, each.Visibility));
+
             card.ShowList(() => model.Active, anchor);
             text = TextOf(card);
             foreach (var each in model.Active)
@@ -140,9 +153,27 @@ public sealed class StripWindowTests
                 Assert.Contains(each.Name, text);
             }
 
+            Assert.Equal(model.Active.Count(each => each.Progress.Short.Length > 0), TextBlocks(card).Count(block => block.Text.Contains('/') && block.Text.Length <= 5));
+
             Assert.Contains("Open in window", text);
             card.Close();
         });
+    }
+
+    private static IEnumerable<System.Windows.Controls.ProgressBar> Bars(System.Windows.DependencyObject node)
+    {
+        if (node is System.Windows.Controls.ProgressBar bar)
+        {
+            yield return bar;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(node); index++)
+        {
+            foreach (var each in Bars(VisualTreeHelper.GetChild(node, index)))
+            {
+                yield return each;
+            }
+        }
     }
 
     private static IEnumerable<System.Windows.Controls.TextBlock> TextBlocks(System.Windows.DependencyObject node)
