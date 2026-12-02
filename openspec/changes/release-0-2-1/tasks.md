@@ -10,7 +10,7 @@
 
 - [x] 2.1 Run the light QA and code-analysis reviews (design decision 3). Verify that both reports exist and that every finding is triaged in `reports/findings.md`.
 - [x] 2.2 Run the local release checks from `docs/releases.md` step 2: locked restore, Release build and test, JavaScript tests, `scripts/format.ps1 -Verify`, stable `scripts/package.ps1`, and `scripts/update-acceptance.ps1 -BaselineArchive` with the published 0.2.0 ZIP. Verify that every check passes on the candidate. Run them in a clean worktree if the main checkout's known environmental test failures recur.
-- [ ] 2.3 Commit on `release-0-2-1`, push the branch with authorization, and get a green Validate run. Then check which branch the shared main checkout is on and whether `main` moved, and merge into `main`. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.1.
+- [x] 2.3 Commit on `release-0-2-1`. Check which branch the shared main checkout is on and whether `main` moved, and merge into `main`. When the merge is a fast-forward, the commit on `main` is the branch commit, so the branch push is skipped and task 3.1's Validate run covers it (user decision, 2026-12-02); otherwise push the branch with authorization and get a green Validate first. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.1.
 
 ## 3. Publication (each outward step needs the user's explicit authorization)
 
