@@ -391,21 +391,6 @@ public sealed class AudioQueueTests
         Assert.False(config.Muted);
     }
 
-    [Fact]
-    public void MixedClaudeAndCodexAggregateUsesTheSameMicrophonePolicy()
-    {
-        var sink = new Sink();
-        var config = new AppConfig();
-        using var queue = new AudioQueue(sink, _ => true, () => config,
-            new Microphone(new(MicrophoneUsageState.Active, DateTimeOffset.UtcNow, "fixture")));
-        queue.Enqueue(new("claude:one", "episode-a", "one"));
-        queue.Enqueue(new("codex:two", "episode-b", "two"));
-        queue.Enqueue(new("claude:three", "episode-c", "three"));
-        Assert.True(sink.Started.Wait(StandIns.Deadline));
-        Assert.Null(sink.Phrases.Single());
-        Assert.Single(sink.Reasons);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -413,12 +398,15 @@ public sealed class AudioQueueTests
     {
         var sink = new Sink();
         sink.Release.Set();
-        using var queue = new AudioQueue(sink, _ => true, () => new(),
+        // The worker drains the queue after the first wake-up; its validity check holds it until all three items are queued.
+        using var allQueued = new ManualResetEventSlim();
+        using var queue = new AudioQueue(sink, _ => allQueued.Wait(StandIns.Deadline), () => new(),
             new Microphone(new(MicrophoneUsageState.Active, DateTimeOffset.UtcNow, "fixture")));
         var prefix = reminderLike ? "reminder:" : string.Empty;
         queue.Enqueue(new(prefix + "claude:one", "episode-a", "one"));
         queue.Enqueue(new(prefix + "codex:two", "episode-b", "two"));
         queue.Enqueue(new(prefix + "claude:three", "episode-c", "three"));
+        allQueued.Set();
         Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.Null(sink.Phrases.Single());
         Assert.Single(sink.Reasons);

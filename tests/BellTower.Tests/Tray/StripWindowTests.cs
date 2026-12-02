@@ -80,18 +80,26 @@ public sealed class StripWindowTests
             var model = new StripViewModel(_ => { }, _ => { }, _ => { });
             var strip = new StripWindow(model) { ClampToScreen = false };
             strip.Restore(new StripPosition(-19000, -19000, StripCorner.BottomRight));
-            model.Update(StripPreview.SampleChips(2), [], StripOrientation.Horizontal, false);
+            model.Update(StripPreview.SampleChips(1), [], StripOrientation.Horizontal, false);
             strip.AvailableLength = 100000;
             strip.Clamp();
-            strip.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            SettleToContent(strip);
             Assert.Equal(-19000, strip.PixelBounds().Right);
-            model.Update(StripPreview.SampleChips(4), [], StripOrientation.Horizontal, false);
+            model.Update(StripPreview.SampleChips(2), [], StripOrientation.Horizontal, false);
             strip.Clamp();
-            strip.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            SettleToContent(strip);
             Assert.Equal(-19000, strip.PixelBounds().Right);
             Assert.Equal(-19000, strip.PixelBounds().Bottom);
             strip.Close();
         });
+    }
+
+    // Windows never gives a window more than the screen plus its frame, so a test strip wider than a small runner's screen would keep
+    // its desired width only on paper. The product fits the strip inside the working area instead.
+    private static void SettleToContent(StripWindow strip)
+    {
+        strip.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        Assert.Equal(strip.DesiredPixelSize(), strip.PixelBounds().Size);
     }
 
     [Fact]
