@@ -40,7 +40,7 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | QA-022 | [qa-002](qa-002.md) | 3.4 | suggestion | no: severity gate; duplicate of ANALYSIS-021 | duplicate | unassigned | n/a |
 | ANALYSIS-021 | [analysis-003](analysis-003.md) | 3.4 / design decision 7 | suggestion | no: severity gate | deferred | unassigned | n/a |
 | ANALYSIS-022 | [analysis-003](analysis-003.md) | 3.4 tests | suggestion | no: severity gate | deferred | unassigned | n/a |
-| VALIDATE-001 | Validate run 46972660477 | merge gate | critical | yes: red Validate blocks merge; user chose to fix within the change (2026-12-02) | awaiting-verification | DEV-4 | [qa-003](qa-003.md), [analysis-004](analysis-004.md); pending green Validate |
+| VALIDATE-001 | Validate run 46972660477 | merge gate | critical | yes: red Validate blocks merge; user chose to fix within the change (2026-12-02) | verified | DEV-4 | [qa-003](qa-003.md), [analysis-004](analysis-004.md), Validate run 46975035656 green on 4bafd5e |
 
 ## Finding details and history
 
@@ -107,6 +107,7 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 | --- | --- | --- | --- | --- |
 | 2026-12-02 | reported | assigned | orchestrator | user chose to fix within the change |
 | 2026-12-02 | assigned | awaiting-verification | DEV-4 | `Stop()` also catches ObjectDisposedException and IOException; qa-003 and analysis-004 found no issues; closure needs a green Validate |
+| 2026-12-02 | awaiting-verification | verified | orchestrator | Validate run 46975035656 passed on 4bafd5e |
 
 ## Completion assessment
 
@@ -115,5 +116,5 @@ Note DEV-1 5.1: the developer's full run in the main checkout had 3-4 process-te
 - Findings: 1 verified (ANALYSIS-001); 5 deferred suggestions (QA-001, ANALYSIS-002..005); none open blocking.
 - Nonblocking follow-ups: QA-001 and ANALYSIS-003/004 reconsidered with 5.2 live data; ANALYSIS-002/005 only on user request.
 - Evidence gaps / provider restrictions: Codex carry-over on clear or `/new` is unverified (source inspection only, codex-cli 0.172.0; [codex-probe](codex-probe.md)); the matrix says Unverified.
-- Commit: not yet committed
+- Commit: 2605b07, d837c0a, 24cc673, 4bafd5e on branch fix-clear-inherited-title; Validate run 46975035656 green on 4bafd5e (run 46972660477 on 24cc673 failed: VALIDATE-001, fixed)
 - OpenSpec task reconciliation: 1.1 to 4.1 (including 3.4 via qa-002 and analysis-003) and 5.1 verified by reports; 5.2 open. 5.2 first round on dev build 2605b07: the carried-over title was ignored and the name followed work, but one cleared start kept the old title until a prompt, which led to task 3.4. Second round on dev build 0.2.9002 (d837c0a): the user confirmed Claude `/clear` behaviour is good (title replaced at the cleared start, name follows later work). Codex live trial and a simultaneous Claude+Codex trial were not performed: unverified.
