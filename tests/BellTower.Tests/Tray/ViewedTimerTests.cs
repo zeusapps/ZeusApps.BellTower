@@ -43,7 +43,7 @@ public sealed class ViewedTimerTests
         }
         else
         {
-            Assert.Empty(Assert.Single(Chips(workspace, restored)).Elapsed);
+            Assert.True(Assert.Single(Chips(workspace, restored)).Viewed);
         }
     }
 
@@ -67,8 +67,8 @@ public sealed class ViewedTimerTests
         Assert.Null(session.AcknowledgedEpisode);
         var chips = Chips(workspace, restored);
         Assert.Equal(2, chips.Count);
-        Assert.Empty(chips.Single(chip => chip.Key == wait.Key).Elapsed);
-        Assert.NotEmpty(chips.Single(chip => chip.Key != wait.Key).Elapsed);
+        Assert.True(chips.Single(chip => chip.Key == wait.Key).Viewed);
+        Assert.False(chips.Single(chip => chip.Key != wait.Key).Viewed);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class ViewedTimerTests
         var restored = store.Read();
         var chip = Assert.Single(Chips(workspace, restored));
         Assert.Equal(second.Id, chip.Episode);
-        Assert.NotEmpty(chip.Elapsed);
+        Assert.False(chip.Viewed);
         Assert.True(restored.Sessions[first.Key].RequiresAttention(DateTimeOffset.UtcNow));
     }
 

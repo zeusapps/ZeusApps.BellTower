@@ -26,6 +26,16 @@ Where each former tray menu item lives now:
 
 Configuration keys, the CLI and stored data are unchanged.
 
+## A new attention strip
+
+For Claude Code and Codex alike:
+
+- The strip is rebuilt as a window that still never takes keyboard focus and now follows the Windows light or dark setting. It stays on one line, a row by default or a column on the new **Strip** page. When chips do not fit it shrinks them (icon, name and short timer, then icon and short name) and puts the rest behind a `+N` element.
+- A bell handle replaces the three-dot grip: drag it to move the strip, click it to collapse the strip to the bell with its count or expand it again. The collapsed state and the nearest screen corner are saved; the strip grows away from the screen edge.
+- Each chip has a reason icon. Hovering a chip, `+N` or the collapsed bell opens a detail card (client, branch and worktree, reminders played, navigation quality) with Go to session, Dismiss and Open in window, replacing the tooltip.
+- New waits and reminders pulse the chip once. Animation is off when Windows animation effects are off or in a remote session, with a static highlight instead.
+- `bell-tower preview` now also writes compact, minimal and detail-card PNGs next to the full-density one. The new `StripOrientation` setting is stored in `config.json` (`horizontal` by default).
+
 ## One switching path, a stable ingress path, no legacy badge import
 
 For Claude Code and Codex alike:

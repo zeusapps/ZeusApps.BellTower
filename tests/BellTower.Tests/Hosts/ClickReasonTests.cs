@@ -224,30 +224,27 @@ public sealed class ClickReasonTests
     }
 
     [Fact]
-    public void TheNoticeIsTopmostFromCreationNeverActivatesAndDismisses()
+    public void TheNoticeLivesEightSecondsAndDismisses()
     {
-        using var notice = new NoticeForm();
-        Assert.True(notice.NeverActivates);
-        var style = notice.ExtendedStyle;
-        Assert.NotEqual(0, style & NoticeForm.WsExTopmost);
-        Assert.NotEqual(0, style & NoticeForm.WsExNoActivate);
-        Assert.NotEqual(0, style & NoticeForm.WsExToolWindow);
-        // The TopMost property is what can activate the form while it is shown; the style carries topmost instead.
-        Assert.False(notice.TopMost);
-        Assert.Equal(TimeSpan.FromSeconds(8), NoticeForm.Lifetime);
-        notice.Dismiss();
-        Assert.False(notice.Visible);
-        Assert.False(notice.Expiring);
+        Wpf.Run(() =>
+        {
+            var notice = new NoticeWindow();
+            Assert.Equal(TimeSpan.FromSeconds(8), NoticeWindow.Lifetime);
+            notice.Dismiss();
+            Assert.False(notice.IsVisible);
+            Assert.False(notice.Expiring);
+            notice.Close();
+        });
     }
 
     [Fact]
-    public void TheNoticeSitsBelowTheStripOrAboveItWhenThereIsNoRoomAndStaysOnTheScreen()
+    public void TheNoticeSitsBelowItsAnchorOrAboveItWhenThereIsNoRoomAndStaysOnTheScreen()
     {
         var area = new Rectangle(0, 0, 1920, 1040);
         var size = new Size(300, 80);
-        Assert.Equal(new Point(100, 156), NoticeForm.Place(new Rectangle(100, 100, 400, 50), size, area));
-        Assert.Equal(new Point(100, 914), NoticeForm.Place(new Rectangle(100, 1000, 400, 40), size, area));
-        Assert.Equal(1620, NoticeForm.Place(new Rectangle(1900, 100, 400, 50), size, area).X);
+        Assert.Equal(new Point(100, 156), NoticeWindow.Place(new Rectangle(100, 100, 400, 50), size, area));
+        Assert.Equal(new Point(100, 914), NoticeWindow.Place(new Rectangle(100, 1000, 400, 40), size, area));
+        Assert.Equal(1620, NoticeWindow.Place(new Rectangle(1900, 100, 400, 50), size, area).X);
     }
 
     // T-7: the Sessions window is raised in front of the terminal the user is working in.

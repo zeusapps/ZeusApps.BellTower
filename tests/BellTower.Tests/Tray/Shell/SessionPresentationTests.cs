@@ -50,14 +50,14 @@ public sealed class SessionPresentationTests
     }
 
     [Theory]
-    [InlineData("window only", "Left-click to focus the window only; select the session's tab or pane.", "Go to session opens the window only")]
-    [InlineData("exact terminal", "Left-click to focus this terminal.", "Go to session focuses this terminal.")]
-    [InlineData("tab or window", "Left-click to locate the session's tab; falls back to the window if it cannot be identified.", "falls back to the window")]
-    [InlineData("exact tab", "Left-click to select this tab. Split-pane focus is unchanged.", "Go to session selects this tab.")]
-    [InlineData("unavailable", "Terminal navigation is unavailable.", "Terminal navigation is unavailable.")]
-    public void NavigationIsDescribedInPlainWordsAndTheChipTooltipKeepsItsText(string precision, string chip, string card)
+    [InlineData("window only", "Go to session opens the window only")]
+    [InlineData("exact terminal", "Go to session focuses this terminal.")]
+    [InlineData("tab or window", "falls back to the window")]
+    [InlineData("terminal only", "run Developer: Reload Window")]
+    [InlineData("exact tab", "Go to session selects this tab.")]
+    [InlineData("unavailable", "Terminal navigation is unavailable.")]
+    public void NavigationIsDescribedInPlainWords(string precision, string card)
     {
-        Assert.Equal(chip, SessionPresentation.ChipNavigation(precision));
         Assert.Contains(card, SessionPresentation.CardNavigation(precision));
     }
 

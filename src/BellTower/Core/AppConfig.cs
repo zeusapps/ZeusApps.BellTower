@@ -16,4 +16,7 @@ public sealed class AppConfig
     public ReminderSettings Reminders { get; set; } = new();
     /// <summary>Give plain native direct sessions (Claude Code, standalone Codex) the managed tab title and identity palette background. On by default; a saved false is kept.</summary>
     public bool NativePresentation { get; set; } = true;
+    /// <summary>Direction of the notification strip: a row (default) or a column.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(StripOrientationConverter))]
+    public StripOrientation StripOrientation { get; set; } = StripOrientation.Horizontal;
 }

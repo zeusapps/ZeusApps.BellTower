@@ -34,7 +34,7 @@ public sealed class AppWindowSmokeTests
                 Assert.Null(System.Windows.Application.Current);
                 Assert.IsType<System.Windows.Media.SolidColorBrush>(window.FindResource("TextFillColorSecondaryBrush"));
                 var list = (System.Windows.Controls.ListBox)((Grid)window.Content).Children[0];
-                Assert.Equal(6, list.Items.Count);
+                Assert.Equal(7, list.Items.Count);
                 foreach (var page in shell.Pages)
                 {
                     shell.Select(page.Page);

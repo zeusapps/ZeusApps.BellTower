@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using BellTower.Cli;
 using BellTower.Core;
 using BellTower.Distribution;
@@ -13,11 +14,16 @@ namespace BellTower.Tray;
 public sealed class TrayApplication : ApplicationContext
 {
     private readonly DataPaths paths;
-    private readonly StripForm strip = new();
+    private readonly StripViewModel stripModel;
+    // The strip, its card and the notice are WPF windows, created when the first chip needs them: an idle tray never loads WPF.
+    private StripWindow? strip;
+    private ChipCardWindow? card;
+    // Tested instead of the window fields: the JIT loads WPF to compile a null test of a WPF-typed field.
+    private volatile bool windowsCreated;
     private readonly ShellViewModel shell;
-    // Created on first use: a tray whose window is never opened never loads WPF, and exits as fast as before.
     private AppWindow? window;
-    private readonly NoticeForm notice = new();
+    private NoticeWindow? notice;
+    private string? updateFailure;
     private readonly NotifyIcon tray;
     private readonly Icon appIcon = AppIcon.Load();
     private readonly System.Windows.Forms.Timer timer = new()
@@ -87,7 +93,7 @@ public sealed class TrayApplication : ApplicationContext
         shell = new(new SessionsViewModel(new TraySessionActions(paths, key => state.Sessions.GetValueOrDefault(key), key => Navigate(key, NavigationSource.Window))),
             new SoundViewModel(configuration, new ToneLibrary(paths), ConfigurationChanged, TestSound, ChooseTone, () => microphone.GetSnapshot().Reason,
                 message => shell!.Show(AppPage.Sound, message, raise: true)),
-            new RemindersViewModel(configuration, ConfigurationChanged),
+            new RemindersViewModel(configuration, ConfigurationChanged), new StripPageViewModel(configuration, ConfigurationChanged),
             new TerminalsViewModel(configuration, ConfigurationChanged),
             new UpdatesViewModel(configuration, ConfigurationChanged, new TrayUpdateActions(paths, updates, updateCancellation.Token),
                 message => shell!.Show(AppPage.Updates, message, raise: !disposed)),
@@ -109,23 +115,69 @@ public sealed class TrayApplication : ApplicationContext
             ContextMenuStrip = menu.Menu
         };
         tray.DoubleClick += (_, _) => shell.Open();
-        strip.Acknowledge += key =>
-        {
-            store.Acknowledge(key);
-            if (state.Sessions.TryGetValue(key, out var acknowledged))
-            {
-                acknowledged.AcknowledgedEpisode = acknowledged.Episode;
-            }
-        };
-        strip.Navigate += key => Navigate(key, NavigationSource.Chip);
-        var position = AtomicFile.Read<StripPosition>(paths.Position);
-        strip.Location = position is null ? new Point(30, 30) : new Point(position.X, position.Y);
-        strip.PositionChanged += p => AtomicFile.Write(paths.Position, Json.Encode(p));
-        _ = strip.Handle;
-        strip.Clamp();
+        // A chip click and a card's Go to session are the same navigation; Dismiss is the same acknowledgment as a right-click.
+        stripModel = new(key => Navigate(key, NavigationSource.Chip), Acknowledge, shell.OpenSession);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         timer.Tick += (_, _) => Tick();
         timer.Start();
+    }
+
+    // The WPF-touching steps are separate methods: the JIT resolves the types a method uses when it compiles that method, so the tick
+    // itself must not mention them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void UpdateStrip(IReadOnlyList<ChipView> chips, (string Key, string Episode)[] reminders)
+    {
+        EnsureStrip();
+        var motion = System.Windows.SystemParameters.ClientAreaAnimation && !System.Windows.SystemParameters.IsRemoteSession;
+        stripModel.Update(chips, reminders, config.StripOrientation, motion);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CloseWindows()
+    {
+        card?.Close();
+        notice?.Close();
+        strip?.Close();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ShowNotice(string message, System.Drawing.Rectangle anchor)
+    {
+        windowsCreated = true;
+        card?.CloseNow();
+        (notice ??= new()).ShowNotice(message, anchor);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ClampStrip()
+    {
+        var current = strip;
+        current?.Dispatcher.BeginInvoke(new Action(current.Clamp));
+    }
+
+    private StripWindow EnsureStrip()
+    {
+        if (strip is not null)
+        { return strip; }
+        windowsCreated = true;
+        var created = new StripWindow(stripModel);
+        var cardWindow = card = new();
+        created.PositionChanged += position => AtomicFile.Write(paths.Position, Json.Encode(position));
+        created.ChipHovered += cardWindow.Hover;
+        created.ListHovered += cardWindow.Hover;
+        created.HoverEnded += cardWindow.Unhover;
+        stripModel.LayoutInvalidated += cardWindow.Refresh;
+        created.Restore(AtomicFile.Read<StripPosition>(paths.Position));
+        return strip = created;
+    }
+
+    private void Acknowledge(string key)
+    {
+        store.Acknowledge(key);
+        if (state.Sessions.TryGetValue(key, out var acknowledged))
+        {
+            acknowledged.AcknowledgedEpisode = acknowledged.Episode;
+        }
     }
 
     internal static ToolStripMenuItem CreateExitMenuItem(DataPaths paths, Action exitThread)
@@ -157,6 +209,9 @@ public sealed class TrayApplication : ApplicationContext
                 TestSound();
             }
 
+            if (Interlocked.Exchange(ref updateFailure, null) is { } failure)
+            { shell.Show(AppPage.Updates, "Automatic update check failed: " + failure, raise: true); }
+
             config = configuration.Read();
             state = store.Drain();
             if (!ready)
@@ -175,14 +230,20 @@ public sealed class TrayApplication : ApplicationContext
             permissions.Apply(live, now);
             declines.Update(live);
             ClaudeConfirmationSignal.Apply(live);
-            strip.UpdateChips(views.Chips(live, now, contexts));
+            // Reminders are issued before the strip updates, so a reminder pulses its chip on the tick that issues it.
+            var issued = store.AdvanceReminders(live, now, idleSnapshot.IdleFor, config.Reminders, reminderRunId);
+            var chips = views.Chips(live, now, contexts, state.ReminderReceipts);
+            if (windowsCreated || chips.Count > 0)
+            {
+                UpdateStrip(chips, issued.Select(reminder => (reminder.Key, reminder.Episode)).ToArray());
+            }
             foreach (var s in policy.Collect(live, now, config.Muted))
             {
                 var identity = identities.Get(s.Key, s.Directory);
                 audio.Enqueue(new(s.Key, s.Episode!, AlertPolicy.Phrase(s, identity), Reason: s.Reason!.Value));
             }
 
-            foreach (var reminder in store.AdvanceReminders(live, now, idleSnapshot.IdleFor, config.Reminders, reminderRunId))
+            foreach (var reminder in issued)
             {
                 var session = live.First(value => value.Key == reminder.Key && value.Episode == reminder.Episode);
                 var identity = identities.Get(session.Key, session.Directory);
@@ -197,7 +258,13 @@ public sealed class TrayApplication : ApplicationContext
                 new ProviderTitleState(paths).ObserveBoth();
                 titles.Update(live);
                 nativeNames.Update(live);
-                RefreshOverview(live);
+                // The refresh's continuations must not post to the WinForms context after the message loop ended.
+                var previous = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(new ExitSafeContext(previous));
+                try
+                { RefreshOverview(live); }
+                finally
+                { SynchronizationContext.SetSynchronizationContext(previous); }
             }
             refreshHealth.Succeeded();
         }
@@ -214,20 +281,35 @@ public sealed class TrayApplication : ApplicationContext
         window.Raise();
     }
 
-    // Called on a pool thread by the automatic check loop; the failure reaches the Updates page and raises the window.
-    private void UpdateCheckFailed(string message)
+    // Called on a pool thread by the automatic check loop; the next tick shows the failure on the Updates page and raises the window.
+    private void UpdateCheckFailed(string message) => Volatile.Write(ref updateFailure, message);
+
+    // Drops a post to a marshaling control that is already disposed: the continuation it carried has nothing left to do.
+    private sealed class ExitSafeContext(SynchronizationContext? inner) : SynchronizationContext
     {
-        if (disposed || !strip.IsHandleCreated)
-        { return; }
-        try
+        private readonly SynchronizationContext target = inner ?? new();
+
+        public override void Post(SendOrPostCallback d, object? state)
         {
-            strip.BeginInvoke(() =>
+            try
             {
-                if (!disposed)
-                { shell.Show(AppPage.Updates, "Automatic update check failed: " + message, raise: true); }
-            });
+                // The continuation runs under this context again, so every later await of the refresh posts through the guard too.
+                target.Post(_ =>
+                {
+                    var previous = Current;
+                    SetSynchronizationContext(this);
+                    try
+                    { d(state); }
+                    finally
+                    { SetSynchronizationContext(previous); }
+                }, null);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { }
         }
-        catch (InvalidOperationException) { }
+
+        public override void Send(SendOrPostCallback d, object? state) => target.Send(d, state);
+
+        public override SynchronizationContext CreateCopy() => new ExitSafeContext(target);
     }
 
     private void TestSound() => audio.Enqueue(new("test", Guid.NewGuid().ToString("N"), "Bell Tower, test sound", true));
@@ -330,6 +412,8 @@ public sealed class TrayApplication : ApplicationContext
         FocusResult result;
         string logCode;
         string? episode = null;
+        // Where the notice goes if the click needs one: the chip that was clicked, taken before the wait for navigation.
+        var chipAnchor = source == NavigationSource.Chip && strip is { IsVisible: true } ? strip.AnchorFor(key) : (System.Drawing.Rectangle?)null;
         if (!state.Sessions.TryGetValue(key, out var s))
         {
             (result, logCode) = NavigationNotice.Missing();
@@ -357,9 +441,9 @@ public sealed class TrayApplication : ApplicationContext
         {
             // Windows may hide a balloon without telling the application, so the reason is always shown in Bell Tower's own notice,
             // next to the window the click came from.
-            var anchor = source == NavigationSource.Chip && strip.Visible ? strip.Bounds : window is { IsVisible: true } ? window.PixelBounds() :
-                strip.Visible ? strip.Bounds : Screen.PrimaryScreen!.WorkingArea with { Height = 0 };
-            notice.ShowNotice(result.Message, anchor);
+            var anchor = chipAnchor ?? (window is { IsVisible: true } ? window.PixelBounds() :
+                strip is { IsVisible: true } ? strip.PixelBounds() : Screen.PrimaryScreen!.WorkingArea with { Height = 0 });
+            ShowNotice(result.Message, anchor);
         }
         if (!result.Success)
         {
@@ -386,9 +470,10 @@ public sealed class TrayApplication : ApplicationContext
 
     private void DisplayChanged(object? sender, EventArgs e)
     {
-        if (!disposed && strip.IsHandleCreated)
+        if (!disposed)
         {
-            strip.BeginInvoke(() => strip.Clamp());
+            if (windowsCreated)
+            { ClampStrip(); }
         }
     }
 
@@ -411,8 +496,8 @@ public sealed class TrayApplication : ApplicationContext
         declines.Dispose();
         tray.Visible = false;
         tray.Dispose();
-        strip.Dispose();
-        notice.Dispose();
+        if (windowsCreated)
+        { CloseWindows(); }
         window?.Exit();
         appIcon.Dispose();
         timer.Dispose();

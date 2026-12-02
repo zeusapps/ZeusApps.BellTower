@@ -97,26 +97,15 @@ public static class SessionPresentation
         _ => health
     };
 
-    // Branch, worktree and folder; the git part is the same text the chip tooltip shows.
+    // Branch, worktree and folder; the git part is the same text the detail card shows.
     public static string GitLine(GitContext git) => git.ToString();
-
-    // What a chip click does (the chip tooltip's wording).
-    public static string ChipNavigation(string precision) => precision switch
-    {
-        "window only" => "Left-click to focus the window only; select the session's tab or pane.",
-        "exact terminal" => "Left-click to focus this terminal.",
-        "terminal only" => "Left-click to select this terminal. Its VS Code window is not yet verified, so it cannot be brought forward. Focus the window once; if it stays unverified (for example after a floating editor window was used) or the extension was just updated, run Developer: Reload Window.",
-        "tab or window" => "Left-click to locate the session's tab; falls back to the window if it cannot be identified.",
-        "exact tab" => "Left-click to select this tab. Split-pane focus is unchanged.",
-        _ => "Terminal navigation is unavailable."
-    };
 
     // What Go to session does, for cards and the detail view.
     public static string CardNavigation(string precision) => precision switch
     {
         "window only" => "Go to session opens the window only; select the session's tab or pane yourself.",
         "exact terminal" => "Go to session focuses this terminal.",
-        "terminal only" => "Go to session selects this terminal. Its VS Code window is not yet verified, so it cannot be brought forward.",
+        "terminal only" => "Go to session selects this terminal. Its VS Code window is not yet verified, so it cannot be brought forward. Focus the window once; if it stays unverified (for example after a floating editor window was used) or the extension was just updated, run Developer: Reload Window.",
         "tab or window" => "Go to session looks for the session's tab and falls back to the window if it cannot be identified.",
         "exact tab" => "Go to session selects this tab. Split-pane focus is unchanged.",
         _ => "Terminal navigation is unavailable."

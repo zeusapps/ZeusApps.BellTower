@@ -15,7 +15,7 @@ internal static class ShellFixtures
         var store = new ConfigStore(workspace.Paths);
         return new ShellViewModel(new SessionsViewModel(actions ?? new RecordingActions()),
             new SoundViewModel(store, new ToneLibrary(workspace.Paths), () => { }, () => { }, () => null, () => "microphone unknown"),
-            new RemindersViewModel(store, () => { }), new TerminalsViewModel(store, () => { }),
+            new RemindersViewModel(store, () => { }), new StripPageViewModel(store, () => { }), new TerminalsViewModel(store, () => { }),
             new UpdatesViewModel(store, () => { }, updates ?? new FakeUpdates()), new AboutViewModel("0.1.11", workspace.Paths.Root));
     }
 

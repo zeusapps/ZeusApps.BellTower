@@ -27,18 +27,19 @@ public sealed class UnverifiedChipTests
         session.ConfirmationSignalUnavailable = true;
         Assert.Empty(Chips(workspace, session, start.AddSeconds(14)));
         var chip = Assert.Single(Chips(workspace, session, start.AddSeconds(20)));
-        Assert.Equal(AlertPolicy.UnverifiedText, chip.Reason);
-        Assert.Equal("possibly waiting for approval", chip.Reason);
-        Assert.NotEqual(AlertPolicy.ReasonText(AttentionReason.Permission), chip.Reason);
+        Assert.Equal(AlertPolicy.UnverifiedText, chip.ReasonText);
+        Assert.Equal("possibly waiting for approval", chip.ReasonText);
+        Assert.NotEqual(AlertPolicy.ReasonText(AttentionReason.Permission), chip.ReasonText);
         Assert.True(chip.Unverified);
         Assert.Equal("00:00:20", chip.Elapsed);
-        Assert.Contains("silent", chip.ToolTip);
+        Assert.Null(chip.Reason);
         Assert.Empty(new AlertPolicy(start.AddSeconds(-1)).Collect([session], start.AddSeconds(20), false));
         // A confirmation turns it into the ordinary confirmed chip.
         SessionReducer.Apply(state, TestWorkspace.ConfirmedPermission(start.AddSeconds(21)) with { Provider = provider });
         var confirmed = Assert.Single(Chips(workspace, session, start.AddSeconds(30)));
         Assert.False(confirmed.Unverified);
-        Assert.Equal(AlertPolicy.ReasonText(AttentionReason.Permission), confirmed.Reason);
+        Assert.Equal(AttentionReason.Permission, confirmed.Reason);
+        Assert.Equal(AlertPolicy.ReasonText(AttentionReason.Permission), confirmed.ReasonText);
     }
 
     [Fact]
