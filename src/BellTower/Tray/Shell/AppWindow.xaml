@@ -71,6 +71,21 @@
         </StackPanel>
       </ScrollViewer>
     </DataTemplate>
+    <DataTemplate DataType="{x:Type local:StripPageViewModel}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24" MaxWidth="640" HorizontalAlignment="Left">
+          <TextBlock Text="Strip" Style="{StaticResource PageTitle}" />
+          <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" />
+          <TextBlock Text="Orientation" Margin="0,16,0,4" />
+          <RadioButton Content="Horizontal" GroupName="StripOrientation" IsChecked="{Binding IsHorizontal}" AutomationProperties.Name="Horizontal strip" />
+          <RadioButton Content="Vertical" GroupName="StripOrientation" IsChecked="{Binding IsVertical}" Margin="0,4,0,0" AutomationProperties.Name="Vertical strip" />
+          <TextBlock Text="The strip always stays on one line. When chips do not fit the screen they shrink, and the rest go behind a +N element." Style="{StaticResource Hint}" />
+          <TextBlock Text="Using the strip" FontWeight="SemiBold" Margin="0,20,0,0" />
+          <TextBlock Text="{x:Static local:StripPageViewModel.Interaction}" Style="{StaticResource Hint}" />
+          <TextBlock Text="{x:Static local:StripPageViewModel.TimerMeaning}" Style="{StaticResource Hint}" />
+        </StackPanel>
+      </ScrollViewer>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type local:TerminalsViewModel}">
       <StackPanel Margin="24" MaxWidth="640" HorizontalAlignment="Left">
         <TextBlock Text="Terminals" Style="{StaticResource PageTitle}" />

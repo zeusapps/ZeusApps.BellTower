@@ -138,6 +138,31 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void TheStripPageStoresTheOrientationAndLeavesOtherConfigurationAlone()
+    {
+        using var workspace = new TestWorkspace();
+        var store = new ConfigStore(workspace.Paths);
+        store.Update(config =>
+        {
+            config.Muted = true;
+            config.Reminders.RepeatIntervalMinutes = 17;
+        });
+        var changes = 0;
+        var page = new StripPageViewModel(store, () => changes++);
+        Assert.True(page.IsHorizontal);
+        page.IsVertical = true;
+        var saved = store.Read();
+        Assert.Equal(StripOrientation.Vertical, saved.StripOrientation);
+        Assert.True(saved.Muted);
+        Assert.Equal(17, saved.Reminders.RepeatIntervalMinutes);
+        Assert.Equal(1, changes);
+        store.Update(config => config.StripOrientation = StripOrientation.Horizontal);
+        page.OnShown();
+        Assert.True(page.IsHorizontal);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
     public async Task TheUpdatesPageChecksInstallsAndTogglesAutomaticChecks()
     {
         using var workspace = new TestWorkspace();

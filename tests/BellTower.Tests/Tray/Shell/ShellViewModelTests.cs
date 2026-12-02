@@ -21,6 +21,21 @@ public sealed class ShellViewModelTests
         Assert.Equal("", shell.PageOf(AppPage.Sound).Status);
         Assert.Equal(AppPage.Updates, shell.Current.Page);
         Assert.Equal(1, raised);
-        Assert.Equal(["Sessions", "Sound", "Reminders", "Terminals", "Updates", "About"], shell.Pages.Select(page => page.Title));
+        Assert.Equal(["Sessions", "Sound", "Reminders", "Strip", "Terminals", "Updates", "About"], shell.Pages.Select(page => page.Title));
+    }
+
+    [Fact]
+    public void OpenInWindowShowsTheSessionDetailOnTheSessionsPageAndRaisesTheWindow()
+    {
+        using var workspace = new TestWorkspace();
+        var shell = NewShell(workspace);
+        shell.Sessions.Apply([Card("claude", "one", Kind.Question), Card("codex", "two", Kind.Question)], Now);
+        shell.Select(AppPage.Strip);
+        var raised = 0;
+        shell.RaiseRequested += () => raised++;
+        shell.OpenSession("codex:two");
+        Assert.Equal(AppPage.Sessions, shell.Current.Page);
+        Assert.Equal("codex:two", shell.Sessions.Detail?.Key);
+        Assert.Equal(1, raised);
     }
 }

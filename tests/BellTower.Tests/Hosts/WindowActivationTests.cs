@@ -1,5 +1,4 @@
 using BellTower.Hosts;
-using BellTower.Tray;
 using Xunit;
 
 namespace BellTower.Tests.Hosts;
@@ -78,20 +77,5 @@ public sealed class WindowActivationTests
         var windows = new RecordingWindows(minimized: false, foregroundAllowed: false);
         Assert.False(new WindowActivator(windows).Activate(new IntPtr(1234)));
         Assert.DoesNotContain(windows.Calls, call => call.Call == "restore");
-    }
-
-    [Theory]
-    [InlineData("window only", "window only; select the session's tab or pane.")]
-    [InlineData("exact terminal", "focus this terminal.")]
-    [InlineData("terminal only", "not yet verified")]
-    [InlineData("unavailable", "navigation is unavailable.")]
-    public void ChipExplainsItsActualNavigationCapability(string precision, string expected)
-    {
-        var chip = new ChipView("codex:one", "episode", "Session name", new("#101c27", "#4b91bb", "#000000"),
-            "finished", "00:01:23", "branch: feature/test", precision);
-        Assert.Contains(expected, chip.ToolTip);
-        Assert.Contains("Session name", chip.ToolTip);
-        Assert.Contains("branch: feature/test", chip.ToolTip);
-        Assert.Contains("Right-click to dismiss", chip.ToolTip);
     }
 }

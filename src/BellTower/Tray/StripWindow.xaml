@@ -1,0 +1,61 @@
+<local:NonActivatingWindow x:Class="BellTower.Tray.StripWindow"
+                           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                           xmlns:local="clr-namespace:BellTower.Tray"
+                           ThemeMode="System" SizeToContent="WidthAndHeight" Title="Bell Tower strip"
+                           UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" FontSize="13">
+  <Window.Resources>
+    <local:AxisConverter x:Key="Axis" />
+  </Window.Resources>
+  <Grid x:Name="Frame" Margin="6">
+    <Canvas x:Name="Scratch" IsHitTestVisible="False" />
+    <Border x:Name="Surface" CornerRadius="10" BorderThickness="1" Padding="2"
+            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            MouseLeftButtonDown="SurfaceDown">
+      <StackPanel x:Name="Layout">
+        <Border x:Name="Bell" Margin="3" CornerRadius="8" Padding="9,5" Cursor="Hand"
+                MouseLeftButtonDown="BellDown" MouseMove="BellMove" MouseLeftButtonUp="BellUp" MouseEnter="BellEnter" MouseLeave="PointerLeft">
+          <Grid>
+            <Border x:Name="BellRing" CornerRadius="10" BorderThickness="2" Margin="-3" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5"
+                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+              <Border.RenderTransform>
+                <ScaleTransform x:Name="BellRingScale" />
+              </Border.RenderTransform>
+            </Border>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="BellGlyph" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xEA8F;" VerticalAlignment="Center" Margin="0,1,6,0" />
+              <TextBlock x:Name="BellCount" MinWidth="10" TextAlignment="Center" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <ItemsControl x:Name="ChipList" ItemsSource="{Binding Chips}" Focusable="False" IsTabStop="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="{Binding Orientation, Converter={StaticResource Axis}}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemContainerStyle>
+            <Style TargetType="ContentPresenter">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ItemsControl.ItemContainerStyle>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <local:ChipElement Density="{Binding DataContext.Density, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                 Motion="{Binding DataContext.MotionEnabled, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border x:Name="OverflowPill" Margin="3" CornerRadius="8" Padding="9,5" MinWidth="40" Cursor="Hand"
+                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                MouseLeftButtonDown="PillDown" MouseEnter="PillEnter" MouseLeave="PointerLeft">
+          <TextBlock x:Name="OverflowText" FontWeight="SemiBold" TextAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </StackPanel>
+    </Border>
+  </Grid>
+</local:NonActivatingWindow>

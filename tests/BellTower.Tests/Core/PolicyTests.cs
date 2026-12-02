@@ -87,11 +87,4 @@ public sealed class PolicyTests
         var start = DateTimeOffset.UtcNow;
         Assert.Equal("27:02:03", AlertPolicy.Elapsed(start, start.AddHours(27).AddMinutes(2).AddSeconds(3)));
     }
-
-    [Fact]
-    public void PositionIsClampedIntoResizedDisplay()
-    {
-        var point = StripForm.ClampPosition(new(4000, 2000), new(500, 50), new(0, 0, 1000, 700));
-        Assert.Equal(new System.Drawing.Point(500, 650), point);
-    }
 }

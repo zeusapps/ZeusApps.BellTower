@@ -18,7 +18,7 @@ Permission-debounce verification on 2026-10-22: all 257 .NET tests and 8 bridge 
 
 ## Display and RDP resizing
 
-Nonblocking by user decision. Bounds-clamping and layout checks are automated; live monitor/RDP resize behavior has not been accepted. The user confirmed ordinary three-dot dragging and does not require live resize testing for this change.
+Nonblocking by user decision. Bounds-clamping and layout checks are automated; live monitor/RDP resize behavior has not been accepted. The user confirmed ordinary handle dragging and does not require live resize testing for this change.
 
 ## Automatic change naming and worktree association
 
@@ -58,7 +58,7 @@ Deferred suggestions from the final review of this change (see its `reports/anal
 - Smoke teardown race: `tools/BellTower.Smoke/Program.cs:210` (`RequestExit` right after `start --silent`) failed once and also leaves hook-started acceptance trays running.
 - The field harness should prune its old runs under `artifacts/field-acceptance/runs`; dev builds accumulate in `artifacts/dev-builds`.
 - Installed-harness scenarios descoped from 0.1.11 (tasks 2.5 to 2.7, 3.1, 3.2) and the known harness limitations in `openspec/changes/validate-next-release-field-acceptance/evidence/implementation-012.md`.
-- Known load-sensitive test candidates now that CI has no retry (ANALYSIS-009 of `fix-test-tray-leaks-and-timing`): the wall-clock budget in `LiveSessionColorAllocationTests.cs` (`watch.Elapsed < 2 s`, about line 270), and an intermittent layout failure of `StripRenderingTests.IncreasingTheInheritedFontRefitsTheChipAndItsStrip` (seen once in a full run, passed alone). Make them deterministic if they fail in CI.
+- Known load-sensitive test candidates now that CI has no retry (ANALYSIS-009 of `fix-test-tray-leaks-and-timing`): the wall-clock budget in `LiveSessionColorAllocationTests.cs` (`watch.Elapsed < 2 s`, about line 270), (the GDI strip layout test it also named was removed with the WinForms strip). Make them deterministic if they fail in CI.
 
 ## Null-process hook identity (`fix-null-process-hook-identity`)
 

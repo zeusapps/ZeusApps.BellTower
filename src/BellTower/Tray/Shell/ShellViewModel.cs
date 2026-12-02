@@ -4,11 +4,11 @@ public sealed class ShellViewModel : ObservableObject
 {
     private PageViewModel current;
 
-    public ShellViewModel(SessionsViewModel sessions, SoundViewModel sound, RemindersViewModel reminders, TerminalsViewModel terminals,
+    public ShellViewModel(SessionsViewModel sessions, SoundViewModel sound, RemindersViewModel reminders, StripPageViewModel strip, TerminalsViewModel terminals,
         UpdatesViewModel updates, AboutViewModel about)
     {
         Sessions = sessions;
-        Pages = [sessions, sound, reminders, terminals, updates, about];
+        Pages = [sessions, sound, reminders, strip, terminals, updates, about];
         current = sessions;
     }
 
@@ -53,5 +53,14 @@ public sealed class ShellViewModel : ObservableObject
     {
         Select(page);
         RaiseRequested?.Invoke();
+    }
+
+    // Open in window from a chip's card: the window comes forward on the Sessions page with that session's detail view.
+    public void OpenSession(string key)
+    {
+        Open(AppPage.Sessions);
+        // Unsaved edits in another session's detail view are never replaced silently.
+        if (Sessions.Detail is not { IsDirty: true } open || open.Key == key)
+        { Sessions.OpenDetail(key); }
     }
 }

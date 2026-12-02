@@ -37,7 +37,7 @@ Set **Name** in a session's details for a manual title, or clear that field to s
 
 ## Branch and worktree
 
-Claude's bundled badge and managed terminal tabs append available branch and linked-worktree context. Bell Tower chips keep the short name; their tooltip and the Sessions page expose the Git details. A linked worktree's readable name is its checkout-root directory name, including when the session is in a subdirectory. Missing Git context is omitted.
+Claude's bundled badge and managed terminal tabs append available branch and linked-worktree context. Bell Tower chips keep the short name; their detail card (hover) and the Sessions page expose the Git details. A linked worktree's readable name is its checkout-root directory name, including when the session is in a subdirectory. Missing Git context is omitted.
 
 Codex's native footer can show `thread-name` and `git-branch` with native styling. Preview `bell-tower setup --clients codex --status-line`, then use the existing explicit setup flow to apply it. Setup preserves existing footer items/order and unrelated settings. Removal restores an unchanged owned value; user edits are retained and reported. A sealed inline `tui` table without a footer key is reported before any write.
 
