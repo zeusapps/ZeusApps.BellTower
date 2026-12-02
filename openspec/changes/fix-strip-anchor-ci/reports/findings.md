@@ -49,3 +49,4 @@ Implementation checkout: worktree `../ZeusApps.BellTower-stripfix` on branch `fi
 - Fixes: the strip test grows 1 to 2 chips, with a size assertion and exact corner assertions. The audio theory is gated on `valid`. The duplicate sibling test is removed. No product code changed. Both clients share this code.
 - All gated findings are verified. Deferred: QA-001 (load-sensitive `CodexSharedRuntimeServiceTests`, follow-up).
 - Open: task 3.2 (branch push and Validate) needs the user's authorization.
+- 2026-12-02: task 3.2. The user authorized the branch push. Validate run 46897746889 on `5af4b7e` passed: .NET tests 1983/1983 (the strip test passes on the runner) and update acceptance `old 0.1.11 -> new 0.2.0 -> 0.2.1`. Merged into `main`.

@@ -12,4 +12,4 @@
 ## 3. Review and CI
 
 - [x] 3.1 QA and code-analysis reviews. Verify that both reports exist and every finding is triaged.
-- [ ] 3.2 With the user's authorization, push the fix branch. Verify that the Validate run on the branch passes, then merge into `main`. Release `release-0-2-0` resumes at task 4.1.
+- [x] 3.2 With the user's authorization, push the fix branch. Verify that the Validate run on the branch passes, then merge into `main`. Release `release-0-2-0` resumes at task 4.1.
