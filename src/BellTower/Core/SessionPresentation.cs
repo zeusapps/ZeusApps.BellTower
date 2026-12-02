@@ -14,9 +14,15 @@ public static class SessionPresentation
     private const int SuffixLimit = 80;
 
     // The one name both clients write natively: null when the name is a directory, branch or ticket fallback or a native user
-    // title (neither is written), or when synchronization is off for the session.
-    public static string? NativeName(SessionIdentity identity, GitContext working, GitContext process) =>
-        !identity.NativeSyncEnabled || identity.Provenance is "fallback" or "native-user" ? null : Compose(identity.Name, working, process);
+    // title (neither is written), or when synchronization is off for the session. The one exception is the single fallback name
+    // that replaces the name a cleared conversation carried over (NativeNamePolicy.FallbackWriteAllowed).
+    public static string? NativeName(SessionIdentity identity, GitContext working, GitContext process)
+    {
+        if (!identity.NativeSyncEnabled || identity.Provenance == "native-user")
+        { return null; }
+        var name = Compose(identity.Name, working, process);
+        return identity.Provenance == "fallback" && !NativeNamePolicy.FallbackWriteAllowed(identity, name) ? null : name;
+    }
 
     // The context never takes more than SuffixLimit, so the name keeps room. The native branch field describes the process folder, so the name carries the working branch only when it differs.
     public static string Compose(string name, GitContext working, GitContext process)

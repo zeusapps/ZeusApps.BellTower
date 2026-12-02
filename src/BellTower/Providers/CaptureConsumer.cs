@@ -66,7 +66,11 @@ public sealed class CaptureConsumer(DataPaths paths)
                 new IdentityStore(paths).Update(observation.Key, observation.Directory, value =>
                 {
                     var bound = transcript is not null && HistoryState.Bind(value, transcript);
-                    return CheckoutEvidence.Observe(value, observation.Directory, observation.IsMainThread) | bound;
+                    var marked = observation.Kind == EventKind.Register && observation.RegistrationSource == "clear" && NativeNamePolicy.MarkClearedStart(value);
+                    // Codex reads its native name at runtime, so the first prompt ends the start window. Claude decides by transcript
+                    // position (IdentityHistoryReader), not by when a prompt arrives, so it is not closed here.
+                    var closed = observation.Kind == EventKind.Prompt && observation.Provider == "codex" && NativeNamePolicy.CloseStart(value);
+                    return CheckoutEvidence.Observe(value, observation.Directory, observation.IsMainThread) | bound | marked | closed;
                 });
                 new OpenSpecSelectionObserver(paths).Observe(envelope);
                 SessionReducer.Apply(state, observation);

@@ -24,7 +24,8 @@ public sealed class HookOutputTests
     [InlineData("UserPromptSubmit", null, 0, true)]
     [InlineData("SessionStart", "startup", 0, true)]
     [InlineData("SessionStart", "resume", 0, true)]
-    [InlineData("SessionStart", "clear", 0, false)]
+    [InlineData("SessionStart", "clear", 0, true)]
+    [InlineData("SessionStart", "compact", 0, false)]
     [InlineData("Stop", null, 0, false)]
     [InlineData("UserPromptSubmit", null, 31, false)]
     public void OnlyAFreshSnapshotAtSessionStartResumeOrPromptYieldsAClaudeTitle(string hook, string? source, int ageSeconds, bool emitted)
@@ -57,6 +58,42 @@ public sealed class HookOutputTests
         if (case_ == "codex")
         { Publish(workspace, "codex:one", "Change A", Now); }
         Assert.Equal("{}", HookOutput.For(workspace.Paths.Root, provider, Input("UserPromptSubmit"), Now));
+    }
+
+    [Fact]
+    public void AClearedStartReturnsASnapshotThatAppearsDuringTheWait()
+    {
+        using var workspace = new TestWorkspace();
+        var pauses = 0;
+        var output = HookOutput.For(workspace.Paths.Root, "claude", Input("SessionStart", "clear"), Now, _ =>
+        {
+            if (++pauses == 3)
+            { Publish(workspace, "claude:one", "Change B", Now.AddMilliseconds(300)); }
+        });
+        Assert.Equal(3, pauses);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("Change B", document.RootElement.GetProperty("hookSpecificOutput").GetProperty("sessionTitle").GetString());
+    }
+
+    [Fact]
+    public void AClearedStartWithoutASnapshotWaitsOnlyTheBoundThenReturnsNeutral()
+    {
+        using var workspace = new TestWorkspace();
+        var waited = TimeSpan.Zero;
+        var output = HookOutput.For(workspace.Paths.Root, "claude", Input("SessionStart", "clear"), Now, pause => waited += pause);
+        Assert.Equal("{}", output);
+        Assert.Equal(HookOutput.ClearWait, waited);
+    }
+
+    [Theory]
+    [InlineData("SessionStart", "startup")]
+    [InlineData("SessionStart", "resume")]
+    [InlineData("UserPromptSubmit", null)]
+    public void OtherStartsAndPromptsNeverWait(string hook, string? source)
+    {
+        using var workspace = new TestWorkspace();
+        var output = HookOutput.For(workspace.Paths.Root, "claude", Input(hook, source), Now, _ => Assert.Fail("must not wait"));
+        Assert.Equal("{}", output);
     }
 
     [Theory]

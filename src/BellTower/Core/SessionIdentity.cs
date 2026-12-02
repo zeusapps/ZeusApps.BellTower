@@ -47,6 +47,9 @@ public sealed record SessionIdentity : System.Text.Json.Serialization.IJsonOnDes
     public long NativeTitleOffset { get; set; } = -1;
     // Native title the user released with "use Bell Tower name"; the same title is not applied again.
     public string? NativeTitleReleased { get; set; }
+    // Set when the conversation was started with the "clear" session-start source: open until the carried-over native name is
+    // inherited or the first user prompt (Codex) or user message (Claude) closes it; the mark itself stays. Additive and optional.
+    public string? ClearedStart { get; set; }
     public string? ColorPin { get; set; }
     public string? WorkSource { get; set; }
     public bool WorkWeak { get; set; }

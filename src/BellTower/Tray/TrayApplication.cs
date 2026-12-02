@@ -56,6 +56,7 @@ public sealed class TrayApplication : ApplicationContext
     private AppState state = new();
     private AppConfig config = new();
     private DateTimeOffset nextOverview;
+    private HashSet<string> liveKeys = [];
     private bool refreshing;
     private readonly RefreshHealth refreshHealth;
     private bool disposed;
@@ -228,6 +229,11 @@ public sealed class TrayApplication : ApplicationContext
                 idleSnapshot = userIdle.GetSnapshot();
             }
             var live = state.Sessions.Values.Where(s => !s.Ended).ToArray();
+            // A newly seen session is presented now, not up to one overview interval later: a cleared Claude start waits about a second
+            // for its name in the hook, so its first snapshot must not queue behind the 2 s cadence.
+            if (live.Any(s => !liveKeys.Contains(s.Key)))
+            { nextOverview = now; }
+            liveKeys = live.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
             permissions.Update(live);
             permissions.Apply(live, now);
             declines.Update(live);
