@@ -121,5 +121,5 @@ All entries below were triaged 2026-12-01 by the orchestrator under the severity
 - Findings: 8 blocking verified (QA-001..QA-004, QA-046, ANALYSIS-002, ANALYSIS-046, ANALYSIS-001 as duplicate); QA-048 dismissed; 0 open blocking; suggestions deferred (incl. QA-047, ANALYSIS-047..049, `+N` list-row wrapping).
 - Nonblocking follow-ups: QA-005 (reminder count lag/muted), QA-006, ANALYSIS-003..009 incl. ANALYSIS-005 (card lacks the VS Code "Developer: Reload Window" hint; product decision offered to the user).
 - Evidence gaps / provider restrictions: no provider restriction claimed. Not separately verified: multi-display edge growth and remote desktop motion. Follow-up: `scripts/package.ps1 -Dev` resolves its default output folder against the process working directory, so it fails when run from a worktree with a different process directory (workaround: pass `-OutputDirectory` explicitly).
-- Commit: pending (recorded below after commit).
+- Commit: e6bcc89 (implementation and change artifacts) on branch `rework-notification-strip`.
 - OpenSpec task reconciliation: 20/20; 1.1-6.1 verified by automated checks and reviews, 7.1-7.3 by user-reported live check.
