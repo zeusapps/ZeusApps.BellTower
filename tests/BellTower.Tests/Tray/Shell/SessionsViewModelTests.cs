@@ -51,6 +51,24 @@ public sealed class SessionsViewModelTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
+    public void ARefreshUpdatesCardAndDetailProgressWhileTheDetailKeepsUnsavedEdits(string provider)
+    {
+        var page = new SessionsViewModel(new RecordingActions());
+        var key = provider + ":one";
+        page.Apply([Card(provider, "one", Kind.Working) with { Progress = new(ProgressState.InProgress, 13, 20, "4. Tray") }], Now);
+        page.OpenDetail(key);
+        page.Detail!.DraftName = "Renamed";
+        Assert.Equal("13 of 20 tasks", page.Groups[1].Cards.Single().Progress.Text);
+        Assert.Equal("4. Tray", page.Detail.Progress.Section);
+        page.Apply([Card(provider, "one", Kind.Working) with { Progress = new(ProgressState.AllChecked, 20, 20) }], Now.AddSeconds(2));
+        Assert.Equal("All tasks checked", page.Groups[1].Cards.Single().Progress.Text);
+        Assert.Equal("All tasks checked", page.Detail.Progress.Text);
+        Assert.Equal("Renamed", page.Detail.DraftName);
+    }
+
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
     public void GoToSessionAndDetailsActOnTheKeyedCard(string provider)
     {
         var actions = new RecordingActions();

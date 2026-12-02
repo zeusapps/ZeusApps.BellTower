@@ -13,6 +13,7 @@ public sealed class SessionCardViewModel : ObservableObject
     private string folder = "";
     private string navigation = "";
     private bool unverified;
+    private ProgressDisplay progress = ProgressDisplay.None;
     private SessionGroup group;
 
     public SessionCardViewModel(SessionCard source, DateTimeOffset now, Action<string> go, Action<string> details)
@@ -81,6 +82,12 @@ public sealed class SessionCardViewModel : ObservableObject
         }
     }
 
+    public ProgressDisplay Progress
+    {
+        get => progress;
+        private set => Set(ref progress, value);
+    }
+
     public bool HasGit => git.Length > 0;
 
     public string Folder
@@ -110,5 +117,6 @@ public sealed class SessionCardViewModel : ObservableObject
         Git = SessionPresentation.GitLine(source.Git);
         Folder = identity.Checkout(source.State.Directory);
         Navigation = SessionPresentation.CardNavigation(source.Navigation);
+        Progress = ProgressDisplay.From(source.Progress);
     }
 }

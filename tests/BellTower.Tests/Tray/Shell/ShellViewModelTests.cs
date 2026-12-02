@@ -22,6 +22,7 @@ public sealed class ShellViewModelTests
         Assert.Equal(AppPage.Updates, shell.Current.Page);
         Assert.Equal(1, raised);
         Assert.Equal(["Sessions", "Sound", "Reminders", "Strip", "Terminals", "Updates", "About"], shell.Pages.Select(page => page.Title));
+        Assert.Equal(["", "", "", "", "", "", ""], shell.Pages.Select(page => page.Glyph));
     }
 
     [Fact]

@@ -26,6 +26,7 @@ public sealed class ChipViewModel : ObservableObject
     private string navigationText = "";
     private string branch = "";
     private string worktree = "";
+    private ProgressDisplay progress = ProgressDisplay.None;
     private Brush headerBrush = Brushes.Transparent;
     private Brush onHeaderBrush = Brushes.Black;
     private int pulseToken;
@@ -63,6 +64,9 @@ public sealed class ChipViewModel : ObservableObject
 
     public string Branch { get => branch; private set => Set(ref branch, value); }
     public string Worktree { get => worktree; private set => Set(ref worktree, value); }
+
+    /// <summary>The associated change's progress. A progress-only change touches nothing else: no pulse, episode or order effect.</summary>
+    public ProgressDisplay Progress { get => progress; private set => Set(ref progress, value); }
 
     /// <summary>The reason as the card headline: the same words with a capital first letter.</summary>
     public string Headline => reasonText.Length == 0 ? "" : char.ToUpperInvariant(reasonText[0]) + reasonText[1..];
@@ -113,6 +117,7 @@ public sealed class ChipViewModel : ObservableObject
         NavigationText = view.NavigationText;
         Branch = view.Branch;
         Worktree = view.Worktree;
+        Progress = ProgressDisplay.From(view.Progress);
         var paletteChanged = !brushesBuilt || !view.Palette.Equals(palette) || view.Unverified != unverified;
         Palette = view.Palette;
         Unverified = view.Unverified;

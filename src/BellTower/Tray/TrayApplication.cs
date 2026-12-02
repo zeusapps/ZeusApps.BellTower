@@ -60,6 +60,8 @@ public sealed class TrayApplication : ApplicationContext
     private readonly RefreshHealth refreshHealth;
     private bool disposed;
     private readonly Dictionary<string, GitContext> contexts = [];
+    private readonly Dictionary<string, ChangeProgress> progress = [];
+    private readonly ChangeProgressReader progressReader = new();
     private readonly CancellationTokenSource updateCancellation = new();
     private readonly HttpClient updateHttp = ReleaseClient.CreateClient();
     private readonly UpdateDiscovery updates;
@@ -232,7 +234,7 @@ public sealed class TrayApplication : ApplicationContext
             ClaudeConfirmationSignal.Apply(live);
             // Reminders are issued before the strip updates, so a reminder pulses its chip on the tick that issues it.
             var issued = store.AdvanceReminders(live, now, idleSnapshot.IdleFor, config.Reminders, reminderRunId);
-            var chips = views.Chips(live, now, contexts, state.ReminderReceipts);
+            var chips = views.Chips(live, now, contexts, state.ReminderReceipts, progress);
             if (windowsCreated || chips.Count > 0)
             {
                 UpdateStrip(chips, issued.Select(reminder => (reminder.Key, reminder.Episode)).ToArray());
@@ -330,7 +332,7 @@ public sealed class TrayApplication : ApplicationContext
         refreshing = true;
         try
         {
-            var details = new List<(string Key, GitContext Git)>();
+            var details = new List<(string Key, GitContext Git, ChangeProgress Progress)>();
             foreach (var session in live)
             {
                 await Task.Run(() => history.Refresh(session), updateCancellation.Token);
@@ -345,7 +347,8 @@ public sealed class TrayApplication : ApplicationContext
                     identity = identities.Get(session.Key, session.Directory);
                 }
                 new IdentityPresentationStore(paths).Save(identity, git, nativeName: nativeName);
-                details.Add((session.Key, git));
+                // After the resolver has refreshed the working checkout, so the change is looked up where the work happens.
+                details.Add((session.Key, git, await Task.Run(() => progressReader.Read(identity, session.Directory), updateCancellation.Token)));
             }
             if (disposed)
             {
@@ -355,9 +358,10 @@ public sealed class TrayApplication : ApplicationContext
             foreach (var entry in details)
             {
                 contexts[entry.Key] = entry.Git;
+                progress[entry.Key] = entry.Progress;
             }
 
-            shell.Sessions.Apply(views.Cards(live, contexts), DateTimeOffset.UtcNow);
+            shell.Sessions.Apply(views.Cards(live, contexts, progress), DateTimeOffset.UtcNow);
         }
         catch (OperationCanceledException) when (updateCancellation.IsCancellationRequested) { }
         catch (Exception e) when (e is IOException or InvalidOperationException)

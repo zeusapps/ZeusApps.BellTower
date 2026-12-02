@@ -4,6 +4,10 @@
              xmlns:local="clr-namespace:BellTower.Tray.Shell"
              KeyDown="View_KeyDown">
   <UserControl.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="ProgressRow.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <BooleanToVisibilityConverter x:Key="Visible" />
     <Style x:Key="SectionTitle" TargetType="TextBlock">
       <Setter Property="FontSize" Value="16" />
@@ -19,6 +23,7 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Margin" Value="0,4,0,0" />
     </Style>
+    </ResourceDictionary>
   </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left">
@@ -44,6 +49,7 @@
       <TextBlock Text="Change" Style="{StaticResource Caption}" />
       <TextBox Text="{Binding DraftChange, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Change" />
       <TextBlock Text="Pins the change this session works on. Leave empty to detect it." Style="{StaticResource Caption}" />
+      <ContentPresenter ContentTemplate="{StaticResource ChangeProgressRow}" Content="{Binding}" />
 
       <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" />
       <StackPanel Orientation="Horizontal">

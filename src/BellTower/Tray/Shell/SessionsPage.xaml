@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:BellTower.Tray.Shell">
   <UserControl.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="ProgressRow.xaml" />
+    </ResourceDictionary.MergedDictionaries>
     <BooleanToVisibilityConverter x:Key="Visible" />
     <DataTemplate DataType="{x:Type local:SessionCardViewModel}">
       <Border Focusable="True" Margin="0,0,0,8" BorderThickness="1" CornerRadius="6" SnapsToDevicePixels="True"
@@ -23,6 +27,7 @@
             <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" Margin="0,4,0,0" />
             <TextBlock Text="{Binding Git}" TextWrapping="Wrap" Margin="0,4,0,0"
                        Visibility="{Binding HasGit, Converter={StaticResource Visible}}" />
+            <ContentPresenter ContentTemplate="{StaticResource ChangeProgressRow}" Content="{Binding}" />
             <TextBlock Text="{Binding Folder, StringFormat=Folder: {0}}" TextWrapping="Wrap" Margin="0,4,0,0" />
             <TextBlock Text="{Binding Navigation}" TextWrapping="Wrap" Margin="0,4,0,0"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -34,6 +39,7 @@
         </Grid>
       </Border>
     </DataTemplate>
+    </ResourceDictionary>
   </UserControl.Resources>
   <Grid>
     <Grid.RowDefinitions>

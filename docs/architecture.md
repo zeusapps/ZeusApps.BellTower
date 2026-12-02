@@ -9,7 +9,7 @@ Bell Tower uses a .NET 10 Windows application, a small stable launcher, a shared
 | Providers | Sanitize Claude/Codex hook JSON; render the ANSI Claude status line |
 | Sessions | Agent launching and lifecycle; session listing, naming and focus actions |
 | Hosts | Capture attachments; route through ITerminalNavigator; separate VS Code request protocol and Windows Terminal activation; scoped title helper |
-| Tray | WPF strip, detail card and notice (one nonactivating window base, `StripViewModel` and the pure `StripFit` and `StripAnchor`), application window (Sessions page and settings pages), position and corner anchoring, serialized chime/SAPI voice, silent audio sink |
+| Tray | WPF strip, detail card and notice (one nonactivating window base, `StripViewModel` and the pure `StripFit` and `StripAnchor`), application window (a NavigationView-style page list with icons on the backdrop and page content on a raised layer; Sessions page with session cards and detail view, and settings pages), change progress (`TaskProgress.Parse` in Core, `ChangeProgressReader` in Sessions: write-time/size cache, working checkout then planning root then launch directory, shown by chip card, `+N` list, session card and detail view through one wording in `SessionPresentation`), position and corner anchoring, serialized chime/SAPI voice, silent audio sink |
 | Setup | Plan/review/apply hooks, badge, PowerShell module/imports, terminal profiles and VS Code bridge; preserve unrelated settings; legacy metadata import |
 | Cli | System.CommandLine command classes, typed options/validation, generated help, neutral hook errors, literal agent argument forwarding |
 | Diagnostics | Report setup observations and capability limits without modifying configuration |
