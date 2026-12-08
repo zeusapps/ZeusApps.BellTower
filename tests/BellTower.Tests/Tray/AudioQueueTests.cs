@@ -178,12 +178,16 @@ public sealed class AudioQueueTests
             DuringTone = () => idle.Snapshot = new(TimeSpan.Zero, DateTimeOffset.UtcNow, "recent input")
         };
         sink.Release.Set();
-        bool Valid(AudioItem item) => item.Kind != AudioNotificationKind.Reminder ||
-            idle.GetSnapshot().IsFresh(DateTimeOffset.UtcNow, TimeSpan.FromMilliseconds(500)) && idle.Snapshot.IdleFor >= TimeSpan.FromMinutes(5);
+        // The worker drains the queue after the first wake-up; its validity check holds it until all three items are queued.
+        using var allQueued = new ManualResetEventSlim();
+        // No freshness window: a real-time limit here would drop the reminder after a long stall and split the aggregate.
+        bool Valid(AudioItem item) => allQueued.Wait(StandIns.Deadline) && (item.Kind != AudioNotificationKind.Reminder ||
+            idle.GetSnapshot().IdleFor >= TimeSpan.FromMinutes(5));
         using var queue = new AudioQueue(sink, Valid, () => new() { MicrophoneAwareVoice = false });
         queue.Enqueue(new("reminder", "r", "Still waiting", Reason: AttentionReason.Question, Kind: AudioNotificationKind.Reminder));
         queue.Enqueue(new("alert-one", "a", "ordinary one", Reason: AttentionReason.Permission));
         queue.Enqueue(new("alert-two", "b", "ordinary two", Reason: AttentionReason.Error));
+        allQueued.Set();
 
         Assert.True(sink.Started.Wait(StandIns.Deadline));
         Assert.True(sink.SpeechCancelled.Single());

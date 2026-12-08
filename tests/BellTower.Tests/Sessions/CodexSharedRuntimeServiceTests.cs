@@ -56,9 +56,11 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
     private CodexRuntimeOpener Opener(string home, CodexBackendCheck? check = null) =>
         new(workspace.Paths, new CodexSharedAccess(null, Responsive, check ?? CodexBackendCheck.Accepting()), () => home);
 
-    // A short budget, far under the services' 3 s caller tokens, so the stalled open always ends on its own budget and is recorded
-    // as a failure however busy the machine is; a frozen clock keeps the failure's backoff window open between two calls.
-    private static readonly CodexTransportBudget Stalled = new(TimeSpan.FromSeconds(0.3), TimeSpan.FromSeconds(0.3), TimeSpan.FromSeconds(0.3));
+    // The silent stand-in accepts the connection and completes the upgrade, then stalls on initialize. The handshake budget is
+    // short, so the stalled open ends on the transport's own timeout and is recorded as a failure; the connect part is generous
+    // because a slow connect is not the subject. The tests pass StandIns.Deadline as the services' caller budget, so the 3 s
+    // production limit cannot end the open first. A frozen clock keeps the failure's backoff window open between two calls.
+    private static readonly CodexTransportBudget Stalled = new(StandIns.Deadline, TimeSpan.FromSeconds(0.3), TimeSpan.FromSeconds(0.3));
 
     private static CodexSharedAccess StalledAccess() =>
         new(new NativeNameSchedule(TimeSpan.Zero, () => DateTimeOffset.UnixEpoch), Stalled, CodexBackendCheck.Accepting());
@@ -134,7 +136,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         server.Threads["b"] = Thread("b", "Existing title of another conversation");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
         Assert.False(server.Names.ContainsKey("b"));
         Assert.Equal("synchronized", Identity(session).NativeSyncStatus);
@@ -149,7 +151,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = Backend(home);
         server.Threads["a"] = Thread("a", "My own title");
         var session = SharedSession("a", "Alpha");
-        var service = new CodexNameService(workspace.Paths, opener: Opener(home));
+        var service = new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline);
         service.Sync(session, (new GitContext(), new GitContext()));
         service.Sync(session, (new GitContext(), new GitContext()));
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
@@ -166,16 +168,16 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         var session = SharedSession("a", "Alpha");
         NativeNameControl.SetEnabled(workspace.Paths, session, false);
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(0, server.Accepted);
         Assert.Equal("disabled", Identity(session).NativeSyncStatus);
 
         // A restarted tray (new service, new opener) still honors the saved control.
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal(0, server.Accepted);
 
         NativeNameControl.SetEnabled(workspace.Paths, session, true);
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
     }
 
@@ -189,7 +191,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var first = SharedSession("a", "Alpha");
         var second = SharedSession("b", "Beta");
         var opener = Opener(home);
-        var service = new CodexNameService(workspace.Paths, opener: opener);
+        var service = new CodexNameService(workspace.Paths, opener: opener, callerBudget: StandIns.Deadline);
         await Task.WhenAll(Task.Run(() => service.Sync(first, (new GitContext(), new GitContext()))), Task.Run(() => service.Sync(second, (new GitContext(), new GitContext()))));
         Assert.Contains("Alpha", server.Names["a"], StringComparison.Ordinal);
         Assert.Contains("Beta", server.Names["b"], StringComparison.Ordinal);
@@ -215,7 +217,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         owned.Threads["o"] = Thread("o");
         var sharedSession = SharedSession("s", "Shared one");
         var ownedSession = OwnedSession("o", "Owned one", owned.Port);
-        var service = new CodexNameService(workspace.Paths, opener: Opener(home));
+        var service = new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline);
         await Task.WhenAll(Task.Run(() => service.Sync(sharedSession, (new GitContext(), new GitContext()))), Task.Run(() => service.Sync(ownedSession, (new GitContext(), new GitContext()))));
         Assert.Contains("Shared one", shared.Names["s"], StringComparison.Ordinal);
         Assert.Contains("Owned one", owned.Names["o"], StringComparison.Ordinal);
@@ -236,7 +238,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a");
         var check = new CodexBackendCheck(null, _ => ProcessLiveness.Live, _ => true, _ => "codex app-server --listen unix://", _ => true);
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home, check)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home, check), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend runs elevated", Identity(session).NativeSyncStatus);
         Assert.Empty(server.RecordedMethods());
     }
@@ -248,7 +250,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = Backend(home);
         server.Threads["a"] = Thread("a", extra: ",\"forkedFromId\":\"parent\"");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: fork or delegated thread mapping unverified", Identity(session).NativeSyncStatus);
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
     }
@@ -260,7 +262,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = Backend(home);
         server.Threads["a"] = Thread("other");
         var session = SharedSession("a", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: runtime thread does not match the conversation", Identity(session).NativeSyncStatus);
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
     }
@@ -271,7 +273,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var home = Home();
         var session = SharedSession("a", "Alpha");
         var opener = Opener(home);
-        var service = new CodexNameService(workspace.Paths, opener: opener);
+        var service = new CodexNameService(workspace.Paths, opener: opener, callerBudget: StandIns.Deadline);
         service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend is not running", Identity(session).NativeSyncStatus);
         // The second attempt is inside the shared backoff: no new attempt, and the status is not replaced by a vaguer one.
@@ -318,7 +320,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["b"] = Thread("b", extra: ",\"status\":{\"type\":\"idle\"}");
         var first = Waiting("a", SharedSession("a", "A").AttachmentId);
         var second = Waiting("b", SharedSession("b", "B").AttachmentId);
-        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home));
+        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline);
         await pump.RefreshAsync([first, second]);
         pump.Apply([first, second], DateTimeOffset.UtcNow);
         Assert.True(first.NativePermissionPending);
@@ -337,7 +339,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["a"] = Thread("a", extra: ",\"status\":{\"type\":\"active\",\"activeFlags\":[\"waitingOnApproval\"]}");
         var session = Waiting("a", SharedSession("a", "A").AttachmentId);
         var elevated = new CodexBackendCheck(null, _ => ProcessLiveness.Live, _ => true, _ => "codex app-server --listen unix://", _ => true);
-        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home, elevated));
+        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home, elevated), callerBudget: StandIns.Deadline);
         await pump.RefreshAsync([session]);
         pump.Apply([session], DateTimeOffset.UtcNow);
         Assert.Null(session.NativePermissionPending);
@@ -354,20 +356,20 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = new CodexStandInServer(CodexSharedEndpoint.SocketPath(home), home, CodexStandInServer.Behavior.RejectAfterInitialize);
         servers.Add(server);
         var session = SharedSession("elsewhere", "Alpha");
-        new CodexNameService(workspace.Paths, opener: Opener(home)).Sync(session, (new GitContext(), new GitContext()));
+        new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline).Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend rejected the request", Identity(session).NativeSyncStatus);
         Assert.Contains("thread/read", server.RecordedMethods());
         Assert.DoesNotContain("thread/name/set", server.RecordedMethods());
         NeverResumesOrStartsTurns(server);
     }
 
-    // Checks the configured Shared budget values against the 3 s caller literal; it does not observe the runtime order of the two timers.
-    // The stalled-backend tests below use the short Stalled budget so they do not race the caller tokens under load.
+    // Checks the configured Shared budget values against the services' default 3 s caller budget; it does not observe the runtime
+    // order of the two timers. Production keeps the default; tests pass StandIns.Deadline as the caller budget wherever a stand-in
+    // must answer or stall for a measured time, so the 3 s limit cannot turn a loaded machine into a different failure.
     [Fact]
     public void TheConfiguredSharedBudgetIsBelowTheCallersThreeSecondLiteral()
     {
-        // The callers' 3 s tokens are private literals: CodexNameService.cs (new CancellationTokenSource(TimeSpan.FromSeconds(3)) in Sync)
-        // and CodexPermissionPump.cs (same call in the refresh).
+        // The services' default caller budget (callerBudget in CodexNameService.cs and CodexPermissionPump.cs) is 3 s.
         var callerTimeout = TimeSpan.FromSeconds(3);
         var shared = CodexTransportBudget.Shared;
         Assert.True(shared.Connect + shared.Handshake < callerTimeout);
@@ -387,7 +389,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var server = SilentBackend(home);
         var access = StalledAccess();
         var session = SharedSession("a", "Alpha");
-        var service = new CodexNameService(workspace.Paths, opener: new(workspace.Paths, access, () => home));
+        var service = new CodexNameService(workspace.Paths, opener: new(workspace.Paths, access, () => home), callerBudget: StandIns.Deadline);
         service.Sync(session, (new GitContext(), new GitContext()));
         Assert.Equal("unavailable: shared backend did not answer in time", Identity(session).NativeSyncStatus);
         Assert.Equal(1, access.Failures(home));
@@ -406,7 +408,7 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         var access = StalledAccess();
         var first = Waiting("a", SharedSession("a", "A").AttachmentId);
         var second = Waiting("b", SharedSession("b", "B").AttachmentId);
-        using var pump = new CodexPermissionPump(workspace.Paths, opener: new(workspace.Paths, access, () => home));
+        using var pump = new CodexPermissionPump(workspace.Paths, opener: new(workspace.Paths, access, () => home), callerBudget: StandIns.Deadline);
         await pump.RefreshAsync([first]);
         Assert.Equal(1, access.Failures(home));
         // The stand-in counts an accept on its own thread, which can lag the client's timeout under load.
@@ -441,13 +443,13 @@ public sealed class CodexSharedRuntimeServiceTests : IDisposable
         server.Threads["fork"] = Thread("fork", extra: content + ",\"forkedFromId\":\"parent\"");
         server.Threads["mismatch"] = Thread("other", extra: content);
         var sessions = new[] { Make("ok", "Alpha"), Make("paused", "Beta"), Make("fork", "Gamma"), Make("mismatch", "Delta") };
-        var service = new CodexNameService(workspace.Paths, opener: Opener(home));
+        var service = new CodexNameService(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline);
         foreach (var session in sessions)
         {
             service.Sync(session, (new GitContext(), new GitContext()));
         }
         var waiting = new[] { Waiting("ok", sessions[0].AttachmentId), Waiting("fork", sessions[2].AttachmentId), Waiting("mismatch", sessions[3].AttachmentId) };
-        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home));
+        using var pump = new CodexPermissionPump(workspace.Paths, opener: Opener(home), callerBudget: StandIns.Deadline);
         await pump.RefreshAsync(waiting);
         pump.Apply(waiting, DateTimeOffset.UtcNow);
 

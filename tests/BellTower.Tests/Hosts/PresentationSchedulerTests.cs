@@ -225,7 +225,8 @@ public sealed class PresentationSchedulerTests
         using var workspace = new TestWorkspace();
         var pidFile = Path.Combine(workspace.Root, "owned-pid.txt");
         var script = Path.Combine(workspace.Root, "sleep.ps1");
-        File.WriteAllText(script, "[IO.File]::WriteAllText('" + pidFile.Replace("'", "''") + "', [string]$PID)\nStart-Sleep -Seconds 30");
+        // Write under a temporary name and rename, so the test never reads a half-written PID file.
+        File.WriteAllText(script, "$f = '" + pidFile.Replace("'", "''") + "'\n[IO.File]::WriteAllText($f + '.tmp', [string]$PID)\n[IO.File]::Move($f + '.tmp', $f)\nStart-Sleep -Seconds 30");
         var start = new ProcessStartInfo("powershell.exe") { WorkingDirectory = workspace.Root };
         foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script })
         {

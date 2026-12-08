@@ -45,7 +45,8 @@ public sealed class ConsoleTitleProcessTests
             if ($count -eq 0 -or @($members | Where-Object { $_ -ne 0 -and $_ -ne $PID }).Count -ne 0) { throw 'The test console is not private.' }
             [void][PrivateConsole]::ShowWindow([PrivateConsole]::GetConsoleWindow(), 0)
             [void][PrivateConsole]::SetConsoleTitle('private-original')
-            [IO.File]::WriteAllText({{PowerShellModule.Literal(ready)}}, ('{"pid":' + $PID + '}'))
+            [IO.File]::WriteAllText({{PowerShellModule.Literal(ready + ".tmp")}}, ('{"pid":' + $PID + '}'))
+            [IO.File]::Move({{PowerShellModule.Literal(ready + ".tmp")}}, {{PowerShellModule.Literal(ready)}})
             $deadline = [DateTime]::UtcNow.AddSeconds(20)
             while (!(Test-Path -LiteralPath {{PowerShellModule.Literal(finish)}}) -and [DateTime]::UtcNow -lt $deadline) {
                 if (Test-Path -LiteralPath {{PowerShellModule.Literal(restore)}}) { [void][PrivateConsole]::SetConsoleTitle('private-restored') }
