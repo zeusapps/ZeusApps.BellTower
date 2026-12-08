@@ -11,9 +11,10 @@ namespace BellTower.Sessions;
 /// (tests); it receives the selected access and returns an already connected client.
 /// </summary>
 public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, CancellationToken, Task<ICodexNameClient>>? connect = null,
-    NativeNameSchedule? schedule = null, CodexRuntimeOpener? opener = null)
+    NativeNameSchedule? schedule = null, CodexRuntimeOpener? opener = null, TimeSpan? callerBudget = null)
 {
     private readonly CodexRuntimeOpener opener = opener ?? new(paths);
+    private readonly TimeSpan callerBudget = callerBudget ?? TimeSpan.FromSeconds(3);
 
     public static readonly TimeSpan VerifyEvery = TimeSpan.FromSeconds(10);
 
@@ -62,7 +63,7 @@ public sealed class CodexNameService(DataPaths paths, Func<CodexAccess, Cancella
                 schedule?.Failed(session.Key, scheduledName);
                 return;
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var timeout = new CancellationTokenSource(callerBudget);
             using var client = OpenAsync(access, timeout.Token).GetAwaiter().GetResult();
             var current = client.ReadNameAsync(session.SessionId, timeout.Token).GetAwaiter().GetResult();
             if (starting)

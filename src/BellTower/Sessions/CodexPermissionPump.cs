@@ -8,9 +8,10 @@ using BellTower.Providers;
 namespace BellTower.Sessions;
 
 public sealed class CodexPermissionPump(DataPaths paths, Func<CodexAccess, CancellationToken, Task<ICodexAttentionClient>>? connect = null,
-    CodexRuntimeOpener? opener = null) : IDisposable
+    CodexRuntimeOpener? opener = null, TimeSpan? callerBudget = null) : IDisposable
 {
     private readonly CodexRuntimeOpener opener = opener ?? new(paths);
+    private readonly TimeSpan callerBudget = callerBudget ?? TimeSpan.FromSeconds(3);
     private sealed record Verification(string Attachment, string? Episode, string Scope, long Revision, bool Pending, DateTimeOffset Since, DateTimeOffset Observed, bool? UserInput = null);
     private sealed record ScopeKey(string Attachment, string? Episode, string Scope, long Revision);
     private sealed record Check(SessionState Session, ScopeKey Scope, WaitState[] PermissionWaits, string[] PermissionScopeIds, string ObservationId,
@@ -118,7 +119,7 @@ public sealed class CodexPermissionPump(DataPaths paths, Func<CodexAccess, Cance
                 }
                 return;
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var timeout = new CancellationTokenSource(callerBudget);
             using var client = connect is null
                 ? await opener.ConnectAsync(access, timeout.Token).ConfigureAwait(false) : await connect(access, timeout.Token).ConfigureAwait(false);
             var waiting = await client.ReadPermissionPendingAsync(check.SessionId, timeout.Token).ConfigureAwait(false);
