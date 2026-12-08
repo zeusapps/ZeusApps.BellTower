@@ -12,4 +12,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Remove the "Intermittent CI test failures (0.2.1 release)" entry and the load-sensitive candidate bullet from `docs/follow-ups.md`, keeping any item left unresolved. Verify with a full Release `dotnet test`, `scripts/format.ps1 -Verify`, and a green Validate run on the pushed branch.
+- [x] 3.1 Remove the "Intermittent CI test failures (0.2.1 release)" entry and the load-sensitive candidate bullet from `docs/follow-ups.md`, keeping any item left unresolved. Verify with a full Release `dotnet test`, `scripts/format.ps1 -Verify`, and a green Validate run on the pushed branch.

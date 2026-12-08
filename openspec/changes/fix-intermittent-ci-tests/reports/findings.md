@@ -59,8 +59,8 @@ Orchestrator-owned ledger.
 ## Completion assessment
 
 - Current QA / analysis reports: [qa-002](qa-002.md) and [analysis-002](analysis-002.md), both on diff=8415d6a65573; unaffected coverage carries over from [qa-001](qa-001.md) and [analysis-001](analysis-001.md), because fix cycle 1 changed two test files only.
-- Required acceptance: tasks 1.1, 1.2, 1.3 and 2.1 satisfied. Task 3.1 needs the green Validate run.
+- Required acceptance: tasks 1.1, 1.2, 1.3 and 2.1 satisfied. Task 3.1 satisfied: full Release suite and format check in a clean worktree (qa-002), and the green Validate run below.
 - Findings: none blocking open. ANALYSIS-001, ANALYSIS-002, QA-001, QA-002 and QA-020 verified.
 - Nonblocking follow-ups: ANALYSIS-003, ANALYSIS-004 and ANALYSIS-005 deferred, with rationale in the summary.
 - Evidence gaps: the exact Codex CI failure was not reproduced without an injected delay; a sibling test failed through the same path under saturating load.
-- Commit: on branch `fix-intermittent-ci-tests`; SHA and Validate run to be recorded after the push.
+- Commit: 754a1e1 on branch `fix-intermittent-ci-tests`. Validate run 48163362908 passed on attempt 1. The user authorized the push and the merge into `main` on 2026-12-08.
