@@ -12,6 +12,7 @@ public sealed class TerminalTitlePump : IDisposable
     private readonly ITerminalPresentationWriter writer;
     private readonly Func<DateTimeOffset> clock;
     private readonly Action<string> log;
+    private readonly TimeSpan reassertInterval;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource cancellation = new();
     private readonly Dictionary<string, Destination> destinations = [];
@@ -25,13 +26,15 @@ public sealed class TerminalTitlePump : IDisposable
         public DesiredTerminalPresentation? Desired { get; set; }
         public DesiredTerminalPresentation? Successful { get; set; }
         public int Failures { get; set; }
+        public DateTimeOffset SucceededAt { get; set; }
         public DateTimeOffset Next { get; set; }
         public DateTimeOffset LastLog { get; set; }
     }
 
     public TerminalTitlePump(DataPaths paths, CheckoutCache? checkout = null, ITerminalPresentationWriter? writer = null,
-        Func<DateTimeOffset>? clock = null, Action<string>? log = null)
+        Func<DateTimeOffset>? clock = null, Action<string>? log = null, TimeSpan? reassertInterval = null)
     {
+        this.reassertInterval = reassertInterval ?? TimeSpan.FromMinutes(2);
         this.paths = paths;
         resolver = new(paths);
         identities = new(paths);
@@ -88,6 +91,11 @@ public sealed class TerminalTitlePump : IDisposable
                     target.Failures = 0;
                     target.Next = default;
                 }
+                // The terminal cannot be read back, so an unchanged success is written again once per interval in case something reset it.
+                if (target.Successful == desired && clock() - target.SucceededAt >= reassertInterval)
+                {
+                    target.Successful = null;
+                }
                 if (target.Successful == desired || clock() < target.Next)
                 {
                     continue;
@@ -108,6 +116,7 @@ public sealed class TerminalTitlePump : IDisposable
                 if (success)
                 {
                     target.Successful = desired;
+                    target.SucceededAt = clock();
                     if (target.Failures > 0)
                     {
                         log("title-recovered");
@@ -177,6 +186,10 @@ public sealed class TerminalTitlePump : IDisposable
             foreach (var shared in destinations.Where(item => restored.Any(record => item.Value.Desired?.Shell == record.Shell)).Select(item => item.Key).ToArray())
             {
                 destinations.Remove(shared);
+            }
+            if (restored.Length > 0)
+            {
+                log("title-restored");
             }
             if (done)
             {
