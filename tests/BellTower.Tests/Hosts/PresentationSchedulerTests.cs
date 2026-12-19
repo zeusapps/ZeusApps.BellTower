@@ -40,11 +40,11 @@ public sealed class PresentationSchedulerTests
         }
     }
 
-    private static SessionState Register(TestWorkspace workspace, string provider)
+    private static SessionState Register(TestWorkspace workspace, string provider, ProcessIdentity? shell = null, bool managedBackground = false)
     {
         var current = ProcessProbe.Identify(Environment.ProcessId)!;
-        new AttachmentStore(workspace.Paths).Save(new(provider, provider, current, new("windows-terminal", current), workspace.Root,
-            DateTimeOffset.UtcNow, ManagedTitle: true));
+        new AttachmentStore(workspace.Paths).Save(new(provider, provider, current, new("windows-terminal", shell ?? current), workspace.Root,
+            DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: managedBackground));
         new StateStore(workspace.Paths).Record(TestWorkspace.ConfirmedPermission() with
         {
             Provider = provider,
@@ -130,6 +130,169 @@ public sealed class PresentationSchedulerTests
         Assert.Equal(1, reads);
         Assert.Equal(episode, new StateStore(workspace.Paths).Read().Sessions[session.Key].Episode);
         Assert.Equal(palette, new IdentityStore(workspace.Paths).Get(session.Key, workspace.Root).Palette);
+    }
+
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task UnchangedPresentationIsWrittenAgainOnceAfterTheReassertionIntervalWithoutGit(string provider)
+    {
+        using var workspace = new TestWorkspace();
+        var session = Register(workspace, provider);
+        var start = DateTimeOffset.UtcNow;
+        var now = start;
+        var reads = 0;
+        // The checkout cache keeps its own fresh clock, so only the rewrite path is observed.
+        var cache = new CheckoutCache(_ => { reads++; return new("feature"); }, () => start);
+        var writer = new RecordingWriter();
+        using var pump = new TerminalTitlePump(workspace.Paths, cache, writer, () => now);
+        await pump.RefreshAsync([session]);
+        now = start.AddSeconds(119);
+        await pump.RefreshAsync([session]);
+        Assert.Single(writer.Requests);
+        now = start.AddSeconds(120);
+        await pump.RefreshAsync([session]);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(2, writer.Requests.Count);
+        Assert.Equal(writer.Requests[0], writer.Requests[1]);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public async Task FailedRewriteFallsIntoBackoffAndASuccessRestartsTheInterval()
+    {
+        using var workspace = new TestWorkspace();
+        var session = Register(workspace, "claude");
+        var start = DateTimeOffset.UtcNow;
+        var now = start;
+        var writer = new RecordingWriter();
+        using var pump = new TerminalTitlePump(workspace.Paths, new CheckoutCache(_ => new()), writer, () => now);
+        await pump.RefreshAsync([session]);
+        writer.Success = false;
+        now = start.AddSeconds(120);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(2, writer.Requests.Count);
+        now = start.AddSeconds(121);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(2, writer.Requests.Count);
+        writer.Success = true;
+        now = start.AddSeconds(122);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(3, writer.Requests.Count);
+        now = start.AddSeconds(241);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(3, writer.Requests.Count);
+        now = start.AddSeconds(242);
+        await pump.RefreshAsync([session]);
+        Assert.Equal(4, writer.Requests.Count);
+    }
+
+    [Fact]
+    public async Task SimultaneousProvidersAreRewrittenEachWithTheirOwnPresentation()
+    {
+        using var workspace = new TestWorkspace();
+        var second = Process.Start(new ProcessStartInfo("ping", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        try
+        {
+            var shells = new Dictionary<string, ProcessIdentity>
+            {
+                ["claude"] = ProcessProbe.Identify(Environment.ProcessId)!,
+                ["codex"] = ProcessProbe.Identify(second.Id)!
+            };
+            var claude = Register(workspace, "claude", shells["claude"], managedBackground: true);
+            var codex = Register(workspace, "codex", shells["codex"], managedBackground: true);
+            var identities = new IdentityStore(workspace.Paths);
+            var backgrounds = new Dictionary<string, string>
+            {
+                ["claude"] = identities.Get(claude.Key, workspace.Root).Palette.Background,
+                ["codex"] = identities.Get(codex.Key, workspace.Root).Palette.Background
+            };
+            var start = DateTimeOffset.UtcNow;
+            var now = start;
+            var writer = new RecordingWriter();
+            using var pump = new TerminalTitlePump(workspace.Paths, new CheckoutCache(_ => new()), writer, () => now);
+            await pump.RefreshAsync([claude, codex]);
+            now = start.AddMinutes(2);
+            await pump.RefreshAsync([claude, codex]);
+            Assert.Equal(4, writer.Requests.Count);
+            foreach (var provider in new[] { "claude", "codex" })
+            {
+                var own = writer.Requests.Where(request => request.AttachmentId == provider).ToArray();
+                Assert.Equal(2, own.Length);
+                Assert.Equal(own[0], own[1]);
+                Assert.Equal(provider, own[1].Provider);
+                Assert.Equal(shells[provider], own[1].Shell);
+                Assert.Equal(backgrounds[provider], own[1].Background);
+            }
+            Assert.NotEqual(shells["claude"], shells["codex"]);
+        }
+        finally
+        {
+            second.Kill();
+            second.Dispose();
+        }
+    }
+
+    private sealed class RestoringWriter(DataPaths paths) : ITerminalPresentationWriter
+    {
+        public Task<bool> WriteAsync(DesiredTerminalPresentation desired, CancellationToken cancellation) => Task.FromResult(true);
+        public Task<bool> RestoreAsync(string attachmentId, CancellationToken cancellation)
+        {
+            var records = new TitleRestoreStore(paths);
+            foreach (var record in records.OwnedBy(attachmentId))
+            {
+                records.Remove(record.Shell);
+            }
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public async Task EndingAPresentedSessionLogsTheRestoreOnce()
+    {
+        using var workspace = new TestWorkspace();
+        var session = Register(workspace, "claude");
+        new TitleRestoreStore(workspace.Paths).Save(new("claude", ProcessProbe.Identify(Environment.ProcessId)!, "before", "written") { Colored = true });
+        var logs = new List<string>();
+        using var pump = new TerminalTitlePump(workspace.Paths, new CheckoutCache(_ => new()), new RestoringWriter(workspace.Paths), log: logs.Add);
+        await pump.RefreshAsync([session]);
+        Assert.DoesNotContain("title-restored", logs);
+        session.Ended = true;
+        await pump.RefreshAsync([session]);
+        await pump.RefreshAsync([session]);
+        Assert.Single(logs, "title-restored");
+    }
+
+    private sealed class PartlyRestoringWriter(DataPaths paths, ProcessIdentity failing) : ITerminalPresentationWriter
+    {
+        public Task<bool> WriteAsync(DesiredTerminalPresentation desired, CancellationToken cancellation) => Task.FromResult(true);
+        public Task<bool> RestoreAsync(string attachmentId, CancellationToken cancellation)
+        {
+            var records = new TitleRestoreStore(paths);
+            foreach (var record in records.OwnedBy(attachmentId).Where(record => record.Shell != failing))
+            {
+                records.Remove(record.Shell);
+            }
+            return Task.FromResult(false);
+        }
+    }
+
+    [Fact]
+    public async Task PartialRestoreStillLogsTheShellGivenBack()
+    {
+        using var workspace = new TestWorkspace();
+        var session = Register(workspace, "claude");
+        var failing = new ProcessIdentity(Environment.ProcessId + 1, 1);
+        var store = new TitleRestoreStore(workspace.Paths);
+        store.Save(new("claude", ProcessProbe.Identify(Environment.ProcessId)!, "before", "written") { Colored = true });
+        store.Save(new("claude", failing, "before", "written") { Colored = true });
+        var logs = new List<string>();
+        using var pump = new TerminalTitlePump(workspace.Paths, new CheckoutCache(_ => new()), new PartlyRestoringWriter(workspace.Paths, failing), log: logs.Add);
+        await pump.RefreshAsync([session]);
+        session.Ended = true;
+        await pump.RefreshAsync([session]);
+        Assert.Single(logs, "title-restored");
+        Assert.Single(logs, "title-restore-unavailable");
     }
 
     [Fact]
