@@ -85,3 +85,12 @@ Suggested additions for the next orchestrator (folded into task 3.2 below): in t
 - No blocking finding is open. ANALYSIS-020, ANALYSIS-022 and ANALYSIS-023 are deferred suggestions.
 - Tasks 1.1, 1.2, 1.3 and 2.1 are complete. Task 3.1 is complete: the change commit 8ae4f08 passed Validate run 50547861742 (full suite on CI). Locally there was one known real-console flake that existed before this change. Task 3.2 (installed check) remains open and unverified.
 - The hygiene search over the change root and the four implementation paths was run again after the last reports. There were no hits, apart from pattern lists in the QA reports.
+
+## Installed check, task 3.2 (in progress, 2026-12-19)
+
+- Build: dev 0.2.9003 from main 8530dbc, installed through `install-dev.ps1 -Action Switch` (`monitoring-restored`). Before it, dev 0.2.9002 was selected. Stable 0.2.0 is still installed for `Use`.
+- Windows Terminal, Claude Code (adopted direct session): 22:44:56 UTC, an outside process attached to the tab shell's console and wrote OSC 111. The user saw the background turn to the terminal default, then saw the palette come back within the interval. Passed.
+- Test note: writes from Claude Code's own tool processes, including `!` commands, did not reach the tab. Those processes have their own hidden console, so the reset has to attach to the tab shell's console, which is how an external program behaves.
+- Still to do: a Codex session, exit giving `title-restored`, saving the Windows Terminal settings unchanged, VS Code if used, and the optional same-moment rewrite observation.
+- `bell-tower.log` showed no `title-unavailable` or `title-restore-unavailable` after the switch, up to 22:47 UTC.
+- User decision (2026-12-19): keep dev 0.2.9003 in daily use and report any problems. Task 3.2 stays open, with only the case above verified. The rest is unverified until it is observed. The release (0.2.2) and the archive come later.
