@@ -83,5 +83,5 @@ Suggested additions for the next orchestrator (folded into task 3.2 below): in t
 
 - Implementation target: head=18e3d1f baseline=18e3d1f files=4 diff=4d0b5729c2ba untracked=0. Current reviews: QA-2 plus the QA-4 recheck, and ANALYSIS-2 plus the ANALYSIS-4 recheck. QA-4 and ANALYSIS-4 cover the only later edits (DEV-4 docs, DEV-5 test). ANALYSIS-2's coverage of the pump code carries forward, because DEV-4 and DEV-5 did not touch it.
 - No blocking finding is open. ANALYSIS-020, ANALYSIS-022 and ANALYSIS-023 are deferred suggestions.
-- Tasks 1.1, 1.2, 1.3 and 2.1 are complete. Task 3.1 is accepted locally with the known real-console flake that existed before this change, pending the change commit's Validate run. Task 3.2 (installed check) remains open and unverified.
+- Tasks 1.1, 1.2, 1.3 and 2.1 are complete. Task 3.1 is complete: the change commit 8ae4f08 passed Validate run 50547861742 (full suite on CI). Locally there was one known real-console flake that existed before this change. Task 3.2 (installed check) remains open and unverified.
 - The hygiene search over the change root and the four implementation paths was run again after the last reports. There were no hits, apart from pattern lists in the QA reports.

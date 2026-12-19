@@ -12,5 +12,5 @@
 
 ## 3. Validation
 
-- [ ] 3.1 Run the full test suite and confirm it is green.
+- [x] 3.1 Run the full test suite and confirm it is green.
 - [ ] 3.2 Installed check, for both providers in Windows Terminal and, where available, VS Code: in a colored session, run a command that resets the background (for example, write OSC 111). Confirm the palette comes back within about 2 minutes, that nothing else in the tab is disturbed, and that exiting still resets the colors and records `title-restored`. In Windows Terminal, also save the settings unchanged while a tab is colored. Record whether the color disappears and comes back, and make the settings-reload wording in `docs/compatibility.md` match (see the 2026-12-19 investigation in `reports/findings.md`). Record which host and provider combinations were exercised, and report any untried ones as unverified.
