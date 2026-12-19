@@ -106,8 +106,8 @@
       "bell-tower": {
         "type": "Project",
         "dependencies": {
-          "BellTower.Distribution": "[0.1.9, )",
-          "BellTower.Protocol": "[0.1.9, )",
+          "BellTower.Distribution": "[0.2.1, )",
+          "BellTower.Protocol": "[0.2.1, )",
           "System.CommandLine": "[2.0.13, )",
           "Tomlyn": "[2.10.1, )"
         }
@@ -118,7 +118,7 @@
       "belltower.fieldacceptance": {
         "type": "Project",
         "dependencies": {
-          "bell-tower": "[0.1.9, )"
+          "bell-tower": "[0.2.1, )"
         }
       },
       "belltower.protocol": {
