@@ -306,6 +306,7 @@ public sealed class ReminderPlaybackTests
         Set(application, "userIdle", source);
         Set(application, "idleSnapshot", cached);
         Set(application, "idleGate", new object());
+        Set(application, "alertSilence", new AlertSilence());
         application.ReminderValidityUtcNow = validityClock ?? (() => DateTimeOffset.UtcNow);
         return application;
     }
