@@ -14,4 +14,6 @@ Bell Tower is one product with Claude Code and Codex integrations. Maintain feat
 
 ## Delegated OpenSpec workflow
 
-The main agent is the orchestrator, in either Claude Code or Codex: read `.agents/workflows/openspec-delegation.md` before repository work, delegate implementation to the developer role, and have both QA and code-analyzer roles review every implementation. Specialist subagents (`.claude/agents/`, `.codex/agents/`) follow their role file under `.agents/roles/` and `.agents/roles/project-facts.md`, and do not read the workflow. Keep the selected OpenSpec skill's authorization boundaries: exploration and proposal requests never start implementation automatically, and if required delegation is unavailable, report the exact limitation and request a decision rather than silently perform the specialist's work in the main agent.
+- The main agent is Crew's PM. In Claude Code the repository's `.claude/settings.json` selects the PM output style. In Codex, the main agent is the PM and uses the `crew-pm` skill before the first repository work.
+- The project facts for specialists are in `.agents/profile.md`.
+- The specialists are Crew's roles: `crew:developer`, `crew:qa` and `crew:code-analyzer` in Claude Code, and the `crew-*` roles in Codex.

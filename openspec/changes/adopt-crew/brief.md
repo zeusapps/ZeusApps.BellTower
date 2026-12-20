@@ -6,7 +6,7 @@ Every assignment names this file. Where an assignment differs from the brief, th
 
 - Change root: `D:\Code\ZeusApps.BellTower\openspec\changes\adopt-crew`
 - Branch: `change/adopt-crew` in `D:\Code\ZeusApps.BellTower`
-- Base commit: `2c6860e`; the move starts from `93af759` (tag `pre-crew`)
+- Base commit: `5be0aca` (the plan commit was `2c6860e`); the move starts from `93af759` (tag `pre-crew`)
 
 ## Goal
 

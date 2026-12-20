@@ -60,4 +60,9 @@ To restore a file: `git checkout pre-crew -- <path>`, or copy the file from this
 | `.codex/agents/developer.toml` | `8b8bd4ae4b4cd8b75f56f943cfab95a51c635a1de52f29a95aa78b5e64825a7f` | copied |
 | `.codex/agents/qa.toml` | `37faf4f09f90b1089ca0e7289bc593f577e20d90a8dd58638f035fc7dadf7b69` | copied |
 | `AGENTS.md` | `13278a3dbd8eb4e11d9afbcea4f6641a3f74a0ca317fcbc263834093dd3d47bf` | copied |
+| `docs/agent-workflow.md` | `20ff3521e707e38f6c70677e250ef77672fb6573e7e3811d9d0f78a77f3fb14d` | copied |
+| `docs/development.md` | `a533f465f6935a2b3075909379630ff2ce4a6dec7c47552069f220d22f73a85e` | copied |
 | `openspec/config.yaml` | `2a791b0ccc50e2c2ebbb3ba28692a4ad0e4b6ab94ed2151375ac404d7056e89a` | copied |
+| `openspec/changes/reassert-session-background/reports/findings.md` | `55a58122f221c1ed2069ef78a1f11526172f20ea76af101c996d9ed3deb9e5bc` | copied |
+| `openspec/changes/release-0-2-2/reports/findings.md` | `370ec7a50b6f1135a969b4a0df86d1d7f1a348df3085db26a191ec9e450c950e` | copied |
+| `openspec/changes/share-state-file-reads/reports/findings.md` | `bf5fb68800425b899c3d557dcb5a4c90e57bcfecf93770035ae72e471a22ca41` | copied |

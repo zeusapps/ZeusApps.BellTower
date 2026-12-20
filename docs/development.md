@@ -2,7 +2,7 @@
 
 Bell Tower follows WorkLog's small-helper structure: application folders by responsibility, one top-level type per file, and a command class per CLI verb. A small stable launcher and shared distribution-contract library support immutable versioned payloads; xUnit and packaged acceptance projects verify their behavior. WorkLog is a style reference, with no project or runtime dependency.
 
-Repository implementation uses the shared [agent workflow](agent-workflow.md): the main agent plans and orchestrates through OpenSpec, the developer changes implementation, and QA plus the code analyzer independently review and report inside the corresponding change.
+Repository implementation uses the shared [agent workflow](../AGENTS.md): the main agent plans and orchestrates through OpenSpec, the developer changes implementation, and QA plus the code analyzer independently review and report inside the corresponding change.
 
 ## CLI commands
 
