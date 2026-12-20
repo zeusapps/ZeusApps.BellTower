@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-20 21:54
-- Stage: 6. Gate B approved; pushing, then `Validate`, then the merge
-- Target: `change/adopt-crew` at this commit
-- Waiting for the user: nothing
-- Next: after the merge, task 6.3 (Crew's roadmap) and the close commit; the archive needs its own approval
+- Updated (UTC): 2026-12-20 22:02
+- Stage: 6. Merged; waiting for approval to archive
+- Target: `main` at the close commit
+- Waiting for the user: approval to archive the change (it retires the spec `repository-agent-workflow`)
+- Next: on approval, archive. The pilot goes on with `silence-alert-on-navigation`, rebased onto `main`, in the Bell Tower PM session
 
 ## Current orchestrator
 
@@ -138,20 +138,24 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 - Claude Code: the user ran `/opsx:explore` in the Bell Tower PM session for a new idea, then "yes, propose". The PM loaded `crew:pm`, wrote the change `silence-alert-on-navigation` with `openspec new change` and `openspec instructions` (not the `openspec-propose` skill), and created a worktree `../ZeusApps.BellTower-silence` from `main`, after it had seen that `main` has no profile. Its plan was made from the profile in this checkout. Agreed with the user: that change waits at gate A, and its branch is rebased onto `main` after this merge.
 - Gate B approved.
 
+### 2026-12-20 22:02 · Merge and close
+
+- `Validate` run 50685052719 passed on `4712ca5`. `main` fast-forwarded to `4712ca5` and pushed; the tag `pre-crew` is on GitHub. Task 6.3: Crew's roadmap marks step 5 in progress and lists the pilot's small changes (Crew commit `c8e7d74`, pushed). The follow-ups marked "Crew's roadmap" are there now.
+
 ## Follow-ups
 
 | ID | What | Moved to |
 | --- | --- | --- |
-| CMP-005 | The profile template names the project's follow-up list, and says what the PM does with no roadmap | Crew's roadmap, small changes (at the close) |
-| CMP-006 | Specialists read the profile's Product rules, or the template says where specialist rules go | Crew's roadmap, small changes (at the close) |
-| PM | Crew's how-to and README wait for the exact Codex `AGENTS.md` line; the pilot's line goes back to Crew | Crew's roadmap, small changes (at the close) |
-| PM | `crew migrate` leaves the ledger template's History placeholder (`<timestamp> · <event>`) in a migrated ledger | Crew's roadmap, small changes (at the close) |
+| CMP-005 | The profile template names the project's follow-up list, and says what the PM does with no roadmap | Crew's roadmap, small changes (`c8e7d74`) |
+| CMP-006 | Specialists read the profile's Product rules, or the template says where specialist rules go | Crew's roadmap, small changes (`c8e7d74`) |
+| PM | Crew's how-to and README wait for the exact Codex `AGENTS.md` line; the pilot's line goes back to Crew | Crew's roadmap, small changes (`c8e7d74`) |
+| PM | `crew migrate` leaves the ledger template's History placeholder (`<timestamp> · <event>`) in a migrated ledger | Crew's roadmap, small changes (`c8e7d74`) |
 | QA-003 | `openspec validate --all --strict` fails 15 older specs and changes on requirement length (OpenSpec 2.4.1) | A later Bell Tower change |
-| PM | Crew's how-to activation check uses `/agents`, which Claude Code 2.1.353 removed; name another check | Crew's roadmap, small changes (at the close) |
-| ANALYSIS-005 | Crew's PM assumes one standing roadmap (`roles/pm.md`); the user's way is explore for a new idea and a roadmap only for a set of related changes. Crew could support both | Crew's roadmap, small changes (at the close) |
-| PM | Codex runs at most three subagents at once; Crew's workflow allows four agents at a time | Crew's roadmap, small changes (at the close) |
-| PM | The PM branched a new change from a base without a profile, after it saw that; it should stop and ask | Crew's roadmap, small changes (at the close) |
-| PM | The PM wrote a proposal by hand and not with the `openspec-propose` skill; Crew's PM instructions should name the skill | Crew's roadmap, small changes (at the close) |
+| PM | Crew's how-to activation check uses `/agents`, which Claude Code 2.1.353 removed; name another check | Crew's roadmap, small changes (`c8e7d74`) |
+| ANALYSIS-005 | Crew's PM assumes one standing roadmap (`roles/pm.md`); the user's way is explore for a new idea and a roadmap only for a set of related changes. Crew could support both | Crew's roadmap, small changes (`c8e7d74`) |
+| PM | Codex runs at most three subagents at once; Crew's workflow allows four agents at a time | Crew's roadmap, small changes (`c8e7d74`) |
+| PM | The PM branched a new change from a base without a profile, after it saw that; it should stop and ask | Crew's roadmap, small changes (`c8e7d74`) |
+| PM | The PM wrote a proposal by hand and not with the `openspec-propose` skill; Crew's PM instructions should name the skill | Crew's roadmap, small changes (`c8e7d74`) |
 | CMP-016 | Bell Tower's `scripts/review-identity.ps1` and its tests are unused after the move | A later Bell Tower change |
 
 ## Completion
@@ -160,5 +164,5 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 - Acceptance: QA 1 on `5be0aca` + `files=79 diff=b14702e8481a`; the fixes after it (profile lines, three backup copies, ledger text) rechecked by Analysis 4 on the final target; `crew check` no problems; rollback to `pre-crew` shown in a clone (QA 1)
 - Findings: 7 verified, 1 dismissed, 1 duplicate, 1 deferred (QA-003); none open
 - Gaps not verified: a full Crew change in Bell Tower (the next step of the pilot); Codex in Bell Tower (`crew-pm` line not tried in a Codex session); the .NET build and tests (no product change)
-- Commit: `7c99e11` (build) and the gate B record on `change/adopt-crew`, and its CI run: after the push (`Validate`)
-- OpenSpec tasks: all done but 6.3 (after the merge)
+- Commit: `7c99e11` (build) and `4712ca5` (gate B record), merged to `main` on 2026-12-20, and its CI run: `Validate` 50685052719 passed on `4712ca5`
+- OpenSpec tasks: all done

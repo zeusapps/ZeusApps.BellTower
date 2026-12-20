@@ -33,4 +33,4 @@ Groups run in order. Group 2 ended at the user's decisions of 2026-12-20; they a
 
 - [x] 6.1 (PM) `crew check` on Bell Tower reports no error and no warning. Verify: the output is in the ledger.
 - [x] 6.2 (PM) `openspec validate adopt-crew --strict` passes, and the delta removes all 13 requirements of `repository-agent-workflow`. Verify: the output is in the ledger.
-- [ ] 6.3 (PM) Update Crew's `docs/roadmap.md`: step 5 in progress, the adoption merged. Verify: the Status row says so.
+- [x] 6.3 (PM) Update Crew's `docs/roadmap.md`: step 5 in progress, the adoption merged. Verify: the Status row says so.
