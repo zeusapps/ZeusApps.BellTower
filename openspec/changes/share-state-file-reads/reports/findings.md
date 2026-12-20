@@ -52,5 +52,5 @@ Orchestrator-owned ledger.
 - Findings: 0 blocking. ANALYSIS-001 and ANALYSIS-002 are verified, QA-002 is a duplicate, and QA-001 is deferred as a known limitation.
 - Nonblocking follow-ups: QA-001 (symlinked target), recorded in design.md risks.
 - Evidence gaps / provider restrictions: none claimed. The live race is unverified until task 2.2.
-- Commit: not yet committed.
+- Commit: b14dc14 on branch share-state-file-reads, pushed with the user's approval on 2026-12-20. Validate run 50606802891 passed on b14dc14.
 - OpenSpec task reconciliation: 1.1, 1.2, 1.3 and 2.1 are done. 2.2 remains.
