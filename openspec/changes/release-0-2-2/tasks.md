@@ -40,4 +40,4 @@
 
 ## 4. Post-publication record
 
-- [ ] 4.1 Record the release and workflow links in `reports/findings.md`, commit, and push with authorization. Verify that Validate passes on the pushed commit. Then tell the user that the installed checks of `share-state-file-reads` (2.2) and `reassert-session-background` (3.2) can run on 0.2.2.
+- [x] 4.1 Record the release and workflow links in `reports/findings.md`, commit, and push with authorization. Verify that Validate passes on the pushed commit. Then tell the user that the installed checks of `share-state-file-reads` (2.2) and `reassert-session-background` (3.2) can run on 0.2.2.
