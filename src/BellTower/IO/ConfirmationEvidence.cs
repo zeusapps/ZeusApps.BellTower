@@ -32,9 +32,9 @@ public static class ConfirmationEvidence
         try
         {
             var path = Path(paths, provider);
-            return File.Exists(path) && new FileInfo(path).Length < 4096 ? JsonSerializer.Deserialize<ConfirmationObservation>(File.ReadAllText(path), Json.Options) : null;
+            return File.Exists(path) && new FileInfo(path).Length < 4096 ? AtomicFile.Read<ConfirmationObservation>(path) : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             return null;
         }

@@ -17,7 +17,14 @@ public static class AtomicFile
                 stream.Flush(true);
             }
 
-            File.Move(temporary, path, true);
+            if (File.Exists(path))
+            {
+                File.Replace(temporary, path, null, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(temporary, path, true);
+            }
         }
         finally
         {
@@ -41,6 +48,8 @@ public static class AtomicFile
             throw new InvalidDataException("State file exceeds limit.");
         }
 
-        return Json.Decode<T>(File.ReadAllText(path));
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return Json.Decode<T>(reader.ReadToEnd());
     }
 }

@@ -370,7 +370,7 @@ public sealed class TrayApplication : ApplicationContext
             shell.Sessions.Apply(views.Cards(live, contexts, progress), DateTimeOffset.UtcNow);
         }
         catch (OperationCanceledException) when (updateCancellation.IsCancellationRequested) { }
-        catch (Exception e) when (e is IOException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             new LocalLog(paths).Write("overview-refresh-failed");
         }

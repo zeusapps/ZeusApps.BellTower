@@ -40,6 +40,6 @@ public sealed class IdentityPresentationStore(DataPaths paths)
             var value = AtomicFile.Read<IdentityPresentation>(FilePath(key));
             return value is { Version: 1 } && value.Key == key && (now ?? DateTimeOffset.UtcNow) - value.At < Staleness ? value : null;
         }
-        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException) { return null; }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException) { return null; }
     }
 }

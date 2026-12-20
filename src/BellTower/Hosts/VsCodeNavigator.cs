@@ -205,7 +205,7 @@ public sealed class VsCodeNavigator(DataPaths paths, VsCodeWindowOwnership owner
         {
             try
             {
-                var registration = ReadRegistration(file);
+                var registration = AtomicFile.Read<HostRegistration>(file);
                 if (registration is not null && registration.Process is not null && registration.TerminalPids is not null &&
                     now() - registration.UpdatedAt < RegistrationFreshness &&
                     ProcessProbe.Identify(registration.Process.Pid) == registration.Process)
@@ -221,19 +221,4 @@ public sealed class VsCodeNavigator(DataPaths paths, VsCodeWindowOwnership owner
         return live;
     }
 
-    /// <summary>
-    /// Reads a bridge registration without blocking the bridge atomic replace: the file is opened with
-    /// FileShare.Delete so a concurrent rename does not fail. Scoped to registrations; AtomicFile.Read is unchanged.
-    /// </summary>
-    public static HostRegistration? ReadRegistration(string file)
-    {
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        if (stream.Length > 64 * 1024)
-        {
-            throw new InvalidDataException("Registration exceeds limit.");
-        }
-
-        using var reader = new StreamReader(stream);
-        return IO.Json.Decode<HostRegistration>(reader.ReadToEnd());
-    }
 }

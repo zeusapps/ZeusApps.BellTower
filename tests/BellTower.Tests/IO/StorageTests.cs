@@ -38,6 +38,19 @@ public sealed class StorageTests
     }
 
     [Fact]
+    public void AStateWriteSucceedsWhileAConcurrentReaderHoldsTheFile()
+    {
+        using var w = new TestWorkspace();
+        AtomicFile.Write(w.Paths.State, "{\"value\":1}");
+        using (new FileStream(w.Paths.State, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            AtomicFile.Write(w.Paths.State, "{\"value\":2}");
+        }
+
+        Assert.Equal(2, AtomicFile.Read<System.Text.Json.JsonElement>(w.Paths.State).GetProperty("value").GetInt32());
+    }
+
+    [Fact]
     public void LeftoversOfEarlierVersionsAreRemovedAtStartup()
     {
         using var w = new TestWorkspace();
