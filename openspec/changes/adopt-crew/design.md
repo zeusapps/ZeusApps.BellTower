@@ -40,18 +40,21 @@ Wording alone, or a rule that Crew states in other words, is not a row. The PM s
 
 ### 3. The profile and the rules
 
-- `.agents/profile.md` comes from `templates/profile.md`. Commands, Layout, Scope of robustness, Tests and Safety come from `project-facts.md`; the parity policy goes into Product rules, as a summary that points to `AGENTS.md`. The decided Bell Tower rules go into the section that the comparison names.
+- `.agents/profile.md` comes from `templates/profile.md`. Commands, Layout, Scope of robustness, Tests and Safety come from `project-facts.md`, as the comparison's "Moves to the profile" list says. The decided Bell Tower rules (CMP-002, CMP-003, CMP-004, CMP-007 to CMP-010) go in with the proposed text and in the place that each row names: the parity rule for specialists in Layout, because Crew's specialists do not read Product rules; the parity summary for the PM, the acceptance cases and the follow-up list in Product rules.
 - A project add-on is used only when a decided rule applies to some roles and not to others, or is long enough to crowd the profile.
-- Settings: `clients` `claude-code` and `codex`; `commits` `defaultBranch` `main` and `ciCheck` `Validate`; `platforms` Windows with the checks of the Commands section; `review` and `models` as the user decides at the comparison. The user wants to be thrifty in pet projects; Bell Tower is one.
-- "Committable content hygiene" from `project-facts.md` goes into Safety.
+- Settings: `clients` `claude-code` and `codex`; `commits` `defaultBranch` `main` and `ciCheck` `Validate`; `platforms` Windows with the checks of the Commands section; `addons` none; `skills` `install-dev-build` (when the user wants to try a change before gate B; installing needs the user's approval); `review` `{ "groups": [], "final": ["qa", "code-analyzer"] }` with the default 2 fix rounds; `models` developer and QA `sonnet`, code analyzer `sonnet` with effort `high`, `overrides` `ask`. The user decided the settings on 2026-12-20: Bell Tower is a pet project, and the user wants to be thrifty there.
+- "Committable content hygiene" from `project-facts.md` is not copied: Crew's role contract holds the same rules (CMP-011).
 
 ### 4. AGENTS.md
 
-`AGENTS.md` keeps the parity section unchanged. The "Delegated OpenSpec workflow" section becomes three lines: the PM is Crew's PM (the `crew:PM` output style in Claude Code, `$crew-pm` in Codex), the project facts are in `.agents/profile.md`, and specialists are Crew's roles. `CLAUDE.local.md` is not touched.
+`AGENTS.md` keeps the parity section unchanged. The "Delegated OpenSpec workflow" section becomes three lines: the PM is Crew's PM, the project facts are in `.agents/profile.md`, and specialists are Crew's roles. Its Codex line is the one Crew's how-to waits for ("the exact line is added when a project adopts Crew"): in Codex, the main agent is the PM and uses the `crew-pm` skill before the first repository work. `CLAUDE.local.md` is not touched.
+
+In Claude Code, a new file `.claude/settings.json` holds `{ "outputStyle": "crew:PM" }` (CMP-001). It is a committed project file, not personal configuration.
 
 ### 5. Removal and OpenSpec
 
-- The developer deletes the files of decision 1 with plain file operations.
+- The developer deletes the files of decision 1 with plain file operations, and `docs/agent-workflow.md`, the local how-to of the old workflow. The link to it in `docs/development.md` points to `AGENTS.md` instead. Both files are in `before-crew/`.
+- The main spec `repository-agent-workflow` is retired: the change's delta removes its 13 requirements, and `.openspec.yaml` sets `retire_capabilities: true`, so the archive deletes the spec. `docs/handoffs/` keeps its old paths as history.
 - `openspec/config.yaml` gets `skillsScope: project`. Then `openspec update` runs in Bell Tower; it removes `.claude/commands/opsx/` and refreshes the skills.
 - `crew migrate` runs on each of the three open changes. The PM then fills the Now block and the User decisions of each migrated ledger from its "Before format 1" text, as the ledger format says.
 
@@ -68,4 +71,5 @@ Before group 3, with the user's approval at gate A: `claude plugin marketplace a
 - [The comparison misses a rule] → `before-crew/` keeps every original; a gap found later is checked against it and becomes a Bell Tower rule or a Crew proposal.
 - [A migrated ledger misleads the next session] → The PM fills each ledger's Now block from the old text before the change is committed; QA reads them.
 - [The open changes were planned under the old workflow] → Their planning files do not change; their next session runs under Crew.
+- [Two rules that every project needs are missing from Crew (CMP-005, CMP-006)] → Bell Tower states them in its profile now; each becomes its own change in Crew.
 - [Crew is a moving target] → The profile names no Crew version; `crew check` and the pin catch drift.
