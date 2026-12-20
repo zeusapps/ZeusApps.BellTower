@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-20 21:27
-- Stage: 5. Build commit made; waiting at gate B
-- Target: `5be0aca` + `files=86 diff=163426cab3f7 untracked=24/7d1a0a545601` (rechecked)
-- Waiting for the user: approval to push `change/adopt-crew` and the tag `pre-crew`, fast-forward `main` and push it (gate B)
-- Next: on approval, push and merge, then task 6.3 (Crew's roadmap) in Crew's repository; the archive needs its own approval
+- Updated (UTC): 2026-12-20 21:54
+- Stage: 6. Gate B approved; pushing, then `Validate`, then the merge
+- Target: `change/adopt-crew` at this commit
+- Waiting for the user: nothing
+- Next: after the merge, task 6.3 (Crew's roadmap) and the close commit; the archive needs its own approval
 
 ## Current orchestrator
 
@@ -29,6 +29,7 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 | 2026-12-20 19:53 | "yes, looks good. Let's give it a try!" (gate A) | Plan committed as `2c6860e`; `93af759` tagged `pre-crew` (local); Crew's installation approved for group 5 |
 | 2026-12-20 20:54 | "okay, your recommendations looks good" on the comparison | Every row as `comparison.md` proposes: In Crew CMP-001 and CMP-011; Bell Tower rules CMP-002, CMP-003, CMP-004 (no roadmap; `docs/follow-ups.md`), CMP-007, CMP-008 (no screenshots), CMP-009, CMP-010; Proposals for Crew CMP-005, CMP-006; Drop CMP-012 to CMP-017. Plan additions: `.claude/settings.json` with the PM output style; `docs/agent-workflow.md` removed; the spec `repository-agent-workflow` retired in this change. Settings: `review` final QA and code analyzer, no group reviews, 2 fix rounds; `models` developer and QA `sonnet`, code analyzer `sonnet` effort `high`, `overrides` `ask` |
 | 2026-12-20 21:22 | ANALYSIS-005: "normally i'd use /opsx:explore if i have something new. I use roadmaps if i know that i need a complicated set of changes. Then every step gets converted into a separate change" | No standing roadmap and no ideas list: a new idea goes to OpenSpec explore; a roadmap is written only for a set of related changes, one change per step. The PM wrote it as a Product rule (Build 5) |
+| 2026-12-20 21:54 | "okay, you go ahead" (gate B) | Push `change/adopt-crew` and the tag `pre-crew`; after `Validate` passes, fast-forward `main` and push it; mark step 5 in progress in Crew's roadmap |
 
 ## Runs
 
@@ -131,6 +132,12 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 - Task 6.1: `crew check`: crew check: no problems. Task 6.2: `openspec validate adopt-crew --strict`: Change 'adopt-crew' is valid
 - Build commit made on `change/adopt-crew`.
 
+### 2026-12-20 21:54 · Client tests in Bell Tower, and gate B
+
+- Codex (user's test, screenshots not kept): asked "who are you?", it first answered as Codex; asked about special instructions, it named the Crew PM role, OpenSpec and the parity rule from `AGENTS.md` (its usage-budget and Context7 rules come from the user's own Codex instructions, not from Crew); asked about agents, it listed `crew-developer`, `crew-qa`, `crew-code-analyzer`, `crew-bug-hunter` and said it acts as the Crew PM, with at most three subagents at once.
+- Claude Code: the user ran `/opsx:explore` in the Bell Tower PM session for a new idea, then "yes, propose". The PM loaded `crew:pm`, wrote the change `silence-alert-on-navigation` with `openspec new change` and `openspec instructions` (not the `openspec-propose` skill), and created a worktree `../ZeusApps.BellTower-silence` from `main`, after it had seen that `main` has no profile. Its plan was made from the profile in this checkout. Agreed with the user: that change waits at gate A, and its branch is rebased onto `main` after this merge.
+- Gate B approved.
+
 ## Follow-ups
 
 | ID | What | Moved to |
@@ -142,6 +149,9 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 | QA-003 | `openspec validate --all --strict` fails 15 older specs and changes on requirement length (OpenSpec 2.4.1) | A later Bell Tower change |
 | PM | Crew's how-to activation check uses `/agents`, which Claude Code 2.1.353 removed; name another check | Crew's roadmap, small changes (at the close) |
 | ANALYSIS-005 | Crew's PM assumes one standing roadmap (`roles/pm.md`); the user's way is explore for a new idea and a roadmap only for a set of related changes. Crew could support both | Crew's roadmap, small changes (at the close) |
+| PM | Codex runs at most three subagents at once; Crew's workflow allows four agents at a time | Crew's roadmap, small changes (at the close) |
+| PM | The PM branched a new change from a base without a profile, after it saw that; it should stop and ask | Crew's roadmap, small changes (at the close) |
+| PM | The PM wrote a proposal by hand and not with the `openspec-propose` skill; Crew's PM instructions should name the skill | Crew's roadmap, small changes (at the close) |
 | CMP-016 | Bell Tower's `scripts/review-identity.ps1` and its tests are unused after the move | A later Bell Tower change |
 
 ## Completion
@@ -150,5 +160,5 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 - Acceptance: QA 1 on `5be0aca` + `files=79 diff=b14702e8481a`; the fixes after it (profile lines, three backup copies, ledger text) rechecked by Analysis 4 on the final target; `crew check` no problems; rollback to `pre-crew` shown in a clone (QA 1)
 - Findings: 7 verified, 1 dismissed, 1 duplicate, 1 deferred (QA-003); none open
 - Gaps not verified: a full Crew change in Bell Tower (the next step of the pilot); Codex in Bell Tower (`crew-pm` line not tried in a Codex session); the .NET build and tests (no product change)
-- Commit: the build commit on `change/adopt-crew`, and its CI run: after the push (`Validate`)
+- Commit: `7c99e11` (build) and the gate B record on `change/adopt-crew`, and its CI run: after the push (`Validate`)
 - OpenSpec tasks: all done but 6.3 (after the merge)
