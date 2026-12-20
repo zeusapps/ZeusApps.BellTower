@@ -438,10 +438,10 @@ public sealed class VsCodeWindowNavigationTests
         using var fixture = new Fixture();
         var file = Path.Combine(fixture.Workspace.Paths.Hosts, "window-a.json");
         fixture.Register("window-a", [1], WindowA);
-        // File.ReadAllText (the shared AtomicFile.Read) cannot open a file a writer holds; the scoped reader can.
+        // File.ReadAllText cannot open a file a writer holds; the shared AtomicFile.Read can.
         using var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         Assert.Throws<IOException>(() => File.ReadAllText(file));
-        Assert.Equal("window-a", VsCodeNavigator.ReadRegistration(file)!.InstanceId);
+        Assert.Equal("window-a", AtomicFile.Read<HostRegistration>(file)!.InstanceId);
     }
 
     [Fact]

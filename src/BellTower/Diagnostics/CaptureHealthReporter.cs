@@ -80,13 +80,12 @@ public sealed class CaptureHealthReporter(DataPaths paths)
         }
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-            var root = document.RootElement;
+            var root = AtomicFile.Read<System.Text.Json.JsonElement>(path);
             return root.TryGetProperty("at", out var at) && at.TryGetDateTimeOffset(out var ingress) &&
                 root.TryGetProperty("processedAt", out var processed) && processed.TryGetDateTimeOffset(out var consumed)
                 ? Math.Max(0, (consumed - ingress).TotalSeconds) : null;
         }
-        catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or InvalidDataException)
         {
             return null;
         }
