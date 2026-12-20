@@ -23,14 +23,14 @@
   - `scripts/update-acceptance.ps1 -BaselineArchive` with the published 0.2.1 ZIP
 
   Verify that every check passes on the candidate. A test failure outside the diff is rerun in isolation and recorded.
-- [ ] 2.3 Commit on `release-0-2-2`, then check that the shared main checkout is on `main` and whether `main` moved, and merge. When the merge is a fast-forward, task 3.1's Validate run covers the branch. Otherwise push the branch with authorization and get a green Validate first. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.2.
+- [x] 2.3 Commit on `release-0-2-2`, then check that the shared main checkout is on `main` and whether `main` moved, and merge. When the merge is a fast-forward, task 3.1's Validate run covers the branch. Otherwise push the branch with authorization and get a green Validate first. Verify with `git log` that `main` contains the release commit and that `Directory.Build.props` reads 0.2.2.
 
 ## 3. Publication (each outward step needs the user's explicit authorization)
 
-- [ ] 3.1 Push `main` with authorization. Verify that the Validate run for the pushed commit passes, including the packaged update acceptance with the published 0.2.1 baseline. If it fails, record the failure and stop for a decision. Do not push the tag.
-- [ ] 3.2 Push tag `v0.2.2` with authorization. Verify that the release workflow completes and that the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
-- [ ] 3.3 Replace the generated release body with `docs/release-notes-0.2.2.md`, with authorization. Verify with `gh release view v0.2.2` that the body matches the file.
-- [ ] 3.4 Verify independently, in a fresh folder outside the checkout, and save the output as `evidence/publication-001.md`:
+- [x] 3.1 Push `main` with authorization. Verify that the Validate run for the pushed commit passes, including the packaged update acceptance with the published 0.2.1 baseline. If it fails, record the failure and stop for a decision. Do not push the tag.
+- [x] 3.2 Push tag `v0.2.2` with authorization. Verify that the release workflow completes and that the release lists the ZIP, `.sha256`, `.release.json` and `.release.json.sig`.
+- [x] 3.3 Replace the generated release body with `docs/release-notes-0.2.2.md`, with authorization. Verify with `gh release view v0.2.2` that the body matches the file.
+- [x] 3.4 Verify independently, in a fresh folder outside the checkout, and save the output as `evidence/publication-001.md`:
   - Download all four assets.
   - Check `Get-FileHash` against `.sha256`.
   - Check that the openssl signature verification prints `Verified OK`.

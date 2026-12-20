@@ -49,4 +49,6 @@ Orchestrator-owned ledger.
   - Task 2.2 is satisfied by the QA-1 checks, with format rechecked by QA-2: locked restore, build, JavaScript tests and format verify passed; the stable package is 0.2.2; update acceptance passed against the published 0.2.1 ZIP; the dev package is 0.2.9001 with base 0.2.2.
   - Full suite: 5 failures outside the diff, which passed in isolation.
 - Findings: 0 blocking open. QA-001 and ANALYSIS-001 are verified, and ANALYSIS-002 is dismissed.
-- Commit: pending (task 2.3).
+- Commit: 5b2f045 on `release-0-2-2`, fast-forwarded into local `main` (the shared checkout was on `main` at e898601, unmoved). Pushed to `main` with the user's approval on 2026-12-20. Validate run 50610203408 passed on 5b2f045. Its packaged update acceptance used the published v0.2.1 baseline: 0.2.1 -> 0.2.2 -> 0.2.3 passed.
+- Publication: tag `v0.2.2` pushed with the user's authorization. Release workflow run 50611035218 passed, and the release is https://github.com/zeusapps/ZeusApps.BellTower/releases/tag/v0.2.2. The body was replaced with the notes, and independent verification passed (evidence/publication-001.md).
+- OpenSpec task reconciliation: tasks 1.1 to 3.4 are done. Task 4.1 (this record, its push and Validate) is in progress. After it, the installed checks of `share-state-file-reads` 2.2 and `reassert-session-background` 3.2 run on 0.2.2 in those changes.
