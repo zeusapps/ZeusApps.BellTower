@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-20 22:02
-- Stage: 6. Merged; waiting for approval to archive
-- Target: `main` at the close commit
-- Waiting for the user: approval to archive the change (it retires the spec `repository-agent-workflow`)
-- Next: on approval, archive. The pilot goes on with `silence-alert-on-navigation`, rebased onto `main`, in the Bell Tower PM session
+- Updated (UTC): 2026-12-21 07:41
+- Stage: 7. Archived
+- Target: `main` at the archive commit
+- Waiting for the user: nothing
+- Next: none for this change
 
 ## Current orchestrator
 
@@ -142,6 +142,11 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 
 - `Validate` run 50685052719 passed on `4712ca5`. `main` fast-forwarded to `4712ca5` and pushed; the tag `pre-crew` is on GitHub. Task 6.3: Crew's roadmap marks step 5 in progress and lists the pilot's small changes (Crew commit `c8e7d74`, pushed). The follow-ups marked "Crew's roadmap" are there now.
 
+### 2026-12-21 07:41 · Archive
+
+- The user approved the archive on 2026-12-21 07:39 ("yes, go ahead"). The main checkout moved from `change/adopt-crew` to `main` (a fast-forward, no local changes). `openspec archive adopt-crew --yes` retired `openspec/specs/repository-agent-workflow/spec.md` (13 requirements removed) and moved the change to `archive/2026-12-21-adopt-crew`. Paths inside the archived files still name `openspec/changes/adopt-crew/`, as written at the time; the backup is now under this archive folder, and the tag `pre-crew` is unchanged.
+- The pilot's next step is done: `silence-alert-on-navigation` ran under Crew from plan to archive (archived 2026-12-21, `main` at `8768293`).
+
 ## Follow-ups
 
 | ID | What | Moved to |
@@ -163,6 +168,7 @@ Open 0 · deferred 1 · verified 7 · dismissed 1 · duplicate 1
 - Current reports: `comparison.md`, `qa-001.md`, `analysis-001.md`, `analysis-002.md`
 - Acceptance: QA 1 on `5be0aca` + `files=79 diff=b14702e8481a`; the fixes after it (profile lines, three backup copies, ledger text) rechecked by Analysis 4 on the final target; `crew check` no problems; rollback to `pre-crew` shown in a clone (QA 1)
 - Findings: 7 verified, 1 dismissed, 1 duplicate, 1 deferred (QA-003); none open
-- Gaps not verified: a full Crew change in Bell Tower (the next step of the pilot); Codex in Bell Tower (`crew-pm` line not tried in a Codex session); the .NET build and tests (no product change)
+- Gaps not verified: the .NET build and tests (no product change). A full Crew change in Bell Tower was done afterwards (`silence-alert-on-navigation`, archived 2026-12-21); Codex was checked by questions only (2026-12-20 21:54), not with a change
 - Commit: `7c99e11` (build) and `4712ca5` (gate B record), merged to `main` on 2026-12-20, and its CI run: `Validate` 50685052719 passed on `4712ca5`
 - OpenSpec tasks: all done
+- Archived: 2026-12-21 as `archive/2026-12-21-adopt-crew`; spec `repository-agent-workflow` retired
