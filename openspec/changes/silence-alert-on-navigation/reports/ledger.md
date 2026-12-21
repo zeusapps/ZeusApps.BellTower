@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-20T22:40Z
-- Stage: Gate B; branch pushed, dev build 0.2.9001 installed, Validate run 50689347680 failed
+- Updated (UTC): 2026-12-21T07:20Z
+- Stage: Gate B; CI-001 decided (one more Validate run), Validate running on the commit that records it
 - Target: b072bde; Summary: head=b072bde baseline=b072bde files=6 diff=13920ce52de7 untracked=2/015117e1443f
-- Waiting for the user: the live check (task 2.2), and a decision on CI-001
-- Next: apply the CI-001 decision; merge once Validate passes and the user reports the live check; archive
+- Waiting for the user: nothing; merge approved if Validate passes
+- Next: merge into main if this Validate run passes; archive; follow-ups
 
 ## Current orchestrator
 
@@ -28,6 +28,7 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 | 2026-12-20T22:06Z | Gate A: approved the plan after the rebase onto `main` | Build of group 1 may start |
 | 2026-12-20T22:33Z | Gate B: approved installing a dev build, then push and merge after the live check or a choice to skip it | Dev build installed; branch pushed |
 | 2026-12-20T22:35Z | ANALYSIS-001: keep the behavior as built; a click silences the whole wait, so reminders after a failed click pulse without sound | No code change; spec scenario and design risk reworded |
+| 2026-12-21T07:10Z | CI-001: run Validate once more on the unchanged code and merge into main if it passes | One Validate run on the commit that records the decision; no code change |
 
 ## Runs
 
@@ -39,12 +40,12 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Findings
 
-Open 1 · deferred 2 · verified 0 · dismissed 1 · duplicate 1
+Open 0 · deferred 2 · verified 0 · dismissed 2 · duplicate 1
 
 | ID | Source | Task / requirement | Severity | Blocking | Status | Owner | Verified by |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ANALYSIS-001 | [analysis-001](analysis-001.md) | 1.2, 1.3; "Silencing is limited to one episode", scenario "Navigation fails" | warning | no: the user accepted the behavior | dismissed | unassigned | n/a |
-| CI-001 | Validate run 50689347680 on 1720ba1 | 2.1 | warning | yes: the CI check of the merge rule is red | awaiting-user-decision | unassigned | pending |
+| CI-001 | Validate run 50689347680 on 1720ba1 | 2.1 | warning | no: the user chose one more run; known flaky test outside the change | dismissed | unassigned | n/a |
 | QA-001 | [qa-001](qa-001.md) | "Navigation fails" scenario | warning | see ANALYSIS-001 | duplicate of ANALYSIS-001 | unassigned | n/a |
 | ANALYSIS-002 | [analysis-001](analysis-001.md) | 1.2 | suggestion | no | deferred | unassigned | n/a |
 | ANALYSIS-003 | [analysis-001](analysis-001.md) | 1.1 | suggestion | no | deferred | unassigned | n/a |
@@ -89,15 +90,24 @@ Open 1 · deferred 2 · verified 0 · dismissed 1 · duplicate 1
 - The PM installed dev build 0.2.9001 (commit 1720ba1) with the user's approval through the repository's dev-build procedure; the tray restarted on it and agent sessions kept running; stable 0.2.2 stays installed for return. `scripts/package.ps1 -Dev` refused to run from the worktree, because it resolves its default output folder against the process directory, not the script's repository; passing the worktree's `artifacts/dev-builds` folder explicitly worked. Recorded for docs/follow-ups.md at close.
 - Branch pushed. CI-001: Validate run 50689347680 failed on one test, `PrelaunchPresentationTests.ColorPrecedesTheNativeAgentAndItsFirstHookUsesTheSamePalette(noBackground: False)`, at its 15-second `WaitForExit` limit (line 54). The test drives the PowerShell module's launch with a fake agent and does not reach the changed audio code; it also failed in the PM's local full run and passed alone, and it is the test named in the known detached-tray leak follow-up. The last 14 Validate runs, on main and branches, passed. Held as a decision for the user: the workflow does not allow re-running until green.
 
+### 2026-12-21 · Live use and CI-001 decision
+
+- The user reported no alerts after the switch to the dev build. The PM read the installed tray's state without changing it: the tray processed hooks; this conversation's session had been recorded as ended since before the switch; the other sessions had nothing to announce. The user then found a stale notification; once they resolved it, alerts played as expected on the dev build. Its cause is not established.
+- Task 2.2: the user approved the merge without reporting the click-to-silence check; the live check stays not performed.
+- CI-001: dismissed by the user's decision; one more Validate run, with no code change.
+- The PM's first attempt to commit this entry failed on a path error and pushed commit 978e6b9 with only the previous entries; its Validate run 50749562968 was cancelled at once, so the decision gets a single run on the corrected commit.
+
 ## Follow-ups
 
 | ID | What | Moved to |
 | --- | --- | --- |
 | ANALYSIS-002 | Move the `alertSilence` field to the field block at the top of `TrayApplication` | `docs/follow-ups.md` at close |
 | ANALYSIS-003 | Drop the repeated "other provider" assertion in `AlertSilenceTests` | `docs/follow-ups.md` at close |
+| PM-001 | `scripts/package.ps1 -Dev` resolves its default output folder against the process directory, so it fails from a worktree | `docs/follow-ups.md` at close |
+| CI-001 | `PrelaunchPresentationTests.ColorPrecedesTheNativeAgentAndItsFirstHookUsesTheSamePalette` can exceed its 15-second `WaitForExit` limit on CI | `docs/follow-ups.md` at close |
 
 ## Completion
 
 - Current reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md), both on target b072bde diff=13920ce52de7 untracked=2/015117e1443f
 - Acceptance: all scenarios satisfied by code reading and the provider theory for Claude Code, Codex and the mixed case; build, tests (2012 developer run; 2010 of 2012 PM run with the 2 known detached-tray tests passing alone), 39 interface tests and format verify passed on Windows; live audio check not performed (gate B)
-- Findings: 1 dismissed, 1 duplicate, 2 deferred; none open
+- Findings: 2 dismissed, 1 duplicate, 2 deferred; none open
