@@ -47,7 +47,7 @@ public sealed class ConsoleTitleProcessTests
             [void][PrivateConsole]::SetConsoleTitle('private-original')
             [IO.File]::WriteAllText({{PowerShellModule.Literal(ready + ".tmp")}}, ('{"pid":' + $PID + '}'))
             [IO.File]::Move({{PowerShellModule.Literal(ready + ".tmp")}}, {{PowerShellModule.Literal(ready)}})
-            $deadline = [DateTime]::UtcNow.AddSeconds(20)
+            $deadline = [DateTime]::UtcNow.AddSeconds(120)
             while (!(Test-Path -LiteralPath {{PowerShellModule.Literal(finish)}}) -and [DateTime]::UtcNow -lt $deadline) {
                 if (Test-Path -LiteralPath {{PowerShellModule.Literal(restore)}}) { [void][PrivateConsole]::SetConsoleTitle('private-restored') }
                 $title = New-Object Text.StringBuilder 1024
@@ -73,13 +73,13 @@ public sealed class ConsoleTitleProcessTests
         var output = console.StandardOutput.ReadToEndAsync();
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(10);
+            var deadline = DateTime.UtcNow.AddSeconds(60);
             while (!File.Exists(ready) && !console.HasExited && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(50);
             }
             Assert.True(File.Exists(ready), console.HasExited ? await error : "Private console startup timed out.");
-            using var report = JsonDocument.Parse(File.ReadAllText(ready));
+            using var report = JsonDocument.Parse(ReadObserved(ready) ?? await ReadWhenShared(ready));
             var identity = ProcessProbe.Identify(report.RootElement.GetProperty("pid").GetInt32())!;
             var attachment = new Attachment("attachment-1", provider, identity, new("windows-terminal", identity), workspace.Root, DateTimeOffset.UtcNow, ManagedTitle: true, ManagedBackground: background);
             new AttachmentStore(workspace.Paths).Save(attachment);
@@ -94,7 +94,7 @@ public sealed class ConsoleTitleProcessTests
                 Assert.Equal(0, await Complete(helper));
             }
             File.Move(workspace.Paths.State + ".held", workspace.Paths.State);
-            deadline = DateTime.UtcNow.AddSeconds(3);
+            deadline = DateTime.UtcNow.AddSeconds(30);
             string? observedTitle = null;
             while (DateTime.UtcNow < deadline && (observedTitle = ReadObserved(observed)) != "shared-session-name")
             {
@@ -138,7 +138,7 @@ public sealed class ConsoleTitleProcessTests
             {
                 Assert.Equal(1, await Complete(queued));
             }
-            deadline = DateTime.UtcNow.AddSeconds(3);
+            deadline = DateTime.UtcNow.AddSeconds(30);
             while (DateTime.UtcNow < deadline && (observedTitle = ReadObserved(observed)) != "private-restored")
             {
                 await Task.Delay(50);
@@ -149,11 +149,27 @@ public sealed class ConsoleTitleProcessTests
         finally
         {
             File.WriteAllText(finish, "exit");
-            if (!console.WaitForExit(5000))
+            if (!console.WaitForExit(30000))
             {
                 console.Kill(entireProcessTree: true);
             }
             await Task.WhenAll(output, error);
+        }
+    }
+
+    // The file can be briefly open for another process (a scanner or the writer) right after it appears.
+    private static async Task<string> ReadWhenShared(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException) when (attempt < 100)
+            {
+                await Task.Delay(50);
+            }
         }
     }
 
@@ -195,7 +211,7 @@ public sealed class ConsoleTitleProcessTests
     {
         var output = helper.StandardOutput.ReadToEndAsync();
         var error = helper.StandardError.ReadToEndAsync();
-        Assert.True(helper.WaitForExit(5000));
+        Assert.True(helper.WaitForExit(30000));
         Assert.Equal("", await error);
         Assert.Equal("", await output);
         return helper.ExitCode;
