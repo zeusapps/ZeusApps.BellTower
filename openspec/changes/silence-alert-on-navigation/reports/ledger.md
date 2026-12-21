@@ -7,10 +7,10 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 ## Now
 
 - Updated (UTC): 2026-12-20T22:40Z
-- Stage: 5. Accept done; change committed on its branch; gate B next
+- Stage: Gate B; branch pushed, dev build 0.2.9001 installed, Validate run 50689347680 failed
 - Target: b072bde; Summary: head=b072bde baseline=b072bde files=6 diff=13920ce52de7 untracked=2/015117e1443f
-- Waiting for the user: gate B: the live check (task 2.2) with a dev build, and approval of push and merge
-- Next: after gate B, push, wait for Validate, merge, archive
+- Waiting for the user: the live check (task 2.2), and a decision on CI-001
+- Next: apply the CI-001 decision; merge once Validate passes and the user reports the live check; archive
 
 ## Current orchestrator
 
@@ -26,6 +26,7 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 | 2026-12-20 | Navigating to a session silences only that session's alert, because starting to go to the session resolves the attention | Scope of the change; other sessions' audio keeps playing |
 | 2026-12-20 | Asked to create the change from the exploration | Planning files written; gate A pending |
 | 2026-12-20T22:06Z | Gate A: approved the plan after the rebase onto `main` | Build of group 1 may start |
+| 2026-12-20T22:33Z | Gate B: approved installing a dev build, then push and merge after the live check or a choice to skip it | Dev build installed; branch pushed |
 | 2026-12-20T22:35Z | ANALYSIS-001: keep the behavior as built; a click silences the whole wait, so reminders after a failed click pulse without sound | No code change; spec scenario and design risk reworded |
 
 ## Runs
@@ -38,11 +39,12 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Findings
 
-Open 0 · deferred 2 · verified 0 · dismissed 1 · duplicate 1
+Open 1 · deferred 2 · verified 0 · dismissed 1 · duplicate 1
 
 | ID | Source | Task / requirement | Severity | Blocking | Status | Owner | Verified by |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ANALYSIS-001 | [analysis-001](analysis-001.md) | 1.2, 1.3; "Silencing is limited to one episode", scenario "Navigation fails" | warning | no: the user accepted the behavior | dismissed | unassigned | n/a |
+| CI-001 | Validate run 50689347680 on 1720ba1 | 2.1 | warning | yes: the CI check of the merge rule is red | awaiting-user-decision | unassigned | pending |
 | QA-001 | [qa-001](qa-001.md) | "Navigation fails" scenario | warning | see ANALYSIS-001 | duplicate of ANALYSIS-001 | unassigned | n/a |
 | ANALYSIS-002 | [analysis-001](analysis-001.md) | 1.2 | suggestion | no | deferred | unassigned | n/a |
 | ANALYSIS-003 | [analysis-001](analysis-001.md) | 1.1 | suggestion | no | deferred | unassigned | n/a |
@@ -81,6 +83,11 @@ Open 0 · deferred 2 · verified 0 · dismissed 1 · duplicate 1
 - QA-001: stays a duplicate of ANALYSIS-001.
 - Hygiene: the PM re-ran QA's search over the change folder and the new files after the last edits. The only matches are the pattern list in qa-001.md's own method rows.
 - Tasks 1.1-1.4 and 2.1 ticked on the evidence above. Task 2.2 (live audio check) stays open for the user at gate B.
+
+### 2026-12-20T22:45Z · Gate B: dev build, push, red Validate
+
+- The PM installed dev build 0.2.9001 (commit 1720ba1) with the user's approval through the repository's dev-build procedure; the tray restarted on it and agent sessions kept running; stable 0.2.2 stays installed for return. `scripts/package.ps1 -Dev` refused to run from the worktree, because it resolves its default output folder against the process directory, not the script's repository; passing the worktree's `artifacts/dev-builds` folder explicitly worked. Recorded for docs/follow-ups.md at close.
+- Branch pushed. CI-001: Validate run 50689347680 failed on one test, `PrelaunchPresentationTests.ColorPrecedesTheNativeAgentAndItsFirstHookUsesTheSamePalette(noBackground: False)`, at its 15-second `WaitForExit` limit (line 54). The test drives the PowerShell module's launch with a fake agent and does not reach the changed audio code; it also failed in the PM's local full run and passed alone, and it is the test named in the known detached-tray leak follow-up. The last 14 Validate runs, on main and branches, passed. Held as a decision for the user: the workflow does not allow re-running until green.
 
 ## Follow-ups
 
