@@ -7,10 +7,10 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 ## Now
 
 - Updated (UTC): 2026-12-21T12:05Z
-- Stage: Gate B, nothing running
+- Stage: 6. Close, pushing and waiting for Validate
 - Target: commit 5c33bb9 on quiet-attention-in-place, installed as dev build 0.2.9002
-- Waiting for the user: the live check (task 4.2), then approval to push and merge
-- Next: push, CI Validate, merge into main, archive
+- Waiting for the user: nothing
+- Next: merge into main after Validate passes, then archive
 
 ## Current orchestrator
 
@@ -27,6 +27,8 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 | 2026-12-21 | Window-level match is enough; permission waits stay immediate; recent-input window 2 minutes and held-back delay configurable | Settings and scope of reasons |
 | 2026-12-21 | Create the change | Planning may start; no build until gate A |
 | 2026-12-21 | Gate A approved; install the dev build once the change is done | Build may start; installing the dev build before gate B is authorized |
+| 2026-12-21 | After trying dev build 0.2.9002, the user said the change looks good so far | Live check in progress; push and merge not yet approved |
+| 2026-12-21 | Gate B: the user tested Claude Code and Codex live on 0.2.9002 and approved the push and merge | Push, wait for Validate, merge into main, then close |
 
 ## Runs
 
@@ -105,8 +107,8 @@ Open 0 · deferred 7 · verified 0 · dismissed 1 · duplicate 0
 ## Completion
 
 - Current reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md), both on files=24 diff=14797dd17375 untracked=6/0786b9bfe0ef
-- Acceptance: every scenario has test or code evidence; the live check with Claude Code and Codex (task 4.2) remains
+- Acceptance: every scenario has test or code evidence; the user's live check with Claude Code and Codex on dev build 0.2.9002 passed (task 4.2)
 - Findings: 7 deferred, 1 dismissed, none open
-- Gaps not verified: live behavior in VS Code and Windows Terminal with real Claude Code and Codex sessions, including the Windows Terminal owning-window path
+- Gaps not verified: the user did not report which terminal hosts the live check used; the Windows Terminal owning-window path has no unit test
 - Commit: 5c33bb9 on quiet-attention-in-place, CI not run
 - OpenSpec tasks: none checked

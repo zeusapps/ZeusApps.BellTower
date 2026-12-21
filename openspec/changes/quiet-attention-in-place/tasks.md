@@ -21,7 +21,7 @@
 ## 4. Integration checks
 
 - [x] 4.1 Run the profile's checks (build, tests, interface tests, format check) on Windows and confirm all pass
-- [ ] 4.2 Live check by the user on a dev build: a Claude Code completion and a Codex question read in place stay silent and sound after the held-back delay if left open; a completion while another window is in front sounds at once; both clients at the same time
+- [x] 4.2 Live check by the user on a dev build: a Claude Code completion and a Codex question read in place stay silent and sound after the held-back delay if left open; a completion while another window is in front sounds at once; both clients at the same time
 
 ## Workflow follow-up
 
