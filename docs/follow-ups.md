@@ -76,3 +76,16 @@ Deferred items from the review and close of this change (see its `reports/ledger
 - Dev packaging from a worktree. `scripts/package.ps1 -Dev` resolves its default output folder against the process directory instead of the script's repository, so from a linked worktree it refuses with "Development packages must stay under artifacts/dev-builds/"; passing `-OutputDirectory` works around it.
 - Resolved: flaky process tests on CI (CI-001). Cause (measured): on two CPUs the full suite takes about 5 minutes instead of about 70 seconds, and PowerShell starts slower than the fixed waits. The failures were `PrelaunchPresentationTests` (`WaitForExit(15000)`), `ConsoleTitleProcessTests` (10-second ready wait; also a sharing violation when reading `ready.json` as it appeared). The fixed waits for process start and exit are now generous upper bounds (60 to 90 seconds; passing tests are not slower) and `ready.json` is read with a retry. No product code changed. Other `Deadline`-based waits stayed as they were.
 - Unexplained quiet tray on dev build 0.2.9001. The user reported no alerts for a while; one active Claude Code conversation had been recorded as ended while it kept running (since before the dev build), and alerts returned once the user resolved a stale notification. The cause of either observation is not established.
+
+## Attention in place (`quiet-attention-in-place`)
+
+Deferred suggestions from the review of this change (see its `reports/ledger.md`, `qa-001.md` and `analysis-001.md` in the archive). The user tried Claude Code and Codex live on dev build 0.2.9002.
+
+- Stale idle read (QA-001). The in-place decision accepts an idle observation only when it is at most 500 ms old; a stale one at the single decision tick plays the sound at once. Safe fallback; watch for it in use.
+- Silenced-episode keys (ANALYSIS-001). `AlertSilence.Episodes()` copies the `ReminderPolicy.Key` format by hand, and it and `PendingHeldBack` allocate a new set each tick; pass an `isSilenced(key, episode)` function to `AlertPolicy.Evaluate` instead.
+- Redundant guards (ANALYSIS-002). The empty catch around `Foreground()` and the repeated `IsFresh` check in `InPlaceFactsNow` can go; the catch in `OwningWindowOf` stays.
+- Repeated guard (ANALYSIS-003). `Navigator.OwningWindow` copies the guard of `Precision`; share one helper.
+- Lazy facts (ANALYSIS-004). Test idle and foreground before the owning-window query; small effect, not measured.
+- Overlapping tests (ANALYSIS-006). `StillInTheSameWindowAfterTheDelayStillAnnounces`, `RestartedPolicyDoesNotAnnouncePreviouslyHeldEpisode` and `ChangedSettingsApplyToTheNextDecision` repeat other coverage.
+- Doc comment (ANALYSIS-007). The comment on `AlertKind.HeldBack` says it pulses the chip; the strip pulses a new chip by itself and `AlertEffects` only logs.
+- Real-time test timeout. `CodexSharedAccessTests.AFailureThatSpansASuccessAndANewerFailureIsNotCountedAgain` uses a real 2-second timeout and failed once with the test run pinned to two CPUs (Expected BackendNotVerified, Actual Timeout). It has not failed on CI.

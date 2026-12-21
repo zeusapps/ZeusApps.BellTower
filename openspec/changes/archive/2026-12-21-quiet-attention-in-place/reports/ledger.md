@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-21T12:05Z
-- Stage: 6. Close, Validate red (CI-001), not merged
-- Target: commit 52388c5 on quiet-attention-in-place (implementation 5c33bb9), installed as dev build 0.2.9002
+- Updated (UTC): 2026-12-21T18:41Z
+- Stage: 6. Close, finished: merged into main and archived
+- Target: merge 84e5f6b on main (branch head d98dea7)
 - Waiting for the user: nothing
-- Next: push the CI-001 fix; merge once Validate passes; archive
+- Next: none for this change
 
 ## Current orchestrator
 
@@ -120,19 +120,25 @@ Open 0 · deferred 7 · verified 1 · dismissed 1 · duplicate 0
 
 - qa-002: fix accepted on diff review, format verify, hygiene and the changed classes (36 of 36 passed in Release); no new findings. CI-001 verified; the next Validate run is the CI proof.
 
+### 2026-12-21T18:41Z · Closed
+
+- Validate run 50870699782 on d98dea7 passed. Merged into main as 84e5f6b and pushed; the main checkout was on main right before the merge.
+- Specs synced (four added requirements) and the change archived. Deferred items added to docs/follow-ups.md under "Attention in place"; the worktree packaging item was already listed there.
+- Correction: the History times 18:20Z to 18:58Z above were written ahead of the clock; those events happened between about 18:10Z and 18:34Z.
+
 ## Follow-ups
 
 | ID | What | Moved to |
 | --- | --- | --- |
-| QA-001, ANALYSIS-001 to 004, 006, 007 | Cleanup suggestions from the final review | docs/follow-ups.md at close |
-| none | package.ps1 -Dev fails from a worktree unless -OutputDirectory is absolute | docs/follow-ups.md at close |
-| none | CodexSharedAccessTests.AFailureThatSpansASuccessAndANewerFailureIsNotCountedAgain uses a real 2-second timeout and failed once under 2 CPUs | docs/follow-ups.md at close |
+| QA-001, ANALYSIS-001 to 004, 006, 007 | Cleanup suggestions from the final review | docs/follow-ups.md, "Attention in place" |
+| none | package.ps1 -Dev fails from a worktree unless -OutputDirectory is absolute | docs/follow-ups.md, already listed under "Silence on navigation" |
+| none | CodexSharedAccessTests.AFailureThatSpansASuccessAndANewerFailureIsNotCountedAgain uses a real 2-second timeout and failed once under 2 CPUs | docs/follow-ups.md, "Attention in place" |
 
 ## Completion
 
-- Current reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md), both on files=24 diff=14797dd17375 untracked=6/0786b9bfe0ef
+- Current reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md), both on files=24 diff=14797dd17375 untracked=6/0786b9bfe0ef; [qa-002](qa-002.md) on the CI-001 fix
 - Acceptance: every scenario has test or code evidence; the user's live check with Claude Code and Codex on dev build 0.2.9002 passed (task 4.2)
-- Findings: 7 deferred, 1 dismissed, none open
+- Findings: 7 deferred, 1 dismissed, 1 verified (CI-001), none open
 - Gaps not verified: the user did not report which terminal hosts the live check used; the Windows Terminal owning-window path has no unit test
-- Commit: 5c33bb9 on quiet-attention-in-place (head 52388c5) and its CI run: 50864795613 failed (CI-001)
-- OpenSpec tasks: none checked
+- Commit: 5c33bb9 (feature) and d98dea7 (CI-001 fix) on quiet-attention-in-place, merged into main as 84e5f6b; CI run 50870699782 on d98dea7 passed (50864795613 on 52388c5 failed, CI-001)
+- OpenSpec tasks: all 11 checked; specs synced into app-window, attention-notifications and attention-reminders
