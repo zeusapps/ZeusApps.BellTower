@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-21T07:20Z
-- Stage: Gate B; CI-001 decided (one more Validate run), Validate running on the commit that records it
+- Updated (UTC): 2026-12-21T07:30Z
+- Stage: Closed; merged into `main` and archived
 - Target: b072bde; Summary: head=b072bde baseline=b072bde files=6 diff=13920ce52de7 untracked=2/015117e1443f
-- Waiting for the user: nothing; merge approved if Validate passes
-- Next: merge into main if this Validate run passes; archive; follow-ups
+- Waiting for the user: nothing
+- Next: none for this change; dev build 0.2.9001 stays installed until the user returns to a release
 
 ## Current orchestrator
 
@@ -97,6 +97,10 @@ Open 0 · deferred 2 · verified 0 · dismissed 2 · duplicate 1
 - CI-001: dismissed by the user's decision; one more Validate run, with no code change.
 - The PM's first attempt to commit this entry failed on a path error and pushed commit 978e6b9 with only the previous entries; its Validate run 50749562968 was cancelled at once, so the decision gets a single run on the corrected commit.
 
+### 2026-12-21T07:30Z · Close
+
+- Validate run 50749670286 passed on `2f4d5ce`, the branch head with code identical to `1720ba1`. The PM merged the branch into `main` with `--no-ff` in the change's worktree (the shared main checkout was not touched), synced the two added requirements into `openspec/specs/attention-notifications/spec.md` (`openspec validate --specs` passes) and archived the change with task 2.2 unchecked. Follow-ups moved to `docs/follow-ups.md`, with the unexplained quiet tray recorded there as an observation.
+
 ## Follow-ups
 
 | ID | What | Moved to |
@@ -111,3 +115,5 @@ Open 0 · deferred 2 · verified 0 · dismissed 2 · duplicate 1
 - Current reports: [qa-001](qa-001.md), [analysis-001](analysis-001.md), both on target b072bde diff=13920ce52de7 untracked=2/015117e1443f
 - Acceptance: all scenarios satisfied by code reading and the provider theory for Claude Code, Codex and the mixed case; build, tests (2012 developer run; 2010 of 2012 PM run with the 2 known detached-tray tests passing alone), 39 interface tests and format verify passed on Windows; live audio check not performed (gate B)
 - Findings: 2 dismissed, 1 duplicate, 2 deferred; none open
+- Live check (task 2.2): not performed; the user approved the merge without it
+- Merged: merge commit 874eed2 on `main`; CI: Validate run 50749670286 passed on branch head 2f4d5ce

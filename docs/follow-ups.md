@@ -66,3 +66,13 @@ Deferred suggestions from the review of this change (see its `reports/analysis-0
 - Per-hook upgrade cost (ANALYSIS-004). For a conversation that ever had a placeholder, every later identified hook calls `ApplyLaunchAtUpgrade`, which takes the identity lock and re-reads the identity file a second time. Call it only when the identity returned by `Get` still has `LaunchPresentationPending`.
 - Unconsumed launch palette (ANALYSIS-006). When a launch upgrades an identity created before the presentation mark (a conversation open from 0.1.11), the launch palette is not consumed and keeps reserving its color while the shell lives, as in 0.1.11; the `IdentityStore` comment says otherwise. Consume and discard it, or correct the comment. Reconsider if it causes visible color repeats.
 - Nested-agent limitation wording (ANALYSIS-101). The limitation applies to a nested Claude Code agent started inside any Bell Tower-launched session, Claude Code or Codex, not only a Claude Code one; update the capability matrix cell, `docs/compatibility.md` and the entry above.
+
+## Silence on navigation (`silence-alert-on-navigation`)
+
+Deferred items from the review and close of this change (see its `reports/ledger.md` in the archive). The live click-to-silence check (task 2.2) was not performed; the user approved the merge without it.
+
+- Field placement (ANALYSIS-002). Move the `alertSilence` field of `TrayApplication` to the field block at the top of the class.
+- Repeated assertion (ANALYSIS-003). `AlertSilenceTests` asserts the "other provider" case twice; drop the repeat.
+- Dev packaging from a worktree. `scripts/package.ps1 -Dev` resolves its default output folder against the process directory instead of the script's repository, so from a linked worktree it refuses with "Development packages must stay under artifacts/dev-builds/"; passing `-OutputDirectory` works around it.
+- Flaky launch test on CI (CI-001). `PrelaunchPresentationTests.ColorPrecedesTheNativeAgentAndItsFirstHookUsesTheSamePalette` exceeded its 15-second `WaitForExit` limit once on Validate and failed under local load, then passed alone and on the next run; related to the detached-tray leak above (ANALYSIS-6000).
+- Unexplained quiet tray on dev build 0.2.9001. The user reported no alerts for a while; one active Claude Code conversation had been recorded as ended while it kept running (since before the dev build), and alerts returned once the user resolved a stale notification. The cause of either observation is not established.
