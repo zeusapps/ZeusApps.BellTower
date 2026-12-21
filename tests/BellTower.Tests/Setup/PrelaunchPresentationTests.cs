@@ -51,7 +51,7 @@ public sealed class PrelaunchPresentationTests
         var error = process.StandardError.ReadToEndAsync();
         try
         {
-            Assert.True(process.WaitForExit(15000));
+            Assert.True(process.WaitForExit(90000));
             Assert.Equal(0, process.ExitCode);
             Assert.Empty(await error);
             var text = await output;

@@ -172,6 +172,28 @@ public sealed class VsCodeWindowNavigationTests
         Assert.Equal(shell.Id, request.ShellPid);
     }
 
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void TheOwningWindowIsReadOnlyAndNoneWhenTheRegistrationIsNotVerified(string provider)
+    {
+        using var fixture = new Fixture();
+        var shell = fixture.Shell();
+        var attachment = fixture.Attach(provider, shell);
+        var navigator = fixture.Navigator();
+        Assert.Null(navigator.OwningWindow(attachment));
+
+        fixture.Register("window-a", [shell.Id], WindowA);
+        Assert.Equal(WindowA, fixture.Navigator().OwningWindow(attachment));
+        Assert.Empty(fixture.Desktop.Calls);
+        Assert.Empty(fixture.Requests);
+
+        fixture.Register("window-a", [shell.Id], WindowA, protocol: 1);
+        Assert.Null(fixture.Navigator().OwningWindow(attachment));
+        fixture.Register("window-a", [shell.Id], WindowA, age: TimeSpan.FromSeconds(30));
+        Assert.Null(fixture.Navigator().OwningWindow(attachment));
+    }
+
     // A nested client in a live launch's shell keeps the shell, marked shared: presentation refuses it, navigation still matches.
     [Theory]
     [InlineData("claude")]

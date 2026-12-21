@@ -37,14 +37,15 @@ public sealed class StateStore
         DateTimeOffset now,
         TimeSpan? idle,
         ReminderSettings settings,
-        string runId)
+        string runId,
+        IReadOnlySet<string>? pendingHeldBack = null)
     {
         using var gate = new DataLock(paths, "state");
         var state = snapshots.Read();
         var current = actionable.Where(session => IsCurrentActionable(state, session, now)).ToArray();
         var retained = state.Sessions.Values.Where(session => !session.Ended && session.Episode is not null && session.AcknowledgedEpisode != session.Episode && !session.IsViewed)
             .Select(session => ReminderPolicy.Key(session)).ToHashSet(StringComparer.Ordinal);
-        var advance = ReminderPolicy.Advance(state, current, now, idle, settings, runId, retained);
+        var advance = ReminderPolicy.Advance(state, current, now, idle, settings, runId, retained, pendingHeldBack);
         if (advance.Changed)
         {
             snapshots.Save(state);

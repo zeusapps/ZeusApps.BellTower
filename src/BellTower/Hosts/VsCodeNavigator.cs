@@ -34,6 +34,13 @@ public sealed class VsCodeNavigator(DataPaths paths, VsCodeWindowOwnership owner
             : ownership.Verify(host, fresh, checkLineage: false).Verified ? "exact terminal" : "terminal only";
     }
 
+    /// <summary>The window navigation would activate, verified as navigation does. Uses the per-tick registration snapshot and activates nothing.</summary>
+    public long? OwningWindow(Attachment attachment)
+    {
+        var fresh = Snapshot();
+        return Match(attachment, fresh) is { } host && ownership.Verify(host, fresh, checkLineage: true) is { Verified: true } verdict ? verdict.Handle : null;
+    }
+
     /// <summary>The verification state of a session destination for diagnostics: precision and reason.</summary>
     public (string Precision, string Reason) Explain(Attachment attachment)
     {

@@ -16,6 +16,8 @@ public sealed class ConfigStore(DataPaths paths)
                 candidate.Updates ??= new();
                 candidate.Reminders ??= new();
                 candidate.Reminders.Validate();
+                candidate.InPlace ??= new();
+                candidate.InPlace.Validate();
                 candidate.AttachmentEvidenceGraceMinutes = Math.Clamp(candidate.AttachmentEvidenceGraceMinutes, 1, 1440);
                 lastGood = candidate;
             }
@@ -34,6 +36,7 @@ public sealed class ConfigStore(DataPaths paths)
         var config = Json.Decode<AppConfig>(Json.Encode(Read()))!;
         update(config);
         config.Reminders.Validate();
+        config.InPlace.Validate();
         AtomicFile.Write(paths.Config, Json.Encode(config));
         lastGood = config;
     }

@@ -18,5 +18,8 @@ public sealed class AlertSilence
         }
     }
 
+    /// <summary>The silenced episodes as <see cref="BellTower.Core.ReminderPolicy.Key"/> values.</summary>
+    public IReadOnlySet<string> Episodes() => marks.Select(pair => pair.Key + "\n" + pair.Value).ToHashSet(StringComparer.Ordinal);
+
     public bool IsSilenced(AudioItem item) => marks.TryGetValue(item.Key, out var episode) && episode == item.Episode;
 }

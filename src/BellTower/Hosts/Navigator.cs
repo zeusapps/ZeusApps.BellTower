@@ -32,6 +32,15 @@ public sealed class Navigator
             : Task.FromResult(new FocusResult(false, "unavailable", "No verified terminal destination is registered."));
     }
 
+    /// <summary>
+    /// The verified owning top-level window of an attachment, or null for a missing, ended, unverified or shared-backend attachment and for
+    /// an unknown host. Read only: no window is activated and no request is sent.
+    /// </summary>
+    public long? OwningWindow(Attachment? attachment) =>
+        attachment is { EndedAt: null } && NavigationReasons.ForSharedConversation(attachment) is null &&
+        attachment.Process is { } process && ProcessProbe.Identify(process.Pid) == process && hosts.TryGetValue(attachment.Host.Kind, out var host)
+            ? host.OwningWindow(attachment) : null;
+
     public string Precision(Attachment? attachment) => attachment is { EndedAt: null } &&
         attachment.Process is { } process && ProcessProbe.Identify(process.Pid) == process && hosts.TryGetValue(attachment.Host.Kind, out var host)
         ? host.Precision(attachment) : "unavailable";

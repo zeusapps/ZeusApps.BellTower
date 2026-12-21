@@ -11,6 +11,7 @@ public sealed class WindowsTerminalNavigator(DataPaths paths) : ITerminalNavigat
     public string HostKind => "windows-terminal";
     public string Precision(Attachment attachment) => !IsAvailable(attachment.Host) ? "unavailable" :
         NativePresentation.Effective(attachment, new ConfigStore(paths).Read().NativePresentation, new ProviderTitleState(paths).DisabledFor(attachment.Provider, attachment.Process?.StartedUtcTicks)).ManagedTitle ? "tab or window" : "window only";
+    public long? OwningWindow(Attachment attachment) => IsAvailable(attachment.Host) ? attachment.Host.WindowHandle : null;
     public async Task<FocusResult> FocusAsync(Attachment attachment)
     {
         if (!IsAvailable(attachment.Host))

@@ -104,6 +104,12 @@
           <TextBox Text="{Binding MaxPerEpisode, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Maximum reminders" />
           <TextBlock Text="Escalation after reminder number (1 to the maximum)" Margin="0,12,0,4" />
           <TextBox Text="{Binding EscalationAfter, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Escalation reminder number" />
+          <TextBlock Text="Attention in place" FontWeight="SemiBold" Margin="0,24,0,0" />
+          <TextBlock Text="A completion or question that arrives while its terminal window is in front and you are active stays silent, and sounds after the delay if it is still open." Style="{StaticResource Hint}" />
+          <TextBlock Text="Recent input window (minutes, 1 to 60)" Margin="0,12,0,4" />
+          <TextBox Text="{Binding RecentInputMinutes, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Recent input window minutes" />
+          <TextBlock Text="Held-back delay (minutes, 1 to 1440)" Margin="0,12,0,4" />
+          <TextBox Text="{Binding HeldBackDelayMinutes, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Held-back delay minutes" />
           <TextBlock Text="{Binding Error}" Style="{StaticResource Problem}" />
           <Button Content="Save" Command="{Binding SaveCommand}" Margin="0,16,0,0" MinWidth="90" HorizontalAlignment="Left" />
         </StackPanel>

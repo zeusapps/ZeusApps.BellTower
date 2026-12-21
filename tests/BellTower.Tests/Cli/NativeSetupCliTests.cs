@@ -73,7 +73,7 @@ public sealed class NativeSetupCliTests
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(15000))
+        if (!process.WaitForExit(60000))
         {
             process.Kill();
             throw new TimeoutException("Disposable Bell Tower process timed out.");

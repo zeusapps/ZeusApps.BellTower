@@ -22,6 +22,7 @@ public sealed class ClickReasonTests
         public string HostKind => kind;
         public string Precision(Attachment attachment) => throw new InvalidOperationException("A shared conversation must not reach a host.");
         public Task<FocusResult> FocusAsync(Attachment attachment) => throw new InvalidOperationException("A shared conversation must not reach a host.");
+        public long? OwningWindow(Attachment attachment) => throw new InvalidOperationException("A shared conversation must not reach a host.");
     }
 
     private static Attachment Captured(string provider, string id, ProcessIdentity? agent, string hostKind = "windows-terminal") =>
