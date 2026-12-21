@@ -6,11 +6,11 @@ PM-owned ledger. Only the PM writes it. The rules for each section, including wh
 
 ## Now
 
-- Updated (UTC): 2026-12-21T11:55Z
-- Stage: 5. Accept, committing on the change branch; then the dev build install the user authorized
-- Target: all groups, identity files=24 diff=14797dd17375 untracked=6/0786b9bfe0ef
-- Waiting for the user: nothing yet; the live check (task 4.2) at gate B
-- Next: commit, install the dev build, gate B
+- Updated (UTC): 2026-12-21T12:05Z
+- Stage: Gate B, nothing running
+- Target: commit 5c33bb9 on quiet-attention-in-place, installed as dev build 0.2.9002
+- Waiting for the user: the live check (task 4.2), then approval to push and merge
+- Next: push, CI Validate, merge into main, archive
 
 ## Current orchestrator
 
@@ -89,11 +89,18 @@ Open 0 · deferred 7 · verified 0 · dismissed 1 · duplicate 0
 - ANALYSIS-005: dismissed; AlertPolicy.Collect was kept by the PM's earlier decision.
 - Tasks 1.1-3.2 and 4.1 checked on this evidence. Task 2.2's functional tray check is replaced by the user's live check, task 4.2, which stays open.
 
+### 2026-12-21T12:05Z · Committed and installed
+
+- Change committed as 5c33bb9 on quiet-attention-in-place.
+- Dev build 0.2.9002 (5c33bb9) installed with install-dev-build as the user authorized; switched from 0.2.9001 with monitoring-restored; doctor reports the hooks current. Stable release 0.2.2 stays installed for a return.
+- scripts/package.ps1 -Dev rejected the default output folder when run from a worktree, because it resolves the relative path against the process directory; passing the absolute artifacts/dev-builds path worked.
+
 ## Follow-ups
 
 | ID | What | Moved to |
 | --- | --- | --- |
 | QA-001, ANALYSIS-001 to 004, 006, 007 | Cleanup suggestions from the final review | docs/follow-ups.md at close |
+| none | package.ps1 -Dev fails from a worktree unless -OutputDirectory is absolute | docs/follow-ups.md at close |
 
 ## Completion
 
@@ -101,5 +108,5 @@ Open 0 · deferred 7 · verified 0 · dismissed 1 · duplicate 0
 - Acceptance: every scenario has test or code evidence; the live check with Claude Code and Codex (task 4.2) remains
 - Findings: 7 deferred, 1 dismissed, none open
 - Gaps not verified: live behavior in VS Code and Windows Terminal with real Claude Code and Codex sessions, including the Windows Terminal owning-window path
-- Commit: not yet committed, CI not run
+- Commit: 5c33bb9 on quiet-attention-in-place, CI not run
 - OpenSpec tasks: none checked
