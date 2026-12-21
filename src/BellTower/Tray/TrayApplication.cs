@@ -380,8 +380,15 @@ public sealed class TrayApplication : ApplicationContext
         }
     }
 
+    private readonly AlertSilence alertSilence = new();
+
     private bool IsCurrentAlert(AudioItem item)
     {
+        if (alertSilence.IsSilenced(item))
+        {
+            return false;
+        }
+
         var now = item.Kind == AudioNotificationKind.Alert ? DateTimeOffset.UtcNow : ReminderValidityUtcNow();
         if (!state.Sessions.TryGetValue(item.Key, out var session))
         {
@@ -431,6 +438,8 @@ public sealed class TrayApplication : ApplicationContext
         else
         {
             episode = s.Episode;
+            // A click shows attention: silence this wait's sound and speech now, whatever the navigation result.
+            alertSilence.Silence(key, episode);
             (result, logCode) = await NavigationNotice.RunAsync(() => navigation.FocusAsync(attachments.Get(s.AttachmentId)));
         }
         if (disposed)
