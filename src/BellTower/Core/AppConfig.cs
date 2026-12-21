@@ -14,6 +14,7 @@ public sealed class AppConfig
     public string? ToneName { get; set; }
     public int AttachmentEvidenceGraceMinutes { get; set; } = 10;
     public ReminderSettings Reminders { get; set; } = new();
+    public InPlaceSettings InPlace { get; set; } = new();
     /// <summary>Give plain native direct sessions (Claude Code, standalone Codex) the managed tab title and identity palette background. On by default; a saved false is kept.</summary>
     public bool NativePresentation { get; set; } = true;
     /// <summary>Direction of the notification strip: a row (default) or a column.</summary>

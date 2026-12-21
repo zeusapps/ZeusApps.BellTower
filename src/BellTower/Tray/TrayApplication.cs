@@ -48,6 +48,7 @@ public sealed class TrayApplication : ApplicationContext
     private readonly AudioQueue audio;
     private readonly IMicrophoneActivitySource microphone = new WindowsMicrophoneActivitySource();
     private readonly IUserIdleSource userIdle;
+    private readonly IWindowInspector windowInspector = new NativeWindowInspector();
     private readonly string reminderRunId = Guid.NewGuid().ToString("N");
     private UserIdleSnapshot idleSnapshot = UserIdleSnapshot.Unknown("No input inactivity observation yet.", DateTimeOffset.UtcNow);
     // Isolated for deterministic reminder playback checks; production keeps UTC wall-clock behavior.
@@ -238,14 +239,18 @@ public sealed class TrayApplication : ApplicationContext
             permissions.Apply(live, now);
             declines.Update(live);
             ClaudeConfirmationSignal.Apply(live);
+            // Alerts are decided before reminders: reminders skip the episodes that are held back, and an announced episode gets its receipt on this tick.
+            var effects = AlertEffects.From(policy.Evaluate(live, now, config.Muted, InPlaceFactsNow(), alertSilence.Episodes(), config.InPlace));
+            foreach (var (code, reason) in effects.Logs)
+            { new LocalLog(paths).Write(code, reason); }
             // Reminders are issued before the strip updates, so a reminder pulses its chip on the tick that issues it.
-            var issued = store.AdvanceReminders(live, now, idleSnapshot.IdleFor, config.Reminders, reminderRunId);
+            var issued = store.AdvanceReminders(live, now, idleSnapshot.IdleFor, config.Reminders, reminderRunId, policy.PendingHeldBack);
             var chips = views.Chips(live, now, contexts, state.ReminderReceipts, progress);
             if (windowsCreated || chips.Count > 0)
             {
-                UpdateStrip(chips, issued.Select(reminder => (reminder.Key, reminder.Episode)).ToArray());
+                UpdateStrip(chips, issued.Select(reminder => (reminder.Key, reminder.Episode)).Concat(effects.Pulses).ToArray());
             }
-            foreach (var s in policy.Collect(live, now, config.Muted))
+            foreach (var s in effects.Audio)
             {
                 var identity = identities.Get(s.Key, s.Directory);
                 audio.Enqueue(new(s.Key, s.Episode!, AlertPolicy.Phrase(s, identity), Reason: s.Reason!.Value));
@@ -281,6 +286,28 @@ public sealed class TrayApplication : ApplicationContext
             refreshHealth.Failed(e);
             shell.Show(AppPage.Sessions, "Local state could not be refreshed. Check diagnostics.");
         }
+    }
+
+    /// <summary>The host facts of this tick. A failed or stale read is unknown, so the session is not in place and alerts as before.</summary>
+    private InPlaceFacts InPlaceFactsNow()
+    {
+        long? foreground = null;
+        try
+        { foreground = windowInspector.Foreground()?.Handle; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { }
+        TimeSpan? idle;
+        lock (idleGate)
+        { idle = idleSnapshot.IsFresh(DateTimeOffset.UtcNow, TimeSpan.FromMilliseconds(500)) ? idleSnapshot.IdleFor : null; }
+        return new(s => OwningWindowOf(s), foreground, idle);
+    }
+
+    private long? OwningWindowOf(SessionState session)
+    {
+        try
+        { return navigation.OwningWindow(attachments.Get(session.AttachmentId)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        { return null; }
     }
 
     private void RaiseWindow()

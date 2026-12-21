@@ -101,6 +101,46 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void TheRemindersPageStoresTheInPlaceValuesAndLeavesOtherConfigurationAlone()
+    {
+        using var workspace = new TestWorkspace();
+        var store = new ConfigStore(workspace.Paths);
+        store.Update(config => { config.Muted = true; config.Reminders.RepeatIntervalMinutes = 17; });
+        var changes = 0;
+        var page = new RemindersViewModel(store, () => changes++);
+        Assert.Equal(("2", "5"), (page.RecentInputMinutes, page.HeldBackDelayMinutes));
+        page.RecentInputMinutes = "3";
+        page.HeldBackDelayMinutes = "10";
+        page.Save();
+        var saved = store.Read();
+        Assert.Equal((3, 10), (saved.InPlace.RecentInputMinutes, saved.InPlace.HeldBackDelayMinutes));
+        Assert.True(saved.Muted);
+        Assert.Equal(17, saved.Reminders.RepeatIntervalMinutes);
+        Assert.Equal(1, changes);
+        store.Update(config => config.InPlace.HeldBackDelayMinutes = 20);
+        page.OnShown();
+        Assert.Equal("20", page.HeldBackDelayMinutes);
+    }
+
+    [Theory]
+    [InlineData("0", "5", "from 1 to 60")]
+    [InlineData("61", "5", "from 1 to 60")]
+    [InlineData("2", "1441", "from 1 to 1440")]
+    public void TheRemindersPageRejectsInPlaceValuesOutsideTheirRange(string recent, string held, string range)
+    {
+        using var workspace = new TestWorkspace();
+        var store = new ConfigStore(workspace.Paths);
+        var changes = 0;
+        var page = new RemindersViewModel(store, () => changes++);
+        page.RecentInputMinutes = recent;
+        page.HeldBackDelayMinutes = held;
+        page.Save();
+        Assert.Contains(range, page.Error);
+        Assert.Equal((2, 5), (store.Read().InPlace.RecentInputMinutes, store.Read().InPlace.HeldBackDelayMinutes));
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
     public void SavingRemindersKeepsFieldsThisBuildDoesNotKnow()
     {
         using var workspace = new TestWorkspace();
